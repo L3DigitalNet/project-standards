@@ -1,0 +1,311 @@
+schema_version = "1.0"
+
+[payload]
+standard = "github-workflow"
+version = "1.11"
+availability = "consumer"
+
+[config]
+schema_resource = "config-schema"
+
+[capabilities]
+provides = ["github-workflow.audit", "github-workflow.drift-check", "github-workflow.validate"]
+consumes_platform = ["project-standards.reconcile"]
+
+[relations]
+companions = ["agent-handoff"]
+extends = []
+conflicts = []
+
+[[resources]]
+id = "readme"
+role = "canonical-standard"
+path = "README.md"
+media_type = "text/markdown"
+digest = "sha256:e2393bb13fde48a753b5bc7713f1c52db002cd27b7b7ce7df7ebbf764dcb39f1"
+
+[[resources]]
+id = "agent-summary"
+role = "agent-summary"
+path = "agent-summary.md"
+media_type = "text/markdown"
+digest = "sha256:4e18677a082b4b1e4b9948da2d7457226a4049015faba020ba7a2958ed9a7441"
+
+[[resources]]
+id = "config-schema"
+role = "config-schema"
+path = "config.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:3d82762e4e361ae381965b4faa5fb193d795da9cc0b59fce282d925254b19223"
+
+[[resources]]
+id = "adopt"
+role = "adoption-guide"
+path = "adopt.md"
+media_type = "text/markdown"
+digest = "sha256:8d086e99ffa87e31cf337f3440d1265061f6170372a1440658d897f4074a4d1a"
+
+[[resources]]
+id = "policy-template"
+role = "template"
+path = "resources/policy.toml"
+media_type = "application/toml"
+digest = "sha256:8dd1c602995e04ee856577448b7c489469e2f1c3f7c7de218bc6603956d497c7"
+
+[[resources]]
+id = "provider-code"
+role = "provider-resource"
+path = "providers/gh_workflow.py"
+media_type = "text/x-python"
+digest = "sha256:1ca5948e2a73da8ce91b6d6a435d20b723ab278fbc86d898af436fd9c0008f5b"
+
+[[resources]]
+id = "provider-input"
+role = "provider-resource"
+path = "schemas/provider-input.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:c07503d7e7bd06a287ed9ed700ee0c94ed4d3180e47bec706b34382381bf4c87"
+
+[[resources]]
+id = "provider-content"
+role = "provider-resource"
+path = "schemas/content.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:b283a32e612daa98b218bab151ecb1c91ac32b2558038e491f95dae4f8042206"
+
+[[resources]]
+id = "provider-findings"
+role = "provider-resource"
+path = "schemas/findings.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:caa57b52481e734fed06c9e07de74dfbfd2c954ceaa63233e129d479f74d8fa5"
+
+[[resources]]
+id = "cli-envelope"
+role = "tool-contract"
+path = "schemas/cli-envelope.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:cda1e85c1df15a159bd03b38251411d430dace4ad0d029acb150580a11279559"
+
+[[resources]]
+id = "provider-mutation-plan"
+role = "provider-resource"
+path = "schemas/mutation-plan.schema.json"
+media_type = "application/schema+json"
+digest = "sha256:8c4fa5da614ef247d9f21d58f2a4bc533ed7b8205cb8221f1559c9893fdd57fd"
+
+[[artifacts]]
+id = "skill"
+target = ".agents/skills/github-workflow/SKILL.md"
+source = "skills/github-workflow/SKILL.md"
+digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
+policy = "managed"
+
+[[artifacts]]
+id = "skill-openai"
+target = ".agents/skills/github-workflow/agents/openai.yaml"
+source = "skills/github-workflow/agents/openai.yaml"
+digest = "sha256:b4a95c41144530b3694e71ab4662de3031bca3c7ef9b9b7a963a5038003998f1"
+policy = "managed"
+when_any = [{ option = "harnesses", contains = "codex" }]
+
+[[artifacts]]
+id = "tool-binary"
+target = ".agents/skills/github-workflow/bin/gh-workflow"
+source = "skills/github-workflow/bin/gh-workflow"
+digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
+policy = "managed"
+mode = "0755"
+
+[[artifacts]]
+id = "reference-field-vocabulary"
+target = ".agents/skills/github-workflow/references/field-vocabulary.md"
+source = "skills/github-workflow/references/field-vocabulary.md"
+digest = "sha256:4600470727d00ea16c0cde3233175b9aaf830ec3dec57fd1f7bf4b7523b7993c"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-issue-structure"
+target = ".agents/skills/github-workflow/references/issue-structure.md"
+source = "skills/github-workflow/references/issue-structure.md"
+digest = "sha256:1a0d0c7fbcc01a3e9d255e1c1f2cad83d85fc28be6766e758baf66544068f465"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-org-schema"
+target = ".agents/skills/github-workflow/references/org-schema.yaml"
+source = "skills/github-workflow/references/org-schema.yaml"
+digest = "sha256:b8170049e40fd944a3dd78a8b7ab9d153feda90b6df42445863fae5ece03da99"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-pr-standard"
+target = ".agents/skills/github-workflow/references/pr-standard.md"
+source = "skills/github-workflow/references/pr-standard.md"
+digest = "sha256:18cfe909144fb89c6acc18c4b9b32fb9bd8859c0f9f0269831dbe7a1a066efc6"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-review-checklist"
+target = ".agents/skills/github-workflow/references/review-checklist.md"
+source = "skills/github-workflow/references/review-checklist.md"
+digest = "sha256:95ca943ecfc018b7b07f942b7c452cca1a218fc9a7068a951080d363062a808b"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-summary-format"
+target = ".agents/skills/github-workflow/references/summary-format.md"
+source = "skills/github-workflow/references/summary-format.md"
+digest = "sha256:64046d2d820865ffc47a9f9d4d765d29300d95c7dc4eaaad080940c003ef8b3a"
+policy = "managed"
+
+# Claude Code discovers project skills only under `.claude/skills/`; it has never
+# read `.agents/skills/`, which is Codex's convention. Every skill file below is
+# therefore installed twice from one source, so both harnesses see the same bytes.
+# Each pair must stay byte-identical: same `source`, `digest`, `mode`, and
+# `when_any`, differing only in `id` and `target`. Copies, not symlinks — a symlink
+# checks out as a plain text file on a Windows clone without Developer Mode, which
+# would silently install the link path as the file body. Divergence is already
+# guarded because both targets are digest-locked managed artifacts. See issue #170.
+#
+# One deliberate exception: `agents/openai.yaml` is declared under `.agents/` only.
+# It is Codex's own skill-companion format and Claude Code has never read it, so the
+# `.claude/` copy was bytes no harness could use (issue #175). Every other skill file
+# still lands in both trees.
+[[artifacts]]
+id = "skill-claude"
+target = ".claude/skills/github-workflow/SKILL.md"
+source = "skills/github-workflow/SKILL.md"
+digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
+policy = "managed"
+
+[[artifacts]]
+id = "tool-binary-claude"
+target = ".claude/skills/github-workflow/bin/gh-workflow"
+source = "skills/github-workflow/bin/gh-workflow"
+digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
+policy = "managed"
+mode = "0755"
+
+[[artifacts]]
+id = "reference-field-vocabulary-claude"
+target = ".claude/skills/github-workflow/references/field-vocabulary.md"
+source = "skills/github-workflow/references/field-vocabulary.md"
+digest = "sha256:4600470727d00ea16c0cde3233175b9aaf830ec3dec57fd1f7bf4b7523b7993c"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-issue-structure-claude"
+target = ".claude/skills/github-workflow/references/issue-structure.md"
+source = "skills/github-workflow/references/issue-structure.md"
+digest = "sha256:1a0d0c7fbcc01a3e9d255e1c1f2cad83d85fc28be6766e758baf66544068f465"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-org-schema-claude"
+target = ".claude/skills/github-workflow/references/org-schema.yaml"
+source = "skills/github-workflow/references/org-schema.yaml"
+digest = "sha256:b8170049e40fd944a3dd78a8b7ab9d153feda90b6df42445863fae5ece03da99"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-pr-standard-claude"
+target = ".claude/skills/github-workflow/references/pr-standard.md"
+source = "skills/github-workflow/references/pr-standard.md"
+digest = "sha256:18cfe909144fb89c6acc18c4b9b32fb9bd8859c0f9f0269831dbe7a1a066efc6"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-review-checklist-claude"
+target = ".claude/skills/github-workflow/references/review-checklist.md"
+source = "skills/github-workflow/references/review-checklist.md"
+digest = "sha256:95ca943ecfc018b7b07f942b7c452cca1a218fc9a7068a951080d363062a808b"
+policy = "managed"
+
+[[artifacts]]
+id = "reference-summary-format-claude"
+target = ".claude/skills/github-workflow/references/summary-format.md"
+source = "skills/github-workflow/references/summary-format.md"
+digest = "sha256:64046d2d820865ffc47a9f9d4d765d29300d95c7dc4eaaad080940c003ef8b3a"
+policy = "managed"
+
+[[contributions]]
+id = "agents-instructions"
+target = "AGENTS.md"
+adapter = "markdown-block"
+scope = "block:github-workflow"
+policy = "managed"
+provider = "render-semantic"
+when_any = [{ option = "harnesses", contains = "codex" }]
+
+[[contributions]]
+id = "claude-instructions"
+target = "CLAUDE.md"
+adapter = "markdown-block"
+scope = "block:github-workflow"
+policy = "managed"
+provider = "render-semantic"
+when_any = [{ option = "harnesses", contains = "claude-code" }]
+
+[[contributions]]
+id = "policy"
+target = ".standards/packages/github-workflow/policy.toml"
+adapter = "whole-file"
+scope = "$file"
+policy = "managed"
+provider = "render-semantic"
+
+[[providers]]
+id = "render-semantic"
+operation = "render"
+kind = "python"
+phase = "plan"
+effect = "content"
+entrypoint = "payload:provider-code#run_render_semantic"
+input_schema = "provider-input"
+output_schema = "provider-content"
+resources = ["policy-template"]
+
+[[providers]]
+id = "validate"
+operation = "validate"
+kind = "python"
+phase = "validate"
+effect = "findings"
+entrypoint = "payload:provider-code#run_validate"
+input_schema = "provider-input"
+output_schema = "provider-findings"
+resources = ["policy-template"]
+
+[[providers]]
+id = "verify"
+operation = "verify"
+kind = "python"
+phase = "verify"
+effect = "findings"
+entrypoint = "payload:provider-code#run_verify"
+input_schema = "provider-input"
+output_schema = "provider-findings"
+resources = ["policy-template"]
+
+[[providers]]
+id = "drift-check"
+operation = "drift-check"
+kind = "python"
+phase = "validate"
+effect = "findings"
+entrypoint = "payload:provider-code#run_drift_check"
+input_schema = "provider-input"
+output_schema = "provider-findings"
+resources = ["policy-template"]
+
+[[providers]]
+id = "upgrade"
+operation = "upgrade"
+kind = "python"
+phase = "authoring"
+effect = "mutation-plan"
+entrypoint = "payload:provider-code#run_upgrade"
+input_schema = "provider-input"
+output_schema = "provider-mutation-plan"
+resources = ["policy-template"]

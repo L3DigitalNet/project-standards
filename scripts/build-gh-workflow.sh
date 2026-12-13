@@ -25,7 +25,7 @@ BUILD_SCRIPT_NAME="scripts/build-gh-workflow.sh"
 # The committed artifact path is a cross-file contract: payload.toml declares this same
 # path as the `tool-binary` artifact source, and the Makefile reaches the file only
 # through this script. Moving it means editing all three together.
-ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.10/skills/github-workflow/bin/gh-workflow"
+ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.11/skills/github-workflow/bin/gh-workflow"
 ARTIFACT_PACKAGE="./cmd/gh-workflow"
 
 # NFR-005 pins the tool version stamp to the payload version rather than to a VCS
@@ -44,7 +44,7 @@ ARTIFACT_PACKAGE="./cmd/gh-workflow"
 #
 # Published payload bytes are immutable, so this applies from 1.10 forward only; 1.9 and
 # earlier stay unstripped and are never rebuilt.
-ARTIFACT_LDFLAGS="-s -w -buildid= -X main.version=1.10"
+ARTIFACT_LDFLAGS="-s -w -buildid= -X main.version=1.11"
 
 # shellcheck source=scripts/lib/go-reproducible-build.sh
 source "$REPO_ROOT/scripts/lib/go-reproducible-build.sh"
