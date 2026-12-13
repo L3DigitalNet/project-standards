@@ -151,7 +151,7 @@ def forced_split(monkeypatch: pytest.MonkeyPatch, *, fail_on_call: int | None = 
             raise ControlPlaneError("provider failed with ValueError (synthetic)")
         if len(documents) > 1:
             raise ProviderResultTooLarge(
-                ProviderResultTooLargeError(RESULT_LIMIT_BYTES + 1, exact=True)
+                ProviderResultTooLargeError(RESULT_LIMIT_BYTES + 1, exact=True), recoverable=True
             )
         return real(invocation)
 
@@ -312,8 +312,9 @@ def test_single_document_overflow_names_file_size_and_limit(
     observed = measured_frame_bytes(repo, distribution, ProviderOperation(verb), only=big)
     assert observed > RESULT_LIMIT_BYTES
 
-    for flags in ([], ["--strict"]):
-        code, out, err = run_cli([verb, "--json", *flags], repo, distribution, capsys)
+    # Text mode included: a measured overflow that ends the run prints nothing.
+    for flags in ([], ["--strict"], ["--json"], ["--json", "--strict"]):
+        code, out, err = run_cli([verb, *flags], repo, distribution, capsys)
         assert (code, out) == (2, "")
         assert big in err
         assert f"{observed} bytes" in err
@@ -332,11 +333,15 @@ def test_misbehaving_oversized_frame_fails_closed_with_the_typed_error(
         "import os, sys\nos.write(int(sys.argv[1]), b'x' * 400000)\nos._exit(0)\n",
     )
 
+    calls = counted(monkeypatch)
+
     code, out, err = run_cli(["lint", "--strict", "--json"], repo, distribution, capsys)
 
     assert (code, out) == (2, "")
     assert "at least" in err
     assert f"{RESULT_LIMIT_BYTES}-byte" in err
+    # The parent's own refusal is never recoverable: no split, no retry.
+    assert calls == [2]
 
 
 def test_chunks_reporting_different_checks_fail_closed(
@@ -353,7 +358,7 @@ def test_chunks_reporting_different_checks_fail_closed(
         assert isinstance(documents, list)
         if len(documents) > 1:
             raise ProviderResultTooLarge(
-                ProviderResultTooLargeError(RESULT_LIMIT_BYTES + 1, exact=True)
+                ProviderResultTooLargeError(RESULT_LIMIT_BYTES + 1, exact=True), recoverable=True
             )
         result = real(invocation)
         if len(calls) == 3:
@@ -373,3 +378,118 @@ def test_chunks_reporting_different_checks_fail_closed(
 
     assert (code, out) == (2, "")
     assert "different checks" in err
+
+
+def counted(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Record the batch size of every real provider call the CLI makes."""
+    sizes: list[int] = []
+    real = invoke_provider
+
+    def spy(invocation: ProviderInvocation) -> ProviderResult:
+        documents = invocation.snapshots["documents"]
+        assert isinstance(documents, list)
+        sizes.append(len(documents))
+        return real(invocation)
+
+    monkeypatch.setattr(spec_cli, "invoke_provider", spy)
+    return sizes
+
+
+def test_the_transport_cap_is_the_adr_value() -> None:
+    # A literal, not the imported constant: a coordinated change to the cap and
+    # the tests derived from it must still fail here (ADR 0025 / ADR 0030).
+    assert RESULT_LIMIT_BYTES == 262_144
+
+
+# Replaces the worker bootstrap with the real worker whose provider fails with a
+# message larger than the cap on every multi-document batch, and succeeds alone.
+_FAILING_BATCH_BOOTSTRAP = (
+    "import project_standards.control_plane.provider_worker as worker\n"
+    "real = worker._run_python_capsule\n"
+    "def patched(request):\n"
+    "    if len(request['capsule']['input']['snapshots']['documents']) > 1:\n"
+    "        raise ValueError('boom ' + 'x' * 400000)\n"
+    "    return real(request)\n"
+    "worker._run_python_capsule = patched\n"
+    "raise SystemExit(worker.main())\n"
+)
+
+
+@pytest.mark.parametrize("flags", [["--json"], ["--strict"]])
+def test_an_oversized_provider_failure_is_never_recovered_into_a_clean_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+) -> None:
+    repo, distribution = consumer(tmp_path)
+    write_corpus(repo, 2, 3)
+    monkeypatch.setattr(provider_subprocess, "_PYTHON_WORKER_BOOTSTRAP", _FAILING_BATCH_BOOTSTRAP)
+    calls = counted(monkeypatch)
+
+    code, out, err = run_cli(["lint", *flags], repo, distribution, capsys)
+
+    assert (code, out) == (2, "")
+    assert "boom" in err
+    assert "transport limit" not in err
+    assert calls == [2]
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pytest.param({"observed": False}, id="boolean-size"),
+        pytest.param({"observed": -1}, id="negative-size"),
+        pytest.param({"observed": 10}, id="size-under-limit"),
+        pytest.param({"observed": 999_999, "limit": 1}, id="other-limit"),
+        pytest.param({"observed": 999_999, "kind": "Forged"}, id="other-kind"),
+    ],
+)
+def test_malformed_worker_overflow_fails_closed_without_retry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    frame: dict[str, object],
+) -> None:
+    repo, distribution = consumer(tmp_path)
+    write_corpus(repo, 2, 3)
+    forged = json.dumps(
+        {
+            "status": "error",
+            "code": "provider-result-too-large",
+            "kind": "ResultTooLarge",
+            "limit": RESULT_LIMIT_BYTES,
+            **frame,
+        }
+    )
+    monkeypatch.setattr(
+        provider_subprocess,
+        "_PYTHON_WORKER_BOOTSTRAP",
+        f"import os, sys\nos.write(int(sys.argv[1]), {forged.encode()!r})\nos._exit(0)\n",
+    )
+    calls = counted(monkeypatch)
+
+    code, out, err = run_cli(["lint", "--json"], repo, distribution, capsys)
+
+    assert (code, out) == (2, "")
+    assert "at least" in err
+    assert calls == [2]
+
+
+def test_upgrade_json_keeps_its_envelope_for_a_single_document_overflow(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, distribution = consumer(tmp_path)
+    big = "docs/specs/huge.md"
+    (repo / big).write_text(spec_text(99, _OVERSIZED_LINES), encoding="utf-8")
+
+    code, out, err = run_cli(
+        ["upgrade", big, "--to", "standard", "--json"], repo, distribution, capsys
+    )
+
+    assert code == 2
+    assert err == ""
+    envelope = json.loads(out)
+    assert (envelope["ok"], envelope["code"]) == (False, "config_error")
+    assert big in envelope["error"]
+    assert f"{RESULT_LIMIT_BYTES}-byte" in envelope["error"]

@@ -674,6 +674,7 @@ def test_invoke_provider__oversized_result__fails_at_transport_bound(tmp_path: P
     assert isinstance(error, ProviderResultTooLarge)
     assert error.code == "provider-result-too-large"
     assert error.exact
+    assert error.recoverable
     assert error.limit == RESULT_LIMIT_BYTES
     assert error.observed is not None and error.observed > RESULT_LIMIT_BYTES
     assert f"{error.observed} bytes" in str(error.__cause__)

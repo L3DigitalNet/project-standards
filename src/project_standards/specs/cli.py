@@ -186,6 +186,16 @@ def _selected_findings_with_checks(
     )
 
 
+class _DocumentResultTooLarge(ConfigError):
+    """One document's own result exceeds the transport limit and cannot be split.
+
+    A `ConfigError`, so `spec lint`/`spec validate` keep exiting 2 through the
+    generic handler; its own type lets `spec upgrade --json`, which validates
+    its source through the same helper, map it into its JSON failure envelope
+    (`_selected_upgrade_source`) instead of escaping to plain stderr.
+    """
+
+
 def _provider_results(
     paths: list[tuple[Path, SnapshotEntry]],
     runtime: _SpecRuntime,
@@ -230,9 +240,13 @@ def _provider_results(
             )
         ]
     except ProviderResultTooLarge as exc:
+        if not exc.recoverable:
+            # A frame the worker did not bound, or malformed overflow facts:
+            # fails closed as the typed error, never retried (see the class).
+            raise
         if len(paths) == 1:
             size = f"{exc.observed} bytes" if exc.exact else f"at least {exc.observed} bytes"
-            raise ConfigError(
+            raise _DocumentResultTooLarge(
                 f"the {operation.value} result for {paths[0][0]} alone serialized to {size}, "
                 f"above the {exc.limit}-byte provider transport limit"
             ) from exc
@@ -1076,6 +1090,8 @@ def _selected_upgrade_source(
         )
     except ControlPlaneError as exc:
         raise NewError("config_error", _provider_failure_message(exc)) from exc
+    except _DocumentResultTooLarge as exc:
+        raise NewError("config_error", str(exc)) from exc
     source_findings = source_results[0][1]
     if source_findings:
         raise NewError(
