@@ -791,6 +791,14 @@ def test_reconcile_json_clean_plan_dirty_apply_and_fixed_point(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Pin the documented `reconcile --json` field contract (docs/usage.md `reconcile`).
+
+    `ok` means only "no error findings" — it stays true on a plan with pending
+    creations — while `drift` and the exit status are the readiness signal. Issue
+    #258: a consumer that read `ok` with its `init --migrate` meaning (readiness)
+    skipped a still-pending apply. Changing either field's meaning must update the
+    usage reference in the same change.
+    """
     repo = tmp_path / "repo"
     repo.mkdir()
     distribution = installed_distribution(tmp_path)
@@ -800,6 +808,7 @@ def test_reconcile_json_clean_plan_dirty_apply_and_fixed_point(
     clean = capsys.readouterr().out
     assert '"mode": "plan"' in clean
     assert '"drift": false' in clean
+    assert json.loads(clean)["ok"] is True
 
     extension = repo / ".standards/extensions/alpha/options.toml"
     extension.parent.mkdir(parents=True)
@@ -818,6 +827,12 @@ def test_reconcile_json_clean_plan_dirty_apply_and_fixed_point(
     assert '"mode": "check"' in dirty
     assert '"drift": true' in dirty
     assert '"target": ".editorconfig"' in dirty
+    pending = json.loads(dirty)
+    # Pending mutations with no error finding: the trap the docs must name.
+    assert pending["ok"] is True
+    assert pending["drift"] is True
+    assert pending["plan"]["applicable"] is True
+    assert not any(finding["severity"] == "error" for finding in pending["plan"]["findings"])
 
     assert run(["--repo", str(repo), "--apply", "--json"], distribution=distribution) == 0
     applied = capsys.readouterr().out
@@ -827,6 +842,7 @@ def test_reconcile_json_clean_plan_dirty_apply_and_fixed_point(
     assert run(["--repo", str(repo), "--check", "--json"], distribution=distribution) == 0
     fixed = capsys.readouterr().out
     assert '"drift": false' in fixed
+    assert json.loads(fixed)["ok"] is True
 
 
 @pytest.mark.parametrize("json_mode", [False, True], ids=["human", "json"])

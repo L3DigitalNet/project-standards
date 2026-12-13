@@ -45,7 +45,7 @@ id = "provider-binary"
 role = "provider"
 path = "bin/command-provider-fixture"
 media_type = "application/octet-stream"
-digest = "sha256:e9c998e0ad4efa5fec2773403971263ebccf04a8eb20c2c8f068abf7ac27fd41"
+digest = "sha256:4631edff021b04fa6472340d1dbbcd63ef21926123a2a8661970d7b8809e2637"
 
 [[resources]]
 id = "provider-input"
