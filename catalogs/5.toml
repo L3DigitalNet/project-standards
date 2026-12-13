@@ -137,6 +137,12 @@ role = "retained"
 id = "agent-handoff"
 version = "1.17"
 digest = "sha256:d70b2ef33c5de487f36fba445b33f7bb51196cb2770cd96cb1eff08d558007e8"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.18"
+digest = "sha256:c49e045785a56c3edcebd5cadf93202534dc0f6a1095a95f3fc320b273d36055"
 role = "default"
 
 [[packages]]
