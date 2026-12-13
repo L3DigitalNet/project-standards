@@ -70,7 +70,9 @@ workflow_path = ".github/workflows/cli-docs-check.yml"
 ci = { enabled = true, runner_labels = ["self-hosted", "linux", "x64", "pool-label"], language = "go", setup = "go" }
 ```
 
-The labels render as a block sequence of quoted labels under `runs-on:`, in the order given. Declaring both `runner` and a nonempty `runner_labels` fails option validation at `ci.runner_labels`; the package never picks one silently. Runner, runner labels, language, setup, and `workflow_path` are invalid while CI is disabled. `command_name` is inert documentation text. It cannot select provider code, an executable, a shell command, a path, or workflow run bytes.
+The labels render as a block sequence of quoted labels under `runs-on:`, in the order given. An empty `runner_labels` list is the default and means unset, so `runner` with `runner_labels = []` is a valid single-runner selection; `runner` is likewise unset when omitted. `runner_labels` must be a list, never null. A `runner` together with a nonempty `runner_labels` fails option validation at `ci.runner_labels`; the package never picks one silently.
+
+The `runner` string is emitted verbatim inside a quoted YAML scalar, exactly as in 1.6, so GitHub Actions still evaluates an expression written there. Owner-authored expressions such as `${{ vars.CLI_DOCS_RUNNER }}` are a legitimate use; never reference a pull-request-controlled context such as `github.head_ref` or `github.event.pull_request.*` in it, because that lets a pull request choose the runner the job executes on. Runner, runner labels, language, setup, and `workflow_path` are invalid while CI is disabled. `command_name` is inert documentation text. It cannot select provider code, an executable, a shell command, a path, or workflow run bytes.
 
 ## Preserve consumer documentation
 
@@ -150,7 +152,7 @@ The [single-file README template](templates/readme-single-file.md) is a manual r
 | --- | --- |
 | Referenced workflow is missing | Render to scratch, review it, and publish with the documented no-clobber step before reconciliation. |
 | Rendered workflow differs | Reconcile the consumer-owned edit with the selected package options; the provider never overwrites it. |
-| Both `runner` and `runner_labels` are declared | Keep exactly one: a single `runner` label, or the full label list in `runner_labels`. |
+| Both `runner` and a nonempty `runner_labels` are declared | Keep exactly one: a single `runner` label, or the full label list in `runner_labels` with `runner` omitted. |
 | Command name is unsafe or unavailable | Use a command basename and configure the reviewed `CLI_DOCS_COMMAND` repository variable. |
 | Go package selection is unsafe or ambiguous | Set `CLI_DOCS_GO_PACKAGE` to `.` or one explicit `./relative/package` that builds exactly one `main` package. |
 | Go build succeeds but the smoke test fails | Run the built executable, not `go run`; confirm `--help`, `--version`, and any linker-supplied version metadata are present in the artifact. |

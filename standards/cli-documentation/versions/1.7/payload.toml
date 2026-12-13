@@ -22,28 +22,28 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:dbcc6d7cfafe34cc4370895e9676bb3aa7fb69fd9e4941db1ad68229b4f06efb"
+digest = "sha256:f94db4461715d88c93482d5338336511adc283e690d41d3ecd1949fa13fde636"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:29d0eb381755ae75a66d2cb89742f172ced5b624a765ce17c8abdc9eea1e8fab"
+digest = "sha256:2ef3866168d80aa64f12fc82ea9004248fd255ef9196749982ece333cf36b90f"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:44f084dbb1d211bed62236fd3f235a4b617d06d1b2908c84bfcb4f611be49b55"
+digest = "sha256:18323a8441a166eeeb47fc5ec8a2b2eefa07597c628f97bb87281254d8d8bcd0"
 
 [[resources]]
 id = "config-schema"
 role = "config-schema"
 path = "config.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:054229bf5d57b4bc3925821ef42de44afcf678d1c2fc80d5a9371b82bf08c967"
+digest = "sha256:381482b0d96272d6596fe296696d0ac91c5add7904c3d28ae21d5a210c02284b"
 
 [[resources]]
 id = "usage-example"
@@ -78,7 +78,7 @@ id = "provider-code"
 role = "provider-resource"
 path = "providers/cli_documentation.py"
 media_type = "text/x-python"
-digest = "sha256:aa2ead1626f5cc198a0899867a0a9fde6eae8ef82bef0057e8152d5309b55eb8"
+digest = "sha256:cc1bc0e7c93935ddbb22f794d3b45c091ae4c28d55657d68c349a635597ab131"
 
 [[resources]]
 id = "legacy-workflow"
@@ -185,7 +185,7 @@ resources = []
 id = "v4-cli-documentation"
 
 [[migrations]]
-id = "legacy-v4-to-1-6"
+id = "legacy-v4-to-1-7"
 from = "legacy:v4-cli-documentation"
 to = "package:1.7"
 mode = "automatic"

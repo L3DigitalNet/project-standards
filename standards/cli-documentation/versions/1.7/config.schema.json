@@ -36,6 +36,7 @@
 				},
 				"runner_labels": {
 					"$comment": "Item pattern is the alphabet of _RUNNER_LABEL in providers/cli_documentation.py; both must move together.",
+					"description": "Multi-label runner selection. The empty list is the default and means unset; the option is never null.",
 					"type": "array",
 					"items": {
 						"type": "string",
@@ -81,7 +82,7 @@
 					}
 				},
 				{
-					"$comment": "runner and runner_labels are mutually exclusive: declaring both is a configuration error, never a silent precedence.",
+					"$comment": "A non-null runner together with a nonempty runner_labels is a configuration error, never a silent precedence. Null runner and empty runner_labels are each the unset default, so either option alone is a valid selection.",
 					"if": {
 						"properties": { "runner": { "type": "string" } },
 						"required": ["runner"]

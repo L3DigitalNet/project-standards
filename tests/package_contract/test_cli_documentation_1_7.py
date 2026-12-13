@@ -78,16 +78,15 @@ def _resolve(root: Path, configured: JsonObject) -> JsonObject:
     return load_option_schema(root, payload.manifest).resolve_options(configured)
 
 
-def _ci_config(ci: Mapping[str, object]) -> JsonObject:
-    return cast(
-        "JsonObject",
-        {
-            "profile": "packaged",
-            "command_name": "toolname",
-            "workflow_path": _WORKFLOW_PATH,
-            "ci": {"enabled": True, **ci},
-        },
-    )
+def _ci_config(ci: Mapping[str, object], *, profile: str = "packaged") -> JsonObject:
+    configured: dict[str, object] = {
+        "profile": profile,
+        "workflow_path": _WORKFLOW_PATH,
+        "ci": {"enabled": True, **ci},
+    }
+    if profile != "script":
+        configured["command_name"] = "toolname"
+    return cast("JsonObject", configured)
 
 
 def _invoke(
@@ -154,6 +153,10 @@ def test_cli_documentation_1_7_payload_declares_its_own_version() -> None:
 
     assert manifest["payload"]["standard"] == _STANDARD
     assert manifest["payload"]["version"] == _VERSION
+    # The V4 migration identifier tracks its destination version, as every
+    # earlier cut renamed it (legacy-v4-to-1-4, -1-5, -1-6).
+    assert manifest["migrations"][0]["id"] == "legacy-v4-to-1-7"
+    assert manifest["migrations"][0]["to"] == f"package:{_VERSION}"
 
 
 def test_cli_documentation_1_7_catalog_roles_moved_with_the_cut() -> None:
@@ -273,7 +276,7 @@ def test_cli_docs_1_7__schema__runner_and_runner_labels_are_mutually_exclusive()
         }
     )
 
-    with pytest.raises(PackageContractError, match="violate schema at ci.runner_labels"):
+    with pytest.raises(PackageContractError, match=r"violate schema at ci\.runner_labels"):
         _resolve(_SUCCESSOR_DIR, both)
 
 
@@ -441,3 +444,121 @@ def test_cli_docs_1_7__go_package_selector_rejects_unsafe_input(package: str) ->
     )
 
     assert completed.returncode == 2
+
+
+@pytest.mark.parametrize("profile", ["script", "packaged-deep"])
+def test_cli_docs_1_7__runner_labels__render_for_every_documentation_profile(
+    profile: str,
+) -> None:
+    # The documentation profile does not reach the workflow renderer; these two
+    # cases witness that for the profiles `_ci_config` does not default to.
+    labels = ["self-hosted", "linux"]
+    config = _resolve(
+        _SUCCESSOR_DIR,
+        _ci_config(
+            {"runner_labels": labels, "language": "generic", "setup": "none"}, profile=profile
+        ),
+    )
+    document = yaml.safe_load(_render(_SUCCESSOR_DIR, config))
+
+    assert config["profile"] == profile
+    assert document["jobs"]["cli-docs-check"]["runs-on"] == labels
+    assert document["permissions"] == {"contents": "read"}
+
+
+def test_cli_docs_1_7__empty_runner_labels__is_unset_and_selects_the_single_runner() -> None:
+    explicit = _resolve(
+        _SUCCESSOR_DIR,
+        _ci_config(
+            {"runner": "ubuntu-latest", "runner_labels": [], "language": "python", "setup": "uv"}
+        ),
+    )
+    defaulted = _resolve(
+        _SUCCESSOR_DIR,
+        _ci_config({"runner": "ubuntu-latest", "language": "python", "setup": "uv"}),
+    )
+    rendered = _render(_SUCCESSOR_DIR, explicit)
+
+    assert rendered == _render(_SUCCESSOR_DIR, defaulted)
+    assert '    runs-on: "ubuntu-latest"\n' in rendered.decode()
+
+
+def test_cli_docs_1_7__null_runner__is_unset_and_labels_select_the_runner() -> None:
+    # The schema declares `runner` as string-or-null with a null default, so an
+    # explicit null is the unset value, not a second declaration.
+    config = _resolve(
+        _SUCCESSOR_DIR,
+        _ci_config(
+            {"runner": None, "runner_labels": ["linux"], "language": "python", "setup": "uv"}
+        ),
+    )
+    document = yaml.safe_load(_render(_SUCCESSOR_DIR, config))
+
+    assert document["jobs"]["cli-docs-check"]["runs-on"] == ["linux"]
+
+
+def test_cli_docs_1_7__schema__rejects_null_runner_labels() -> None:
+    configured = _ci_config(
+        {"runner": "ubuntu-latest", "runner_labels": None, "language": "python", "setup": "uv"}
+    )
+
+    with pytest.raises(PackageContractError, match=r"violate schema at ci\.runner_labels"):
+        _resolve(_SUCCESSOR_DIR, configured)
+
+
+@pytest.mark.parametrize(
+    "ci",
+    [
+        pytest.param({"enabled": False, "runner_labels": ["linux"]}, id="disabled-with-labels"),
+        pytest.param({"runner_labels": ["linux"]}, id="enabled-omitted-with-labels"),
+        pytest.param({"enabled": False, "runner": "ubuntu-latest"}, id="disabled-with-runner"),
+    ],
+)
+def test_cli_docs_1_7__provider__refuses_runner_selection_with_ci_disabled(
+    ci: dict[str, object],
+) -> None:
+    # Direct provider boundary: these options never crossed the schema, which
+    # rejects the same combinations.
+    config = cast("JsonObject", {"workflow_path": _WORKFLOW_PATH, "ci": ci})
+
+    for provider_id, operation in (
+        ("render-workflow", ProviderOperation.RENDER),
+        ("verify-workflow", ProviderOperation.VERIFY),
+    ):
+        with pytest.raises(ControlPlaneError) as raised:
+            _invoke(_SUCCESSOR_DIR, provider_id, operation, config)
+        cause = raised.value.__cause__
+        assert isinstance(cause, ValueError)
+        assert "disabled CI must not select a runner" in str(cause)
+
+
+def test_cli_docs_1_7__verify__legacy_acceptance_rejects_explicit_null_labels() -> None:
+    # Only the resolved empty default is normalized away; a null the schema never
+    # admits must not inherit the exact-legacy acceptance 1.6 also denied it.
+    config = cast(
+        "JsonObject",
+        {
+            "contract_version": "1.0",
+            "profile": "packaged",
+            "command_name": "toolname",
+            "workflow_path": _WORKFLOW_PATH,
+            "workflow_ownership": "referenced",
+            "ci": {
+                "enabled": True,
+                "runner": "ubuntu-latest",
+                "runner_labels": None,
+                "language": "python",
+                "setup": "uv",
+            },
+        },
+    )
+    legacy = (_SUCCESSOR_DIR / "resources/legacy-cli-docs-check.yml").read_bytes()
+    result = _invoke(
+        _SUCCESSOR_DIR,
+        "verify-workflow",
+        ProviderOperation.VERIFY,
+        config,
+        snapshots=_workflow_snapshot(legacy),
+    )
+
+    assert [finding.code for finding in result.findings] == ["CLI-DOCS-DRIFT"]

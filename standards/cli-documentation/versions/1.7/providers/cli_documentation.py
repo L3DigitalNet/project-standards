@@ -32,10 +32,11 @@ _RUNNER_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def _runner_labels(ci: Mapping[str, object]) -> list[str]:
-    """Return the validated `ci.runner_labels` selection; an absent option selects none.
+    """Return the validated `ci.runner_labels` selection; empty means unset.
 
-    Absent and empty mean the same thing, so options resolved against the 1.6
-    schema, which has no such key, still render here.
+    The schema's default is the empty list. Absent (and null) are tolerated as the
+    same unset selection so options resolved against the 1.6 schema, which has no
+    such key, still render here; the schema itself never admits null.
     """
     raw = ci.get("runner_labels")
     if raw is None:
@@ -87,6 +88,11 @@ def _runs_on_lines(ci: Mapping[str, object]) -> list[str]:
 def _workflow(config: Mapping[str, object]) -> str:
     ci = _table(config.get("ci"), name="config.ci")
     if ci.get("enabled") is not True:
+        # Validate before returning: an early return here would let a direct
+        # caller pass a runner selection with CI disabled and get empty content
+        # (and a clean verify) for options the schema rejects outright.
+        if ci.get("runner") is not None or _runner_labels(ci):
+            raise ValueError("disabled CI must not select a runner or runner_labels")
         return ""
     language = ci.get("language")
     setup = ci.get("setup")
@@ -274,16 +280,16 @@ def _is_migrated_legacy_config(config: Mapping[str, object]) -> bool:
     # migrated configuration carries it; an empty selection is the same migrated
     # state and must not cost that consumer its exact-legacy acceptance. Test for
     # emptiness, not equality with `[]`: the control plane hands providers frozen
-    # options, so the empty list arrives as an empty tuple.
+    # options, so the empty list arrives as an empty tuple. Only that resolved
+    # default is stripped; an explicit null is not a value the schema admits, and
+    # 1.6's exact comparison rejected the extra key, so it must still not match.
     observed = dict(config)
     raw_ci = config.get("ci")
     if isinstance(raw_ci, Mapping):
         ci = dict(cast("Mapping[str, object]", raw_ci))
         labels = ci.get("runner_labels")
-        if labels is None or (
-            isinstance(labels, Sequence) and not isinstance(labels, str) and not labels
-        ):
-            ci.pop("runner_labels", None)
+        if isinstance(labels, Sequence) and not isinstance(labels, str | bytes) and not labels:
+            del ci["runner_labels"]
         observed["ci"] = ci
     return all(observed.get(key) == value for key, value in expected.items())
 
