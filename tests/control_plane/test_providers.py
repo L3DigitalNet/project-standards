@@ -14,8 +14,10 @@ import project_standards.control_plane.providers as provider_runtime
 import project_standards.control_plane.snapshot as snapshot_module
 from project_standards.control_plane.diagnostics import ControlPlaneError
 from project_standards.control_plane.distribution import InstalledPayload
+from project_standards.control_plane.provider_subprocess import RESULT_LIMIT_BYTES
 from project_standards.control_plane.providers import (
     ProviderInvocation,
+    ProviderResultTooLarge,
     invoke_provider,
     provider_snapshot_chain,
     resolve_referenced_inputs,
@@ -663,8 +665,18 @@ def test_invoke_provider__oversized_result__fails_at_transport_bound(tmp_path: P
     repo.mkdir()
     payload = _write_provider_payload(tmp_path / "payload", behavior="oversized")
 
-    with pytest.raises(ControlPlaneError, match="transport limit"):
+    with pytest.raises(ControlPlaneError, match="transport limit") as raised:
         invoke_provider(_invocation(repo, payload))
+
+    # The worker's own check (issue #257): typed, exact, and carrying the bound,
+    # so a caller that can divide its input recovers on this type alone.
+    error = raised.value
+    assert isinstance(error, ProviderResultTooLarge)
+    assert error.code == "provider-result-too-large"
+    assert error.exact
+    assert error.limit == RESULT_LIMIT_BYTES
+    assert error.observed is not None and error.observed > RESULT_LIMIT_BYTES
+    assert f"{error.observed} bytes" in str(error.__cause__)
 
 
 def test_provider_rejects_operation_mismatch_before_invocation(tmp_path: Path) -> None:

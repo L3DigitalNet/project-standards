@@ -6,7 +6,7 @@ description: 'Freezes the exact official MCP SDK dependency, the one-way adapter
 doc_type: 'adr'
 status: 'active'
 created: '2026-07-28'
-updated: '2026-09-01'
+updated: '2026-12-13'
 reviewed: '2026-08-09'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -146,6 +146,8 @@ An IPC-cleanup test asserts that after each of the four completion paths — suc
 ### Amendments
 
 **Amended 2026-09-01 (#230, child-environment allowlist).** The worker's environment is now part of this boundary's stated contract. A Python provider child receives an allowlist and nothing else: `PATH`, `PYTHONPATH` (always recomputed from the parent's active `sys.path`, never inherited), `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `PYTHONDONTWRITEBYTECODE`, and every `COVERAGE_*` variable — the last so the coverage lane keeps measuring provider children. Any other parent variable, including `GITHUB_TOKEN` and `BAO_*`, is absent in the child, so payload provider bytes cannot read a credential the parent happens to hold. This tightens the boundary and reinterprets nothing: command-kind providers already ran with an empty environment, and the Python kind now matches that posture. The allowlist is `_WORKER_ENVIRONMENT_NAMES` / `_WORKER_ENVIRONMENT_PREFIXES` in `src/project_standards/control_plane/provider_subprocess.py`; adding a name to it is an amendment to this record, because it widens what a provider can read.
+
+**Amended 2026-12-13 (#257, #267, result-overflow recovery).** This amendment adds to the boundary and changes none of its bounds. The 262,144-byte result cap, the 30-second per-invocation timeout and the never-silent rule all stay as they are. A result frame over the cap is refused with one typed code, `provider-result-too-large`, by both the worker's exact check and the parent's lower-bound check, and no part of the frame is transported. Callers that can divide their own input recover by splitting it. The `project-spec` CLI (`spec lint`, `spec validate`) halves its captured file set and retries. The `validate_repo` composite does the same for `project-spec` `lint` and `validate`, naming a `document_window` of the worker-built corpus, pinned to the digest the overflowing call reported. Only those providers check each document independently, so only they are divided. Every other overflow stays a typed failure: per provider in a composite, exit `2` on the CLI. A single document that overflows on its own is reported with its path, size and the limit. The composite's invocation count is therefore no longer exactly N: a recovering provider costs at most 2·D − 2 further invocations for D documents, each one under the unchanged per-invocation bounds.
 
 ## Pros and Cons of the Options
 

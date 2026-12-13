@@ -46,6 +46,8 @@ from project_standards.control_plane.locking import ControlPlaneBusyError, LockM
 from project_standards.control_plane.planner import ReconciliationPlan, plan_reconciliation
 from project_standards.control_plane.provider_subprocess import (
     DIAGNOSTIC_LIMIT_CHARS,
+    RESULT_LIMIT_BYTES,
+    RESULT_TOO_LARGE_CODE,
     ProviderSubprocessError,
     compose_provider_diagnostics,
     python_worker_argv,
@@ -57,7 +59,11 @@ from project_standards.control_plane.provider_subprocess import (
     PROVIDER_TIMEOUT_SECONDS as _DEFAULT_PROVIDER_TIMEOUT_SECONDS,
 )
 from project_standards.control_plane.provider_worker import (
+    DOCUMENT_WINDOW_FIELD,
     INPUT_AUTHORITY_FIELD,
+    OVERFLOW_CORPUS_DIGEST_FIELD,
+    OVERFLOW_DOCUMENT_COUNT_FIELD,
+    OVERFLOW_DOCUMENT_PATH_FIELD,
     SEAM_AUTHORITY,
     authoritative_provider_input,
 )
@@ -534,6 +540,33 @@ def _dispatch(
             typed_input,
             input_authority=input_authority,
         )
+    response, diagnostics = _worker_call(
+        distribution, root, selection, typed_input, input_authority=input_authority
+    )
+    if response.get("status") != "ok":
+        overflow = _divisible_overflow(response, selection, input_authority)
+        if overflow is None:
+            raise _worker_failure(response, distribution, root, selection)
+        return _windowed_dispatch(distribution, root, selection, overflow)
+    return _completed_result(
+        selection,
+        root,
+        list(response.get("findings") or []),
+        diagnostics,
+        response.get("output"),
+    )
+
+
+def _worker_call(
+    distribution: InstalledDistribution,
+    root: Path,
+    selection: _Selection,
+    typed_input: dict[str, Any],
+    *,
+    input_authority: str,
+    window: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Run one bounded Python worker and return its checked frame and diagnostics."""
     request = _encoded_request(
         {
             "package_root": str(distribution.package_root),
@@ -545,6 +578,7 @@ def _dispatch(
             "operation": selection.declaration.operation.value,
             "provider_input": typed_input,
             INPUT_AUTHORITY_FIELD: input_authority,
+            **({} if window is None else {DOCUMENT_WINDOW_FIELD: window}),
         }
     )
     # Read the bound at call time: this is the injection seam the ADR-approved
@@ -565,23 +599,43 @@ def _dispatch(
             version=selection.version,
         ) from exc
     response = _validated_frame(cast("dict[str, Any]", outcome.frame), selection)
-    if response.get("status") != "ok":
-        code = response.get("code")
-        detail = response.get("detail")
-        raise _error(
-            code if isinstance(code, str) and code else "provider-invocation-failed",
-            # Re-filtered here, not merely trusted: the worker already redacts its
-            # own failure text, but a frame written by provider bytes has not been
-            # through that filter (finding 2).
-            safe_failure_detail(
-                str(detail) if isinstance(detail, str) else "the provider invocation failed",
-                (str(root), str(distribution.package_root)),
-            ),
-            _DISPATCH_REMEDIATION,
-            standard_id=selection.standard_id,
-            version=selection.version,
-        )
-    raw_findings: list[dict[str, Any]] = list(response.get("findings") or [])
+    return response, compose_provider_diagnostics(
+        cast(str | None, response.get("output_notice")) if response.get("status") == "ok" else None,
+        outcome.stdout,
+        outcome.stderr,
+    )
+
+
+def _worker_failure(
+    response: dict[str, Any],
+    distribution: InstalledDistribution,
+    root: Path,
+    selection: _Selection,
+) -> ServiceError:
+    code = response.get("code")
+    detail = response.get("detail")
+    return _error(
+        code if isinstance(code, str) and code else "provider-invocation-failed",
+        # Re-filtered here, not merely trusted: the worker already redacts its
+        # own failure text, but a frame written by provider bytes has not been
+        # through that filter (finding 2).
+        safe_failure_detail(
+            str(detail) if isinstance(detail, str) else "the provider invocation failed",
+            (str(root), str(distribution.package_root)),
+        ),
+        _DISPATCH_REMEDIATION,
+        standard_id=selection.standard_id,
+        version=selection.version,
+    )
+
+
+def _completed_result(
+    selection: _Selection,
+    root: Path,
+    raw_findings: list[dict[str, Any]],
+    diagnostics: str,
+    output: object,
+) -> ProviderOperationResult:
     return ProviderOperationResult(
         standard_id=selection.standard_id,
         version=selection.version,
@@ -591,13 +645,173 @@ def _dispatch(
         effect=selection.declaration.effect.value,
         status=_STATUS_COMPLETED,
         findings=tuple(_finding(item, root, selection) for item in raw_findings),
-        diagnostics=compose_provider_diagnostics(
-            cast(str | None, response.get("output_notice")),
-            outcome.stdout,
-            outcome.stderr,
-        ),
-        output=stable_json(response.get("output")),
+        diagnostics=diagnostics,
+        output=stable_json(output),
     )
+
+
+# Overflow recovery (issue #267) is limited to the providers whose documents are
+# linted independently of one another: every project-spec lint/validate provider
+# loops over `documents` and judges each alone, so a findings set for a slice is
+# exactly that slice's share of the whole. That is NOT true in general — the
+# frontmatter families compare documents with each other (identifier
+# uniqueness), so splitting their corpus would silently drop cross-document
+# findings. Any other provider's overflow stays a typed per-provider failure.
+_DIVISIBLE_PROVIDERS = frozenset({("project-spec", "lint"), ("project-spec", "validate")})
+
+
+@dataclass(frozen=True, slots=True)
+class _Overflow:
+    """The worker-reported facts that let one oversized composite call be divided."""
+
+    document_count: int
+    corpus_digest: str
+
+
+def _divisible_overflow(
+    response: dict[str, Any], selection: _Selection, input_authority: str
+) -> _Overflow | None:
+    """Return how to divide this failed call, or None when it must fail as is.
+
+    Only a seam-built composite call qualifies: a caller-authored input
+    (`invoke_read_provider`) is the caller's to divide, and the window protocol
+    addresses the worker-built corpus, not the request. A forged or partial
+    frame — provider bytes share the result descriptor — fails closed with its
+    own typed code because the facts below are then missing or malformed.
+    """
+    if (
+        input_authority != SEAM_AUTHORITY
+        or response.get("code") != RESULT_TOO_LARGE_CODE
+        or (selection.standard_id, selection.declaration.operation.value)
+        not in _DIVISIBLE_PROVIDERS
+    ):
+        return None
+    count = response.get(OVERFLOW_DOCUMENT_COUNT_FIELD)
+    digest = response.get(OVERFLOW_CORPUS_DIGEST_FIELD)
+    if (
+        not isinstance(count, int)
+        or isinstance(count, bool)
+        or count < 2
+        or not isinstance(digest, str)
+    ):
+        return None
+    return _Overflow(document_count=count, corpus_digest=digest)
+
+
+def _windowed_dispatch(
+    distribution: InstalledDistribution,
+    root: Path,
+    selection: _Selection,
+    overflow: _Overflow,
+) -> ProviderOperationResult:
+    """Cover the corpus with halving document windows and merge one result.
+
+    Each window is its own bounded worker under ADR 0025's unchanged result
+    bound; only a window that overflows is halved again. Every window names the
+    digest the overflowing whole-corpus call reported, so a corpus edited
+    mid-sequence fails this provider instead of merging two corpora. Any
+    failing window fails this provider only — `_composite_dispatch` turns the
+    raised `ServiceError` into its typed per-provider result, so sibling
+    providers keep their answers and no partial findings are published.
+    """
+    frames: list[tuple[dict[str, Any], str]] = []
+
+    def cover(start: int, stop: int) -> None:
+        window = {"start": start, "stop": stop, "corpus_digest": overflow.corpus_digest}
+        response, diagnostics = _worker_call(
+            distribution,
+            root,
+            selection,
+            dict(_SEAM_DIRECTIVE_INPUT),
+            input_authority=SEAM_AUTHORITY,
+            window=window,
+        )
+        if response.get("status") == "ok":
+            frames.append((response, diagnostics))
+            return
+        if response.get("code") != RESULT_TOO_LARGE_CODE:
+            raise _worker_failure(response, distribution, root, selection)
+        if stop - start == 1:
+            raise _single_document_overflow(response, root, selection)
+        middle = (start + stop) // 2
+        cover(start, middle)
+        cover(middle, stop)
+
+    cover(0, overflow.document_count)
+    raw_findings, output = _merged_frames([response for response, _ in frames], selection)
+    diagnostics = _bounded("\n".join(text for _, text in frames if text))
+    return _completed_result(selection, root, raw_findings, diagnostics, output)
+
+
+def _single_document_overflow(
+    response: dict[str, Any], root: Path, selection: _Selection
+) -> ServiceError:
+    """Name the one document whose own result cannot cross the transport."""
+    raw_path = response.get(OVERFLOW_DOCUMENT_PATH_FIELD)
+    observed = response.get("observed")
+    path = (
+        _contained_finding_path(raw_path, root, selection)
+        if isinstance(raw_path, str)
+        else "an unnamed document"
+    )
+    size = (
+        f"{observed} bytes"
+        if isinstance(observed, int) and not isinstance(observed, bool)
+        else "more bytes than the limit"
+    )
+    return ServiceError(
+        code=RESULT_TOO_LARGE_CODE,
+        message=(
+            f"the provider result for {path} alone serialized to {size}, above the "
+            f"{RESULT_LIMIT_BYTES}-byte transport limit; no part of it was transported"
+        ),
+        remediation="reduce the findings that document produces, then retry validate_repo",
+        standard_id=selection.standard_id,
+        version=selection.version,
+        path=path if isinstance(raw_path, str) else None,
+    )
+
+
+def _finding_order(item: object) -> tuple[bytes, bytes]:
+    table = cast("dict[str, Any]", item) if isinstance(item, dict) else {}
+    return (str(table.get("path")).encode(), str(table.get("identity")).encode())
+
+
+def _merged_frames(
+    responses: list[dict[str, Any]], selection: _Selection
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Merge window frames into what one uncapped call would have returned.
+
+    Windows are contiguous slices of the built corpus, and the project-spec
+    providers sort findings stably by the UTF-8 bytes of (path, identity), so a
+    stable re-sort of the concatenation reproduces the single-call order. That
+    applies to both copies the frame carries — `findings` and `output.findings`.
+    Every other output field (`checks`) must agree across windows; an output
+    that does not is a contract violation, not something to reconcile here.
+    """
+    findings: list[dict[str, Any]] = []
+    output_findings: list[object] = []
+    rest: dict[str, Any] | None = None
+    for response in responses:
+        findings.extend(cast("list[dict[str, Any]]", response.get("findings") or []))
+        output = response.get("output")
+        if not isinstance(output, dict):
+            raise _frame_error("a windowed result with no output object", selection)
+        table = cast("dict[str, Any]", output)
+        chunk = table.get("findings")
+        if not isinstance(chunk, list):
+            raise _frame_error(
+                "a windowed result whose output findings are not an array", selection
+            )
+        output_findings.extend(cast("list[object]", chunk))
+        others = {key: value for key, value in table.items() if key != "findings"}
+        if rest is None:
+            rest = others
+        elif others != rest:
+            raise _frame_error("windowed results that disagree outside their findings", selection)
+    findings.sort(key=_finding_order)
+    output_findings.sort(key=_finding_order)
+    return findings, {**(rest or {}), "findings": output_findings}
 
 
 def _dispatch_command(

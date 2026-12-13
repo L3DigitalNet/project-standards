@@ -214,6 +214,8 @@ Plans but never applies.
 
 Providers are selected by the repository's own resolution and cannot be named by the caller, and each is run with the same authoritative input the equivalent CLI command builds for it. A provider that cannot run is reported as its own typed failed result; it never aborts the call or hides the other providers' answers.
 
+A provider result is capped at 262,144 bytes. If a `project-spec` `lint` or `validate` result goes over the cap, the provider runs again on halves of its document set, and the merged result lists every finding. Those providers check each document on its own, so the halves add up to the whole. Other providers compare documents with each other, so their over-cap result is reported as a `provider-result-too-large` failed result. The same status is reported when a single document's result is over the cap, and its diagnostics name the document, its size and the limit. If the corpus changes between the split calls, that provider reports `provider-invocation-failed` rather than merging two different corpora.
+
 | Field       | Where         | Meaning                                           |
 | ----------- | ------------- | ------------------------------------------------- |
 | `repo_root` | input, output | Absolute path to the consumer repository          |

@@ -609,6 +609,8 @@ Options:
 
 Exit status: `0` clean, or findings without `--strict` · `1` findings present and `--strict` set · `2` config error.
 
+Large corpora: under unified authority both `spec validate` and `spec lint` send the whole corpus to the provider in one call. A provider result is capped at 262,144 bytes (ADR 0025). If a result goes over the cap, the command splits the file set in half and retries each half, merging the results back into provider order. The output and exit status are the same as one uncapped run. If any part fails, the command exits `2` with nothing on stdout. A single file whose own result is over the cap also exits `2`, and the error names the file, its result size (or a lower bound) and the limit. Findings are never truncated.
+
 ### `spec extract`
 
 Print a single slice (a section or a tracked item) of one spec document, selected by a selector expression.
