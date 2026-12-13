@@ -159,7 +159,8 @@ func redirectPolicy(base *url.URL) func(req *http.Request, via []*http.Request) 
 	return func(req *http.Request, via []*http.Request) error {
 		if !strings.EqualFold(req.URL.Scheme, base.Scheme) || originHost(req.URL) != originHost(base) {
 			return fmt.Errorf("%w: refusing the redirect to %q: it leaves the API origin %s://%s, "+
-				"where the request's credentials belong", ErrRedirectRefused, req.URL.String(), base.Scheme, base.Host)
+				"where the request's credentials belong", ErrRedirectRefused,
+				safetext.Bound(req.URL.String(), safetext.FragmentBytes), base.Scheme, base.Host)
 		}
 		if len(via) >= 10 {
 			return fmt.Errorf("stopped after %d redirects", len(via))
