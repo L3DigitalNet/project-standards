@@ -50,7 +50,7 @@
 - Fix PRs #297 and #298 are on `testing` (`aafecf84`), unreleased.
   - `package.json` overrides for four packages; `npm audit --package-lock-only` added to the `verify.sh` statics lane.
   - #298: a Markdown Tooling 1.17 test needed a warm npm cache and failed `ENOTCACHED` on a hosted dispatch (run `49170904723`).
-  - Hosted `Check` on `testing` `aafecf84` (run `49173359763`) was still running at closeout; its result is unrecorded.
+  - Hosted `Check` on `testing` `aafecf84` (run `49173359763`): green on every step, compatibility and performance included.
   - `main` stays red until a later release moves it.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).

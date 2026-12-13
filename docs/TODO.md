@@ -78,9 +78,6 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
   #297 and #298 change repository tooling and one test only. Also open: review the `mcp==2.2.0` pin move (#295), start consumer-pin rollout, and direct #294 (MCP catalog grows about 1.7 KB per retained version).
 
-- [ ] Read hosted `Check` run `49173359763` (`testing` `aafecf84`); if red, fix on `testing`. Its compatibility,
-  performance and coverage steps have not run on a hosted runner since v5.29.0.
-
 - [ ] Fill the v5.30.0 row of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
 
   Owner question for the same PR: dispatch hosted `Check` on `testing` before R9? It alone runs on a cold npm cache.
