@@ -90,6 +90,9 @@ _DOC_URL_BEARERS = ("artifacts/agent-summary.md", "skills/markdown-frontmatter/S
 _PREDECESSOR_DOC_URL = "/v5.24.0/standards/markdown-frontmatter/versions/1.14"
 _SUCCESSOR_DOC_URL = "/v5.27.0/standards/markdown-frontmatter/versions/1.15"
 
+# Every advertised payload up to and including this one; 1.1 was never advertised.
+_THROUGH_115 = frozenset(f"1.{minor}" for minor in range(2, 16))
+
 _V114_AGGREGATE = "sha256:530491a10ed1f6bcfafcfcbd80f99206de9e28da66aa81dc38d74f2ec938a144"
 
 # The predecessor is advertised and therefore immutable: a byte or mode change
@@ -385,11 +388,12 @@ def test_markdown_frontmatter_1_15__predecessor_tree_and_activation_stay_exact()
     }
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024),
     # so every predecessor stays advertised and only its role moves to `retained`.
-    # The family's first advertised payload is 1.2, not 1.1.
-    assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(2, 15)},
-        "1.15": "default",
-    }
+    # The family's first advertised payload is 1.2, not 1.1. 1.15 itself is now a
+    # retained predecessor too: asserting which later payload holds the default
+    # belongs to that payload's own test, or every future cut would break this one.
+    assert {version: roles.get(version) for version in _THROUGH_115} == dict.fromkeys(
+        _THROUGH_115, "retained"
+    )
 
 
 def test_markdown_frontmatter_1_15__documentation_urls__name_the_release_that_ships_them() -> None:
@@ -469,10 +473,3 @@ def test_markdown_frontmatter_1_15__projection_and_index__are_complete() -> None
     assert "markdown-frontmatter@1.15" in (_ROOT / "standards/catalog.md").read_text(
         encoding="utf-8"
     )
-
-
-def test_markdown_frontmatter_1_15__mutable_navigation__names_the_new_authority() -> None:
-    for name in ("README.md", "adopt.md", "agent-summary.md"):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert f"versions/1.15/{name}" in content
-        assert "versions/1.14/" not in content

@@ -335,6 +335,12 @@ role = "retained"
 id = "markdown-frontmatter"
 version = "1.15"
 digest = "sha256:a71148b696725c5fc31e0c0e57bf7060dd7e63fcfe9d690bbe95b8047d357edd"
+role = "retained"
+
+[[packages]]
+id = "markdown-frontmatter"
+version = "1.16"
+digest = "sha256:1666b465031627312bd3e0e28bffb736621f6403b9dd44ee4596c3c5728f1eff"
 role = "default"
 
 [[packages]]
