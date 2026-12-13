@@ -43,6 +43,10 @@ jobs:
     # this public repository. Direct events leave `inputs` empty and fall
     # through to the hosted runner, which public repos require.
     runs-on: ${{ inputs.runner-labels && fromJSON(inputs.runner-labels) || 'ubuntu-latest' }}
+    # A job that calls a reusable workflow cannot set `timeout-minutes` itself, so
+    # this is the only place a consumer's run is bounded; without it a hung install
+    # or validator holds the runner for GitHub's 360-minute default.
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
