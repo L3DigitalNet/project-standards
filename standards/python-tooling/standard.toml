@@ -95,3 +95,8 @@ digest = "sha256:4c5ec078fd033cf3bf14c16f6fbc5b48e58d24ffe03b026b30b1e76b9b0a095
 version = "1.18"
 payload = "versions/1.18/payload.toml"
 digest = "sha256:3b29467ece58b56839d99c6392a00b5b2d16a7331f95198de07154f1ea083efd"
+
+[[versions]]
+version = "1.19"
+payload = "versions/1.19/payload.toml"
+digest = "sha256:a7c9cd498004a3cbaa69d111a994b567ce7be5fb5fdff0ffdd377f1b051d0276"
