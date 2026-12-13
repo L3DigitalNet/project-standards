@@ -1,0 +1,1 @@
+../../../../../standards/markdown-tooling/versions/1.17/adopt.md

@@ -11,12 +11,11 @@ refusing to read.
 Issue #211: the self-hosted lint workflow advances to
 ``markdownlint-cli2-action`` v24.2.0.
 
-The root-workflow byte-parity row below is the release-prep contract, matching
-`test_markdown_tooling_1_13__root_workflows__come_from_pinned_successor_resources`:
-it turns green only once the producer-mode reconcile re-renders
-`.github/workflows/` from this payload. Before that it legitimately fails,
-because CP-MODIFIED-MANAGED forbids advancing an installed copy ahead of the
-package version this repository has selected.
+Markdown Tooling 1.17 changes both workflow resources (issues #260 and #279), so
+the root workflows now come from 1.17 and
+`test_markdown_tooling_1_17__root_workflows__come_from_successor_resources` owns
+that equality. What 1.16 still owes a consumer holding an exact pin is that its
+own resources keep their declared digests.
 """
 
 from __future__ import annotations
@@ -274,16 +273,18 @@ def test_markdown_tooling_1_16__lint_workflow_resource__pins_the_advanced_action
     assert resources["resources/self-host-lint-markdown.yml"].digest.value == _sha256(resource)
 
 
-def test_markdown_tooling_1_16__root_workflows__come_from_pinned_successor_resources() -> None:
-    """Red until the release-prep reconcile installs this payload; see the module docstring."""
-    for resource_path, root_workflow in {
-        "resources/self-host-lint-markdown.yml": _ROOT / ".github/workflows/lint-markdown.yml",
-        "resources/self-host-format.yml": _ROOT / ".github/workflows/format.yml",
-    }.items():
-        assert (_SUCCESSOR / resource_path).read_bytes() == root_workflow.read_bytes()
+def test_markdown_tooling_1_16__workflow_resources__keep_their_declared_digests() -> None:
+    """The root workflows moved to 1.17; see the module docstring."""
+    manifest = load_payload_manifest(_SUCCESSOR / "payload.toml")
+    resources = {entry.path.normalized.as_posix(): entry for entry in manifest.resources}
+    for resource_path in (
+        "resources/self-host-lint-markdown.yml",
+        "resources/self-host-format.yml",
+    ):
+        assert resources[resource_path].digest.value == _sha256(_SUCCESSOR / resource_path)
 
 
-def test_markdown_tooling_1_16__projection_and_catalog__stay_complete_and_default() -> None:
+def test_markdown_tooling_1_16__projection_and_catalog__stay_complete_and_retained() -> None:
     source_files = {
         path.relative_to(_SUCCESSOR).as_posix(): path.read_bytes()
         for path in payload_tree(_SUCCESSOR)
@@ -306,19 +307,18 @@ def test_markdown_tooling_1_16__projection_and_catalog__stay_complete_and_defaul
         if package["id"] == "markdown-tooling"
     }
     assert advertised_versions["1.15"] == "retained"
-    assert advertised_versions["1.16"] == "default"
-    assert (
-        "| [`markdown-tooling`](markdown-tooling/README.md) | active | 1.16 | default | consumer |"
-    ) in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")
+    assert advertised_versions["1.16"] == "retained"
+    assert advertised_versions["1.17"] == "default"
 
 
-def test_markdown_tooling_1_16__mutable_navigation__names_the_new_authority() -> None:
-    """Family-level readers must resolve the same current payload as the index."""
+def test_markdown_tooling_1_16__mutable_navigation__has_moved_past_this_version() -> None:
+    """Family-level readers resolve the successor; 1.16 is no longer the authority."""
     for name, expected_link in (
-        ("README.md", "versions/1.16/README.md"),
-        ("adopt.md", "versions/1.16/adopt.md"),
-        ("agent-summary.md", "versions/1.16/agent-summary.md"),
+        ("README.md", "versions/1.17/README.md"),
+        ("adopt.md", "versions/1.17/adopt.md"),
+        ("agent-summary.md", "versions/1.17/agent-summary.md"),
     ):
         content = (_FAMILY / name).read_text(encoding="utf-8")
         assert expected_link in content
         assert "versions/1.15/" not in content
+        assert "versions/1.16/" not in content

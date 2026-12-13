@@ -17,9 +17,11 @@ on:
       # `*` matches a single path segment in GitHub path filters.
       - "scripts/build-gh-workflow.sh"
       - "scripts/build-agent-handoff-session-start.sh"
+      - "scripts/build-command-provider-fixture.sh"
       - "scripts/lib/go-reproducible-build.sh"
       - "standards/github-workflow/versions/*/skills/github-workflow/bin/gh-workflow"
       - "standards/agent-handoff/versions/*/hooks/session-start/session-start"
+      - "tests/fixtures/command-provider/**"
   push:
     branches: ["main"]
     paths:
@@ -37,9 +39,11 @@ on:
       # `*` matches a single path segment in GitHub path filters.
       - "scripts/build-gh-workflow.sh"
       - "scripts/build-agent-handoff-session-start.sh"
+      - "scripts/build-command-provider-fixture.sh"
       - "scripts/lib/go-reproducible-build.sh"
       - "standards/github-workflow/versions/*/skills/github-workflow/bin/gh-workflow"
       - "standards/agent-handoff/versions/*/hooks/session-start/session-start"
+      - "tests/fixtures/command-provider/**"
 
 permissions:
   contents: read
@@ -51,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.6"
+          go-version: "1.26.12"
           cache: true
       - name: Install pinned Go tools
         run: make go-tools

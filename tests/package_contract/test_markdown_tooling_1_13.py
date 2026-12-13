@@ -63,8 +63,9 @@ def test_markdown_tooling_1_13__workflow_resources__stay_pinned_and_sha_referenc
 
     Through the 5.27.0 activation the root workflows were byte-identical to these
     resources, because 1.14 and 1.15 never moved the pins. Markdown Tooling 1.16
-    advances the lint action, so from the 5.28.0 reconcile the root workflows come
-    from 1.16 and `test_markdown_tooling_1_16__root_workflows__come_from_pinned_successor_resources`
+    advances the lint action and 1.17 changes both resources again, so the root
+    workflows now come from 1.17 and
+    `test_markdown_tooling_1_17__root_workflows__come_from_successor_resources`
     owns that equality. What 1.13 still owes a consumer holding an exact pin is
     that its own resources are unchanged and every action reference in them stays
     a full SHA.
