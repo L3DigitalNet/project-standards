@@ -48,7 +48,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 # `uv.lock`, both `.standards/` release fields, and the dated CHANGELOG heading. It
 # moves only in the release commit that bumps those files; `scripts/release_prep.py`
 # reports this file in its version-reference sweep for exactly that reason.
-_BASELINE_REF = "v5.28.0"
+_BASELINE_REF = "v5.29.0"
 _RELEASE_VERSION = "5.29.0"
 
 
@@ -350,7 +350,7 @@ def test_catalog_activation__release_changelog__has_dated_candidate_section() ->
     )
 
 
-def test_catalog_activation__github_workflow_1_10__is_current_and_records_transport_boundary() -> (
+def test_catalog_activation__github_workflow_1_11__is_current_and_records_transport_boundary() -> (
     None
 ):
     catalog = tomllib.loads((_ROOT / "catalogs/5.toml").read_text(encoding="utf-8"))
@@ -370,7 +370,8 @@ def test_catalog_activation__github_workflow_1_10__is_current_and_records_transp
         ("1.7", "retained"),
         ("1.8", "retained"),
         ("1.9", "retained"),
-        ("1.10", "default"),
+        ("1.10", "retained"),
+        ("1.11", "default"),
     ]
 
     consumer_catalog = tomllib.loads(
@@ -389,17 +390,18 @@ def test_catalog_activation__github_workflow_1_10__is_current_and_records_transp
         "1.8",
         "1.9",
         "1.10",
+        "1.11",
     ]
-    assert selection["default"] == "1.10"
+    assert selection["default"] == "1.11"
 
     consumer_lock = tomllib.loads((_ROOT / ".standards/lock.toml").read_text(encoding="utf-8"))
-    assert consumer_lock["standards"]["github-workflow"]["resolved"] == "1.10"
+    assert consumer_lock["standards"]["github-workflow"]["resolved"] == "1.11"
 
     current_references = {
-        "standards/github-workflow/README.md": "versions/1.10/README.md",
-        "standards/github-workflow/adopt.md": "versions/1.10/adopt.md",
-        "standards/github-workflow/agent-summary.md": "versions/1.10/agent-summary.md",
-        "standards/README.md": "| 1.10 | default | [github-workflow/]",
+        "standards/github-workflow/README.md": "versions/1.11/README.md",
+        "standards/github-workflow/adopt.md": "versions/1.11/adopt.md",
+        "standards/github-workflow/agent-summary.md": "versions/1.11/agent-summary.md",
+        "standards/README.md": "| 1.11 | default | [github-workflow/]",
     }
     for relative, expected in current_references.items():
         assert expected in (_ROOT / relative).read_text(encoding="utf-8")
