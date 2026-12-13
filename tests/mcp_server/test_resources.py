@@ -32,7 +32,7 @@ protocol mapping and nothing else. "Lazy" means payload bytes enter protocol
 context only on a selected read; it never defers the eager full-distribution
 startup integrity check.
 
-*The SDK* — ``mcp==2.0.0`` serves both protocol eras from one server object but
+*The SDK* — the exactly pinned ``mcp`` serves both protocol eras from one server object but
 locks a connection's era at its opening request, so every probe uses one process
 per era (T5.2 review F1). ``ReadResourceRequestParams.uri`` is a plain ``str``:
 the SDK performs no URI parsing, normalization, or scheme validation whatsoever,
