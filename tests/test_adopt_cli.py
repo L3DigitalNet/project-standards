@@ -218,6 +218,11 @@ def test_validate_help_shows_all_validators(capsys: pytest.CaptureFixture[str]) 
     assert "validate-id" in out
     assert "validate-frontmatter" in out
     assert "validate-references" in out
+    # Issue #259: the help is the discoverable place that names validate, not
+    # reconcile --check, as the enforcer of the adr require_sections option.
+    flat = " ".join(out.split())
+    assert "enforces the adr options require_sections" in flat
+    assert "reconcile --check checks control-plane state only" in flat
 
 
 def test_validate_subcommand_delegates_flags(
