@@ -1,6 +1,6 @@
 # Python Tooling family: Agent Summary
 
-Current authority is the Catalog 5 consumer payload [`python-tooling@1.18`](versions/1.18/agent-summary.md). Its [versioned standard](versions/1.18/README.md) wins over this mutable navigation summary.
+Current authority is the Catalog 5 consumer payload [`python-tooling@1.19`](versions/1.19/agent-summary.md). Its [versioned standard](versions/1.19/README.md) wins over this mutable navigation summary.
 
 - Resolve options and resources from the selected immutable payload, never from `.project-standards.yml` under unified authority.
 - Let the control plane compose `pyproject.toml`, EditorConfig, VS Code, workflows, and bounded instruction units. Preserve unrelated consumer values.
@@ -12,6 +12,7 @@ Current authority is the Catalog 5 consumer payload [`python-tooling@1.18`](vers
 - Adopt `build_backend = "uv_build"` with uv 0.11 or later: 1.16 and later render `uv_build>=0.11,<1.0`, and an older uv warns that its version falls outside the requirement.
 - Declare a consumer-owned `[project]` table for every adoption, including `build_backend = "none"`, which omits only `[build-system]`. From 1.18 on, `PT-PROJECT-METADATA` blocks without it under every backend, because uv cannot lock or run a `pyproject.toml` that has no `[project]` table.
 - Write an undeclared `[tool.pytest.ini_options]` key such as `pythonpath` or `asyncio_mode` directly into the managed table; only `minversion`, `testpaths`, `addopts`, and `markers` are package-owned. Install the plugin through `additional_dev_dependencies` first, because the owned `--strict-config` rejects an ini key whose plugin is missing.
+- Every rendered gate runs `pytest -m 'not performance'`, and from 1.19 the managed `markers` key registers `performance`, so the local gate and CI agree. The gate needs at least one collected test; an empty test-root placeholder clears only `PT-DECLARED-ROOT-MISSING`.
 - Run the rendered verification gate before claiming completion.
 - Disable and migrate through the control plane so reference-counted shared units and central-lock ownership remain correct.
 

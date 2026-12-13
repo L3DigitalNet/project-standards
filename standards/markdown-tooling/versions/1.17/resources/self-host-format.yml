@@ -1,0 +1,153 @@
+name: Format
+
+# Dual-role: this repo's own Prettier dogfood (direct push/PR) AND the reusable
+# formatter gate consumers adopt via markdown-tooling's format.caller.yml. The
+# default remains repo-wide `prettier --check .`; reusable callers can narrow
+# the checked globs and add package-declared ignore patterns. Prettier runs through
+# npx at an exact version rather than from a consumer lockfile: the job never runs
+# `npm ci`, so a consumer's own package.json (if any) is not consulted. The default
+# version mirrors this repo's package.json (the SSOT); a consumer whose local pin
+# differs selects its exact version through `prettier-version`, which the managed
+# caller renders from markdown-tooling's `prettier_version` option (issue #260).
+# Supersedes DEC-9's "repo-local, not shipped" clause (see DEC-10).
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_call:
+    inputs:
+      prettier:
+        description: "Run the Prettier check. Set false to defer enforcement (whole job skips)."
+        required: false
+        type: boolean
+        default: true
+      globs:
+        description: "Newline-delimited paths or globs checked by Prettier."
+        required: false
+        type: string
+        default: "."
+      exclusions:
+        description: "Newline-delimited Prettier ignore patterns."
+        required: false
+        type: string
+        default: ""
+      runner-labels:
+        description: "JSON array of runner labels; empty selects the GitHub-hosted runner. Private same-organization callers only."
+        required: false
+        type: string
+        default: ""
+      # Optional with the previously hard-coded version as its default, because
+      # every released caller reaches this file through the movable `@v5` ref and
+      # callers rendered before markdown-tooling 1.17 never pass it.
+      prettier-version:
+        description: "Exact Prettier 3 release (X.Y.Z) to run; empty selects the default."
+        required: false
+        type: string
+        default: "3.9.6"
+
+permissions:
+  contents: read
+
+jobs:
+  prettier:
+    name: Prettier
+    # Whole-job gate (SA-NEW-003): opting out skips checkout/setup-node too, so a
+    # deferring consumer gets a clean pass with no setup failure surface. String-
+    # safe comparison (SA-001): a typed boolean `false` must not coerce-compare
+    # unequal to the string 'false'; format() stringifies it deterministically.
+    if: ${{ format('{0}', inputs.prettier) != 'false' }}
+    # A reusable workflow's runner is allocated from the CALLER's context, so a
+    # private caller passing self-hosted labels gets its own organization's
+    # runners; nothing is ever attached to this public repository. On this
+    # repo's own push/PR runs the `inputs` context is empty, so the expression
+    # falls through to the hosted runner — which is required here, since runner
+    # groups reject public repositories.
+    runs-on: ${{ inputs.runner-labels && fromJSON(inputs.runner-labels) || 'ubuntu-latest' }}
+    # A caller job that uses a reusable workflow cannot set its own timeout, so
+    # the bound lives here; without it a hung npx fetch holds a runner for the
+    # 360-minute platform default (issue #279).
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          # setup-node v7 may auto-cache npm; this job never reads a consumer
+          # lockfile, so there is no safe consumer-specific cache key.
+          package-manager-cache: false
+
+      - name: Check formatting (Prettier)
+        env:
+          FORMAT_GLOBS: ${{ inputs.globs || '.' }}
+          FORMAT_EXCLUSIONS: ${{ inputs.exclusions || '' }}
+          # Passed through env, never interpolated into the script: the value
+          # reaches an npx command line, and `${{ }}` substitution inside `run`
+          # would execute any shell syntax a consumer-owned caller passed.
+          PRETTIER_VERSION: ${{ inputs.prettier-version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Direct push/PR runs have an empty `inputs` context, and an explicit
+          # empty input means "no selection"; both fall back to the default that
+          # the `prettier-version` input declares.
+          prettier_version="${PRETTIER_VERSION:-3.9.6}"
+          # Exact plain X.Y.Z, major 3 only, no leading zeros -- the grammar of
+          # `_PRETTIER_VERSION` in markdown-tooling's provider, which renders the
+          # managed caller's value, so the two must change together. This check
+          # is the only guard for consumer-owned callers, which never pass
+          # through the package option schema. It rejects ranges, dist-tags, prerelease and
+          # build suffixes, whitespace, and npm:/git:/file:/URL specs before npx
+          # can resolve any of them. Bracket lists are spelled out instead of
+          # `[0-9]` so that a runner locale cannot widen the range; bash `=~`
+          # anchors `$` at end of string, so a trailing newline is refused too.
+          version_pattern='^3\.(0|[123456789][0123456789]*)\.(0|[123456789][0123456789]*)$'
+          if [[ ! "$prettier_version" =~ $version_pattern ]]; then
+            printf '%s\n' "prettier-version must be an exact Prettier 3 release (X.Y.Z)" >&2
+            exit 2
+          fi
+
+          globs=()
+          while IFS= read -r glob; do
+            if [[ -n "$glob" ]]; then
+              if [[ "$glob" =~ [[:space:]]$ ]]; then
+                printf '%s\n' "format glob must not end in whitespace" >&2
+                exit 2
+              fi
+              globs+=("$glob")
+            fi
+          done <<< "$FORMAT_GLOBS"
+          if ((${#globs[@]} == 0)); then
+            globs=(.)
+          fi
+
+          # Keep ignore sources separate: each pattern stays anchored to its
+          # own directory, and a base file needs no terminal newline.
+          ignore_args=()
+          for ignore_path in .gitignore .prettierignore; do
+            if [[ -f "$ignore_path" ]]; then
+              ignore_args+=(--ignore-path "$ignore_path")
+            fi
+          done
+
+          exclusions=()
+          while IFS= read -r exclusion; do
+            if [[ -n "$exclusion" ]]; then
+              if [[ "$exclusion" =~ [[:space:]]$ ]]; then
+                printf '%s\n' "format exclusion must not end in whitespace" >&2
+                exit 2
+              fi
+              exclusions+=("$exclusion")
+            fi
+          done <<< "$FORMAT_EXCLUSIONS"
+          if ((${#exclusions[@]} > 0)); then
+            exclusions_file="$(mktemp .project-standards-prettier-ignore.XXXXXX)"
+            trap 'rm -f -- "$exclusions_file"' EXIT
+            printf '%s\n' "${exclusions[@]}" > "$exclusions_file"
+            ignore_args+=(--ignore-path "$exclusions_file")
+          fi
+
+          npx --yes "prettier@${prettier_version}" --check --no-error-on-unmatched-pattern "${ignore_args[@]}" -- "${globs[@]}"

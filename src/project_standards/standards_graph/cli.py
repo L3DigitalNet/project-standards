@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -180,8 +181,15 @@ def _run_cut_successor(argv: list[str]) -> int:
     The follow-on `sync-payload-projection` and `render-catalog` calls go through
     the same entry points an author would type, so a cut can never produce a
     projection or catalog that differs from the one those commands generate.
-    Their exit status is propagated: a cut whose generated artifacts did not
-    write is not a successful cut, even though the payload bytes already landed.
+    Their exit status is propagated unchanged — `1` when a writer reported
+    findings, `2` when it failed to load or write — and an `OSError` escaping a
+    writer is reported as `2`: a cut whose generated artifacts did not write is
+    not a successful cut, even though the payload bytes already landed (they are
+    not rolled back; `apply_cut`'s rollback ends before these writers run).
+
+    Under `--json` stdout carries exactly one JSON document. The writers print
+    human status text of their own, so their stdout is redirected to stderr for
+    the duration of the calls and their status is folded into the document.
     """
     ap = _Parser(prog="project-standards standards cut-successor")
     ap.add_argument("standard_id")
@@ -217,13 +225,35 @@ def _run_cut_successor(argv: list[str]) -> int:
     except _ArgparseError as exc:
         return _emit_error(json_mode, "bad_args", str(exc))
     except (OSError, ValueError, PackageContractError) as exc:
-        return _emit_error(json_mode, "cut_error", str(exc))
+        # `apply_cut` attaches any rollback step that failed as an exception
+        # note; dropping the notes would hide exactly the leftover state the
+        # author has to clean up by hand before a retry.
+        return _emit_error(
+            json_mode,
+            "cut_error",
+            "\n".join([str(exc), *cast("list[str]", getattr(exc, "__notes__", []))]),
+        )
 
     from project_standards.package_contract.cli import run_standards
 
-    generated = run_standards(["sync-payload-projection", "--root", str(root)])
-    if generated == 0:
-        generated = _run_render_catalog(["--root", str(root)])
+    follow_on_error: str | None = None
+    # Human mode keeps the writers' status lines on stdout, where an author
+    # reading the cut expects them; only `--json` needs stdout to itself.
+    writer_output = (
+        contextlib.redirect_stdout(sys.stderr) if json_mode else contextlib.nullcontext()
+    )
+    try:
+        with writer_output:
+            generated = run_standards(["sync-payload-projection", "--root", str(root)])
+            if generated == 0:
+                generated = _run_render_catalog(["--root", str(root)])
+    except OSError as exc:
+        # `sync-payload-projection` lets filesystem errors from its symlink
+        # rewrites escape; uncaught, the interpreter would exit 1 with a
+        # traceback and report an I/O failure as if it were findings.
+        generated = 2
+        follow_on_error = f"follow-on generator failed: {exc}"
+        print(f"error: {follow_on_error}", file=sys.stderr)
 
     occurrences = [
         {"path": item.path, "line": item.line, "text": item.text} for item in result.occurrences
@@ -233,6 +263,7 @@ def _run_cut_successor(argv: list[str]) -> int:
             json.dumps(
                 {
                     "ok": generated == 0,
+                    "follow_on": {"status": generated, "error": follow_on_error},
                     "plan": _plan_jsonable(plan),
                     "aggregate_digest": result.aggregate_digest.value,
                     "files": result.file_count,
@@ -266,7 +297,7 @@ def _run_cut_successor(argv: list[str]) -> int:
             print(f"REVIEW: no line in the new tree names {plan.predecessor.value}")
         for name in result.undecodable:
             print(f"  (not text, unscanned) {name}")
-    return 1 if generated else 0
+    return generated
 
 
 def _control_parser(command: str) -> _Parser:

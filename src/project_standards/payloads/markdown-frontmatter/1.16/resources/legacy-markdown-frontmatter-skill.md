@@ -1,0 +1,1 @@
+../../../../../../standards/markdown-frontmatter/versions/1.16/resources/legacy-markdown-frontmatter-skill.md

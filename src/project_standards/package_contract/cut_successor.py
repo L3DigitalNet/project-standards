@@ -38,10 +38,13 @@ human writes are verified by one implementation.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from project_standards.package_contract._write import atomic_write
 from project_standards.package_contract.catalog import (
@@ -54,10 +57,23 @@ from project_standards.package_contract.integrity import validate_payload_integr
 from project_standards.package_contract.paths import PackageVersion, Sha256Digest
 from project_standards.package_contract.payload import load_payload_manifest
 
+# One `key = "value"` or `key = 'value'` line. Both TOML single-line string
+# forms are matched because the strict loaders accept both: a predecessor whose
+# catalog entry reads `role = 'default'` loads fine, and a double-quote-only
+# pattern would skip its demotion and leave the catalog with two defaults, which
+# `validate_catalog_source` then rejects. Catalog demotion replaces only the
+# `value` span, so the quote style, indent, spacing, and any trailing comment
+# survive.
 _SCALAR = re.compile(
-    r'^(?P<indent>[ \t]*)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)\s*=\s*"(?P<value>[^"]*)"'
+    r"^(?P<indent>[ \t]*)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)\s*=\s*"
+    r"(?P<quote>[\"'])(?P<value>(?:(?!(?P=quote)).)*)(?P=quote)"
 )
 _TABLE_HEADER = re.compile(r"^\s*\[")
+# A `[[packages]]` header, optionally followed by a comment. Matching only the
+# bare header text let `[[packages]] # note` go unrecognized, which merged that
+# entry into the previous block — so a demotion could rewrite a neighbouring
+# family's role.
+_PACKAGES_HEADER = re.compile(r"^\s*\[\[\s*packages\s*\]\]\s*(?:#.*)?$")
 _DIGEST_TABLES = {"[[resources]]": "path", "[[artifacts]]": "source"}
 _TEST_FUNCTION = re.compile(r"^def (test_[A-Za-z0-9_]+)\(", re.MULTILINE)
 
@@ -222,7 +238,10 @@ def plan_cut(
     tests_dir = root / "tests" / "package_contract"
     predecessor_test = tests_dir / _test_module_name(standard_id, predecessor_version)
     scaffold_target = tests_dir / _test_module_name(standard_id, successor_version)
-    if scaffold_test and scaffold_target.exists():
+    # `is_symlink()` as well as `exists()`: a dangling symlink reports
+    # `exists() == False`, and `atomic_write` would then silently replace a link
+    # this command did not create.
+    if scaffold_test and (scaffold_target.exists() or scaffold_target.is_symlink()):
         raise PackageContractError(f"scaffold target already exists: {scaffold_target}")
 
     return CutPlan(
@@ -348,18 +367,86 @@ def _append_version_entry(plan: CutPlan, digest: Sha256Digest) -> None:
     atomic_write(plan.family_index, (text + entry).encode("utf-8"))
 
 
-def _insert_catalog_entry(plan: CutPlan, digest: Sha256Digest) -> None:
-    """Add the successor entry directly after the family's last entry.
+def _catalog_package_key(entry: object) -> tuple[str, str]:
+    if not isinstance(entry, dict):
+        raise PackageContractError("catalog [[packages]] entry is not a table")
+    table = cast("dict[str, object]", entry)
+    return str(table.get("id")), str(table.get("version"))
+
+
+def _verify_catalog_edit(plan: CutPlan, before: str, after: str, digest: Sha256Digest) -> None:
+    """Refuse an edited catalog that does not mean exactly what the cut intends.
+
+    The textual edit below preserves layout but cannot see TOML semantics: a
+    quoted key (`"role" = "default"`) escapes the line matcher, and an
+    unrecognized header would merge two entries. Rather than chase every TOML
+    spelling, the edited text is parsed and compared with the original: the
+    only permitted differences are the predecessor's role moving to its planned
+    value and the successor entry appearing, and every other entry — in every
+    family — must be unchanged.
+    """
+    try:
+        old = tomllib.loads(before)
+        new = tomllib.loads(after)
+    except tomllib.TOMLDecodeError as exc:
+        raise PackageContractError(
+            f"{plan.catalog_path.name}: the edited catalog is not valid TOML: {exc}"
+        ) from exc
+    successor = (plan.standard_id, plan.successor.value)
+    predecessor = (plan.standard_id, plan.predecessor.value)
+    old_packages = cast("list[object]", old.pop("packages", []))
+    new_packages = cast("list[object]", new.pop("packages", []))
+    expected: dict[tuple[str, str], object] = {}
+    for entry in old_packages:
+        key = _catalog_package_key(entry)
+        table = dict(cast("dict[str, object]", entry))
+        if key == predecessor:
+            table["role"] = plan.predecessor_role_after.value
+        expected[key] = table
+    expected[successor] = {
+        "id": plan.standard_id,
+        "version": plan.successor.value,
+        "digest": digest.value,
+        "role": plan.successor_role.value,
+    }
+    actual = {_catalog_package_key(entry): entry for entry in new_packages}
+    if old != new or len(new_packages) != len(old_packages) + 1 or actual != expected:
+        changed = sorted(
+            f"{key[0]}@{key[1]}"
+            for key in set(expected) | set(actual)
+            if expected.get(key) != actual.get(key)
+        )
+        raise PackageContractError(
+            f"{plan.catalog_path.name}: refusing a textual edit whose parsed result differs "
+            f"from the planned cut (unexpected entries: {', '.join(changed) or 'top-level keys'}); "
+            "the catalog likely uses a layout the editor does not recognize, such as a "
+            "quoted key — edit it by hand"
+        )
+
+
+def _insert_catalog_entry(plan: CutPlan, digest: Sha256Digest) -> bytes:
+    """Return the catalog bytes with the successor added after the family's last entry.
 
     Locality is the point: several families can be cut in one release train, and
     an entry appended to the end of the catalog would put every one of those cuts
     in the same diff hunk.
+
+    The edit is textual and layout-preserving: demotion rewrites only the role
+    value's characters, and the inserted entry copies the indentation of the
+    family's last entry, so an indented or commented catalog keeps its shape.
+    `_verify_catalog_edit` then proves the result means what the plan says, and
+    refuses — before anything is written — when it does not. The caller writes
+    the returned bytes.
     """
-    lines = plan.catalog_path.read_text(encoding="utf-8").splitlines()
-    starts = [index for index, line in enumerate(lines) if line.strip() == "[[packages]]"]
+    before = plan.catalog_path.read_text(encoding="utf-8")
+    lines = before.splitlines()
+    starts = [index for index, line in enumerate(lines) if _PACKAGES_HEADER.match(line)]
+    headers = [index for index, line in enumerate(lines) if _TABLE_HEADER.match(line)]
+    # A block ends at the next table header of any kind, not only the next
+    # `[[packages]]`, so trailing tables never count as part of an entry.
     blocks: list[tuple[int, int]] = [
-        (start, starts[position + 1] if position + 1 < len(starts) else len(lines))
-        for position, start in enumerate(starts)
+        (start, next((header for header in headers if header > start), len(lines)))
+        for start in starts
     ]
 
     def field(block: tuple[int, int], key: str) -> str | None:
@@ -378,23 +465,41 @@ def _insert_catalog_entry(plan: CutPlan, digest: Sha256Digest) -> None:
             if field(block, "version") != plan.predecessor.value:
                 continue
             for index in range(block[0], block[1]):
-                match = _SCALAR.match(lines[index])
+                line = lines[index]
+                match = _SCALAR.match(line)
                 if match is not None and match.group("key") == "role":
-                    lines[index] = f'role = "{plan.predecessor_role_after.value}"'
+                    lines[index] = (
+                        line[: match.start("value")]
+                        + plan.predecessor_role_after.value
+                        + line[match.end("value") :]
+                    )
 
-    insertion = family_blocks[-1][1]
+    last = family_blocks[-1]
+    header_indent = lines[last[0]][: len(lines[last[0]]) - len(lines[last[0]].lstrip())]
+    id_line = next(
+        (
+            match
+            for index in range(last[0], last[1])
+            if (match := _SCALAR.match(lines[index])) is not None and match.group("key") == "id"
+        ),
+        None,
+    )
+    key_indent = id_line.group("indent") if id_line is not None else header_indent
+    insertion = last[1]
     entry = [
-        "[[packages]]",
-        f'id = "{plan.standard_id}"',
-        f'version = "{plan.successor.value}"',
-        f'digest = "{digest.value}"',
-        f'role = "{plan.successor_role.value}"',
+        f"{header_indent}[[packages]]",
+        f'{key_indent}id = "{plan.standard_id}"',
+        f'{key_indent}version = "{plan.successor.value}"',
+        f'{key_indent}digest = "{digest.value}"',
+        f'{key_indent}role = "{plan.successor_role.value}"',
         "",
     ]
     if insertion >= len(lines):
         entry = ["", *entry[:-1]]
     lines[insertion:insertion] = entry
-    atomic_write(plan.catalog_path, ("\n".join(lines) + "\n").encode("utf-8"))
+    after = "\n".join(lines) + "\n"
+    _verify_catalog_edit(plan, before, after, digest)
+    return after.encode("utf-8")
 
 
 def _predecessor_occurrences(
@@ -405,6 +510,11 @@ def _predecessor_occurrences(
     The lookarounds keep `1.8` from matching inside `1.80` or `v1.8.1` while
     still matching the path segments (`versions/1.8/`) and bare mentions that
     carry most of the real staleness.
+
+    Only a file that is not UTF-8 lands in the "undecodable" list. A read or
+    permission error raises `PackageContractError` instead: the tree was copied
+    moments ago by this same process, so an unreadable file is an I/O failure
+    that must abort and roll back the cut, not a binary file to wave through.
     """
     pattern = re.compile(rf"(?<![\w.]){re.escape(plan.predecessor.value)}(?![\w.])")
     occurrences: list[VersionOccurrence] = []
@@ -415,9 +525,13 @@ def _predecessor_occurrences(
         relative = path.relative_to(plan.target_dir).as_posix()
         try:
             content = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError, OSError:
+        except UnicodeDecodeError:
             undecodable.append(relative)
             continue
+        except OSError as exc:
+            raise PackageContractError(
+                f"cannot read {relative} while scanning for predecessor references: {exc}"
+            ) from exc
         for number, line in enumerate(content.splitlines(), start=1):
             if pattern.search(line):
                 occurrences.append(
@@ -508,33 +622,138 @@ def test_{module}_{plan.successor.value.replace(".", "_")}_catalog_and_family_ag
 '''
 
 
+def _rollback(
+    plan: CutPlan,
+    *,
+    tree_owned: bool,
+    index_before: bytes,
+    index_touched: bool,
+    catalog_before: bytes,
+    catalog_touched: bool,
+    scaffold_owned: bool,
+) -> list[str]:
+    """Undo the writes this invocation made; return every step that failed.
+
+    Every step runs even when an earlier one fails, because each restores an
+    independent declaration site: a failed tree removal must not leave the
+    family index advertising a version the catalog no longer lists, or the
+    reverse. Each step therefore catches `Exception`, not only `OSError`: any
+    escape would skip the steps after it and replace the caller's original
+    error. `KeyboardInterrupt` is deliberately not caught — the rollback is
+    best-effort, and an operator interrupting cleanup gets what they asked for.
+
+    The `*_owned` flags are set only after an exclusive create succeeded, so a
+    path another actor created — a directory or scaffold that appeared between
+    the existence checks and this call's create — is never removed.
+    """
+    failures: list[str] = []
+    if scaffold_owned and plan.scaffold_target is not None:
+        try:
+            plan.scaffold_target.unlink(missing_ok=True)
+        except Exception as exc:
+            failures.append(f"remove scaffold {plan.scaffold_target}: {exc}")
+    for path, before, touched in (
+        (plan.catalog_path, catalog_before, catalog_touched),
+        (plan.family_index, index_before, index_touched),
+    ):
+        if not touched:
+            continue
+        try:
+            atomic_write(path, before)
+        except Exception as exc:
+            failures.append(f"restore {path}: {exc}")
+    if tree_owned:
+
+        def record(_function: object, path: str, exc: BaseException) -> None:
+            failures.append(f"remove {path}: {exc}")
+
+        try:
+            # `onexc` rather than `ignore_errors=True`: an ignored error would
+            # leave a half-copied successor directory behind silently, and
+            # `plan_cut` refuses every retry while that directory exists.
+            shutil.rmtree(plan.target_dir, onexc=record)
+        except Exception as exc:
+            failures.append(f"remove {plan.target_dir}: {exc}")
+    return failures
+
+
+def _create_exclusive_file(path: Path) -> None:
+    """Create `path` empty, failing if anything — even a dangling link — is there."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    os.close(descriptor)
+
+
 def apply_cut(plan: CutPlan) -> CutResult:
     """Execute the planned cut and return the aggregate digest plus the review list.
 
-    A refused cut leaves nothing behind. The copied tree is removed and the
-    family index is restored on any failure, because a half-written successor
-    directory would be advertised by nothing and yet block the retry — `plan_cut`
-    refuses when the target already exists, which is the guard that makes the
-    command safe to rerun.
+    All-or-nothing on a best-effort basis: an exception raised inside the cut
+    removes the successor tree and scaffold module this call created and
+    restores the family index and the catalog to their exact prior bytes, so
+    `plan_cut` accepts the retry. Every rollback step is attempted even if one
+    fails; the original exception is re-raised with any cleanup failures
+    attached as notes, and those notes name what is left behind. The guarantee
+    covers failures this process observes — not a crash, a kill, or an
+    interrupt during cleanup — and stops at this function: the generated
+    projection and catalog that the CLI rewrites afterwards are not rolled back.
     """
+    # Everything that can fail without writing runs before the first write: the
+    # scaffold content reads the predecessor's test module, and a read error
+    # there should cost nothing.
+    scaffold = _scaffold_source(plan).encode("utf-8") if plan.scaffold_target is not None else None
     index_before = plan.family_index.read_bytes()
+    catalog_before = plan.catalog_path.read_bytes()
+
+    tree_owned = index_touched = catalog_touched = scaffold_owned = False
     try:
-        shutil.copytree(plan.source_dir, plan.target_dir, symlinks=True)
+        # Ownership is claimed by an exclusive `mkdir`, never inferred from an
+        # earlier existence check: rollback removes this directory recursively,
+        # and a directory another actor created in between must survive. The
+        # copy then fills the directory this call owns.
+        try:
+            plan.target_dir.mkdir()
+        except FileExistsError as exc:
+            raise PackageContractError(
+                f"successor payload directory already exists: {plan.target_dir}"
+            ) from exc
+        tree_owned = True
+        shutil.copytree(plan.source_dir, plan.target_dir, symlinks=True, dirs_exist_ok=True)
         repointed = _rewrite_payload_manifest(plan)
         manifest = load_payload_manifest(plan.target_dir / "payload.toml")
         integrity = validate_payload_integrity(plan.target_dir, manifest)
+        # The scan reads the rewritten tree, so it cannot run before the copy;
+        # running it, and the catalog edit's semantic check, before any
+        # declaration is published keeps their failures down to a tree removal.
+        occurrences, undecodable = _predecessor_occurrences(plan)
+        catalog_after = _insert_catalog_entry(plan, integrity.aggregate_digest)
+        index_touched = True
         _append_version_entry(plan, integrity.aggregate_digest)
-        _insert_catalog_entry(plan, integrity.aggregate_digest)
-    except BaseException:
-        shutil.rmtree(plan.target_dir, ignore_errors=True)
-        atomic_write(plan.family_index, index_before)
+        catalog_touched = True
+        atomic_write(plan.catalog_path, catalog_after)
+        scaffold_written: Path | None = None
+        if plan.scaffold_target is not None and scaffold is not None:
+            # Same ownership rule as the tree: claim the path exclusively, then
+            # publish over the placeholder this call created.
+            try:
+                _create_exclusive_file(plan.scaffold_target)
+            except FileExistsError as exc:
+                raise PackageContractError(
+                    f"scaffold target already exists: {plan.scaffold_target}"
+                ) from exc
+            scaffold_owned = True
+            atomic_write(plan.scaffold_target, scaffold)
+            scaffold_written = plan.scaffold_target
+    except BaseException as exc:
+        for failure in _rollback(
+            plan,
+            tree_owned=tree_owned,
+            index_before=index_before,
+            index_touched=index_touched,
+            catalog_before=catalog_before,
+            catalog_touched=catalog_touched,
+            scaffold_owned=scaffold_owned,
+        ):
+            exc.add_note(f"cut-successor rollback incomplete: {failure}")
         raise
-    occurrences, undecodable = _predecessor_occurrences(plan)
-
-    scaffold_written: Path | None = None
-    if plan.scaffold_target is not None:
-        atomic_write(plan.scaffold_target, _scaffold_source(plan).encode("utf-8"))
-        scaffold_written = plan.scaffold_target
 
     return CutResult(
         plan=plan,
