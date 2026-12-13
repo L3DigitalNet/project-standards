@@ -30,14 +30,14 @@ The v5 tool keeps a warned fallback for a repository that still has only `.proje
 
 - Upgrade on a branch with a clean, reviewed working tree.
 - Use Python 3.14 or newer.
-- Install or invoke the exact v5 release you intend to pin. For 5.29.0:
+- Install or invoke the exact v5 release you intend to pin. For 5.30.0:
 
   ```bash
-  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.29.0"
+  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.30.0"
   project-standards --version || project-standards --version
   ```
 
-  Confirm that the command reports `project-standards 5.29.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
+  Confirm that the command reports `project-standards 5.30.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
 
 - Preserve `.project-standards.yml`, recognized package locks, and managed artifacts until migration apply succeeds.
 - Review the current package-specific [adoption guide](standards/README.md) for option and output changes.
@@ -377,7 +377,7 @@ An undeclared `[tool.pytest.ini_options]` leaf key, such as `asyncio_mode`, stay
 
 **A provider child process now receives an allowlisted environment, not the parent's whole one (project-standards issue [#230](https://github.com/L3DigitalNet/project-standards/issues/230)).** This is a producer-side control-plane change, not a package advance, so it applies the moment the tool release updates and is not gated by any catalog refresh. A Python-kind provider previously received a full copy of `os.environ`, so provider bytes that got past payload integrity verification could read `GITHUB_TOKEN`, `BAO_*`, or any other secret the parent process happened to hold. A child now receives exactly `PATH`, `PYTHONPATH` (recomputed from the parent's active `sys.path`, as before), `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `PYTHONDONTWRITEBYTECODE`, and every `COVERAGE_*` variable. A consumer-authored provider that depends on an inherited variable outside that list must have it passed as typed provider input instead, or it now reads unset where it previously read the parent's value.
 
-### What the next release's defaults rewrite on refresh: seven package cuts
+### What the 5.30.0 defaults rewrite on refresh: seven package cuts
 
 Each paragraph below is one package successor. A repository on a retained predecessor sees the change on its next `reconcile`; none of the seven adds a required option, so a repository that configures nothing new has nothing to decide except where a paragraph says so.
 

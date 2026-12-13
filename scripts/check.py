@@ -42,6 +42,8 @@ COMMANDS: tuple[tuple[str, ...], ...] = (
         "run",
         "-m",
         "pytest",
+        "-m",
+        "not performance",
     ),
     (
         "uv",

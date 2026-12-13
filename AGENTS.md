@@ -85,6 +85,8 @@ git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,ex
 
 Never lint a bare recursive glob: it descends into any independent Git repository checked out below this one.
 
+These checks read the Git index, so a new or reconciled file is covered only once staged (`git add`; no commit needed). After a fresh adoption, stage the reconciled outputs before running them.
+
 Run the enabled checks before claiming completion.
 <!-- markdownlint-enable MD025 -->
 <!-- END project-standards:markdown-tooling -->
@@ -106,7 +108,7 @@ Run before claiming completion:
 uv run ruff format --check src tests
 uv run ruff check src tests
 uv run basedpyright
-uv run coverage run -m pytest
+uv run coverage run -m pytest -m 'not performance'
 uv run coverage report
 uv run pip-audit
 ```

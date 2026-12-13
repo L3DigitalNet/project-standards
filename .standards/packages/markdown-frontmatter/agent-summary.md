@@ -1,8 +1,8 @@
 # Markdown Frontmatter Standard: Agent Summary
 
-The canonical [Markdown Frontmatter 1.15 standard](https://github.com/L3DigitalNet/project-standards/blob/v5.27.0/standards/markdown-frontmatter/versions/1.15/README.md) is authoritative and wins if this summary conflicts with it.
+The canonical [Markdown Frontmatter 1.16 standard](https://github.com/L3DigitalNet/project-standards/blob/v5.30.0/standards/markdown-frontmatter/versions/1.16/README.md) is authoritative and wins if this summary conflicts with it.
 
-Lifecycle: active. Package: `markdown-frontmatter@1.15`.
+Lifecycle: active. Package: `markdown-frontmatter@1.16`.
 
 ## Use this summary when
 
@@ -33,4 +33,4 @@ This standard governs metadata, not Markdown body formatting. Markdown Tooling i
 
 ## Canonical resources
 
-Use the [versioned package documentation](https://github.com/L3DigitalNet/project-standards/tree/v5.27.0/standards/markdown-frontmatter/versions/1.15) for complete requirements.
+Use the [versioned package documentation](https://github.com/L3DigitalNet/project-standards/tree/v5.30.0/standards/markdown-frontmatter/versions/1.16) for complete requirements.

@@ -37,6 +37,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.30.0] — 2026-12-13
+
 ### Security
 
 - **The Go toolchain moves to 1.26.12, and `Agent Handoff 1.18` ships the `session-start` launcher rebuilt on it.** `govulncheck` reported 14 reachable standard-library vulnerabilities (`net/http`, `crypto/tls`, `crypto/x509`, `net/textproto`) against go1.26.6, all fixed between go1.26.9 and go1.26.12, so the repository's own `go-audit` lane could not pass; at go1.26.12 it reports no vulnerabilities. The pin moves together in `go.mod`, the rexec worker tooling, and the CI `setup-go` step. The 1.17 launcher's bytes are published and immutable, so the rebuild ships as `agent-handoff@1.18`: the same Go source and link flags (`-buildid= -s -w`, so the binary stays stripped and keeps `.gopclntab`), its own `--version` stamp (`agent-handoff session-start 1.18`), and injected session context byte-identical to 1.17. The launcher stays 2,646,142 bytes. Catalog 5 promotes `agent-handoff@1.18` and retains 1.17. The command-provider test fixture is rebuilt on the same toolchain, and the Go workflow's path filters now include its build script and fixture directory, so a change to either triggers the gate.

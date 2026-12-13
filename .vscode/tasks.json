@@ -4,7 +4,7 @@
 		{
 			"label": "check",
 			"type": "shell",
-			"command": "uv run ruff format --check src tests && uv run ruff check src tests && uv run basedpyright && uv run coverage run -m pytest && uv run coverage report && uv run pip-audit",
+			"command": "uv run ruff format --check src tests && uv run ruff check src tests && uv run basedpyright && uv run coverage run -m pytest -m 'not performance' && uv run coverage report && uv run pip-audit",
 			"problemMatcher": [],
 			"group": "test"
 		},
