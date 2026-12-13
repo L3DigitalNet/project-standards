@@ -1,14 +1,80 @@
+# Standing read-only grants for agent-command-guard (owned by agent-configs).
+#
+# A grant matches the EXACT command words: `uv run project-standards validate`
+# admits that command and nothing longer, so `... validate --fix` stays denied.
+# A line whose first word is `prefix:` opts into prefix matching and must say
+# why every trailing argument the program accepts is read-only. Grants cannot
+# lift the guard's argument-level refusals at all: make options (`make -n`),
+# `NAME=value` words and assignments in front of a command, and extra goals
+# beside a granted make goal are denied whatever this file says.
+#
+# Each line below exists because the verifier or security role runs that exact
+# form in this repository; a new form needs its own line, not a widened grant.
+# Never grant a form that writes: `--fix`, `render-catalog` or
+# `sync-payload-projection` without `--check`, `reconcile --apply`.
+#
+# "Read-only" means the granted program writes nothing. Launcher side effects
+# are accepted as for every earlier grant: `uv run` may sync `.venv` and
+# Python writes `__pycache__`, and `npx` may fetch a tool missing from
+# `node_modules`. `git show` lazily fetching objects is a partial-clone
+# behaviour; this repository is never cloned partially, so it is out of scope.
+
+# Agent Handoff validators. The Makefile's handoff-target guard (its first
+# block) also refuses co-invoked goals, injected prerequisites and every
+# command-line variable but a literal SINCE.
+# `make handoff-validate SINCE=<oid>` cannot be granted (a `NAME=value` word),
+# so read-only roles validate the whole handoff tree and do not run the
+# SINCE-scoped form; that is a closeout step for a mutation role, whose worker
+# guard policy has no `NAME=value` refusal.
 make handoff-validate
 make handoff-drift-check
+
+# Dogfood control-plane validation. `validate` also accepts write flags, so it
+# stays exact.
 uv run project-standards validate
+
+# The five standards validators, in every form AGENTS.md, README.md
+# "Developing this repository" and docs/usage.md spell out, plus the bare and
+# `--root .` forms agents type. Exact, so a reordered or extra flag (an
+# `--output` aimed elsewhere, a dropped `--check`) is denied rather than
+# reinterpreted; `--json` only changes the output format.
 uv run project-standards standards validate-packages
+uv run project-standards standards validate-packages --root .
+uv run project-standards standards validate-packages --root . --json
 uv run project-standards standards validate-graph
-# A grant is an exact-token prefix (agentguard command.go grantMatches), so the
-# option order in the grant must equal the order agents type. These two carry
-# `--root .` because that is how agents actually invoke them; dropping the
-# trailing `--check` would also permit the bare `render-catalog`/
-# `sync-payload-projection` forms, which WRITE, so the long form keeps the
-# grant read-only.
+uv run project-standards standards validate-graph --root .
+uv run project-standards standards validate-graph --root . --require-all-manifests
+uv run project-standards standards validate-graph --root . --require-all-manifests --json
+uv run project-standards standards render-catalog --check
 uv run project-standards standards render-catalog --root . --check
+uv run project-standards standards sync-payload-projection --check
 uv run project-standards standards sync-payload-projection --root . --check
-uv run project-standards packages check-release
+uv run project-standards standards sync-payload-projection --root . --check --json
+uv run project-standards standards generate-package-schemas --check
+uv run project-standards standards generate-package-schemas --root . --check
+uv run project-standards standards generate-package-schemas --root . --check --json
+
+# Prefix, because `--baseline <tag>` is required and the tag varies per
+# release. Every option check-release accepts is read-only:
+# `_run_check_release` (src/project_standards/package_contract/cli.py) parses
+# only --root, --baseline, --previous-version, --json and --staged, and its
+# whole call graph reads: the repository walk and graph/consistency
+# validators, `git rev-parse --verify` and `git show <commit>:<path>` for the
+# baseline (release.py `_resolve_git_ref`/`_git_blob`, which refuse a ref
+# starting with `-`), `git ls-files` (release_consistency.py), and stdout or
+# stderr output. `--staged` only changes which findings count as expected. The
+# package's writers (`atomic_write`, `write_consumer_catalog`,
+# `sync_payload_projection`, `generate_package_schemas`, cut-successor) are
+# reached only from the render, sync, schema and cut subcommands, never from
+# check-release. Re-check this if check-release ever gains an option.
+prefix: uv run project-standards packages check-release
+
+# Final pipeline stages of the AGENTS.md Markdown gates. Exact, and safe for
+# any producer upstream of the pipe: every word xargs appends lands after
+# `--`, where both tools stop parsing options, so an appended `--write` or
+# `--fix` is read as a file name (verified: Prettier reports no file matching
+# "--write"; markdownlint-cli2 lints without fixing). The AGENTS.md
+# markdownlint pipeline ends without `--` and so stays denied; read-only roles
+# add the `--`, or pass explicit `:<file>` arguments, which need no grant.
+xargs -0 -r npx prettier --check --
+xargs -0 -r npx markdownlint-cli2 --no-globs --

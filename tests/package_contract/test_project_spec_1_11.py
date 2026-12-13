@@ -17,6 +17,11 @@ rather than left in the release notes.
 
 Everything else in the payload is a copy of 1.10 carrying a version stamp, so the
 second contract here is that no rendered unit and no option moved.
+
+1.12 took the catalog default (issues #271 and #279). The family-navigation assertion
+this module carried was dropped at that cut, because it re-pinned which sibling holds
+`default` and would go red on every later cut rather than on a regression of 1.11's
+own; `test_project_spec_1_12` names the new authority.
 """
 
 from __future__ import annotations
@@ -320,10 +325,11 @@ def test_project_spec_1_11__predecessor_tree_and_activation_stay_exact() -> None
         if item["id"] == "project-spec"
     }
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024), so
-    # every predecessor stays advertised and only its role moves to `retained`.
-    assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(1, 11)},
-        "1.11": "default",
+    # every predecessor stays advertised and only its role moves to `retained`. 1.11
+    # held `default` from the 5.27.0 activation until 1.12 took it; which version holds
+    # `default` now is asserted catalog-derived in test_catalog_roles.py.
+    assert {f"1.{minor}": roles[f"1.{minor}"] for minor in range(1, 12)} == {
+        f"1.{minor}": "retained" for minor in range(1, 12)
     }
 
 
@@ -410,10 +416,3 @@ def test_project_spec_1_11__projection_and_index__are_complete() -> None:
     assert versions["1.11"]["payload"] == "versions/1.11/payload.toml"
     assert versions["1.11"]["digest"] == _payload(_V111).integrity.aggregate_digest.value
     assert "project-spec@1.11" in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")
-
-
-def test_project_spec_1_11__mutable_navigation__names_the_new_authority() -> None:
-    for name in ("README.md", "adopt.md", "agent-summary.md"):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert "versions/1.11/" in content
-        assert "versions/1.10/" not in content
