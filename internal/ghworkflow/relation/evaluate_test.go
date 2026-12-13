@@ -687,17 +687,17 @@ func allFindings(t *testing.T) []relation.Finding {
 		func(tp *relation.Topology) { tp.PullRequest.State = "closed" },
 		func(tp *relation.Topology) {
 			tp.PullRequest.State = "closed"
-			tp.PullRequest.Comments = []relation.Comment{{Author: "agent", Body: "Final-Disposition: dropped"}}
+			tp.PullRequest.Comments = []relation.Comment{{Author: "agent", Body: "Final-Disposition: dropped\nReason: x"}}
 		},
 		func(tp *relation.Topology) {
 			tp.PullRequest.State = "closed"
-			tp.PullRequest.Comments = []relation.Comment{{Author: "agent", Body: "Final-Disposition: nope"}}
+			tp.PullRequest.Comments = []relation.Comment{{Author: "agent", Body: "Final-Disposition: nope\nReason: x"}}
 		},
 		func(tp *relation.Topology) {
 			tp.PullRequest.State = "closed"
 			tp.PullRequest.Comments = []relation.Comment{
-				{Author: "agent", Body: "Final-Disposition: blocked"},
-				{Author: "agent", Body: "Final-Disposition: dropped"},
+				{Author: "agent", Body: "Final-Disposition: blocked\nReason: x"},
+				{Author: "agent", Body: "Final-Disposition: dropped\nReason: x"},
 			}
 		},
 	}

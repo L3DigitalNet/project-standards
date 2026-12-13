@@ -327,9 +327,15 @@ func (c *Client) GetRepositoryMergeSettings(ctx context.Context, owner, repo str
 // A 403, a 5xx, or a transport failure is not, and returns Known false rather than an
 // empty enforcement set that would read identically to "nothing is enforced".
 type BranchEnforcement struct {
-	Known                bool
+	Known bool
+	// RequiredStatusChecks is every required context name, in authority order.
 	RequiredStatusChecks []string
-	RequiresReview       bool
+	// RequiredChecks carries the same requirements with the app each authority pins them
+	// to (classic `checks[].app_id`, ruleset `integration_id`; 0 when unpinned). A context
+	// both authorities require appears once per authority, because each requirement binds
+	// on its own and they may pin different apps.
+	RequiredChecks []RequiredCheck
+	RequiresReview bool
 	// Source names where the evidence came from — "rules", "protection", "rules+protection",
 	// or "none" — so a finding can say which authority it read.
 	Source string
@@ -340,7 +346,8 @@ type branchRule struct {
 	Type       string `json:"type"`
 	Parameters struct {
 		RequiredStatusChecks []struct {
-			Context string `json:"context"`
+			Context       string `json:"context"`
+			IntegrationID *int64 `json:"integration_id"`
 		} `json:"required_status_checks"`
 		RequiredApprovingReviewCount int `json:"required_approving_review_count"`
 	} `json:"parameters"`
@@ -350,6 +357,12 @@ type branchRule struct {
 type branchProtection struct {
 	RequiredStatusChecks *struct {
 		Contexts []string `json:"contexts"`
+		// Checks is the app-aware form of Contexts. GitHub returns both; Checks wins when
+		// present because Contexts cannot carry the app pin.
+		Checks []struct {
+			Context string `json:"context"`
+			AppID   *int64 `json:"app_id"`
+		} `json:"checks"`
 	} `json:"required_status_checks"`
 	RequiredPullRequestReviews *struct {
 		RequiredApprovingReviewCount int `json:"required_approving_review_count"`
@@ -385,7 +398,7 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		sources = append(sources, "rules")
 		for _, rule := range rules {
 			for _, check := range rule.Parameters.RequiredStatusChecks {
-				evidence.RequiredStatusChecks = append(evidence.RequiredStatusChecks, check.Context)
+				evidence.require(check.Context, check.IntegrationID)
 			}
 			if rule.Type == "pull_request" && rule.Parameters.RequiredApprovingReviewCount > 0 {
 				evidence.RequiresReview = true
@@ -400,9 +413,14 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		return &BranchEnforcement{Known: false}, nil
 	case err == nil:
 		sources = append(sources, "protection")
-		if protection.RequiredStatusChecks != nil {
-			evidence.RequiredStatusChecks = append(evidence.RequiredStatusChecks,
-				protection.RequiredStatusChecks.Contexts...)
+		if required := protection.RequiredStatusChecks; required != nil && len(required.Checks) > 0 {
+			for _, check := range required.Checks {
+				evidence.require(check.Context, check.AppID)
+			}
+		} else if required != nil {
+			for _, context := range required.Contexts {
+				evidence.require(context, nil)
+			}
 		}
 		if protection.RequiredPullRequestReviews != nil &&
 			protection.RequiredPullRequestReviews.RequiredApprovingReviewCount > 0 {
@@ -415,6 +433,17 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		evidence.Source = joinSources(sources)
 	}
 	return evidence, nil
+}
+
+// require records one required check. A null or non-positive app ID is unpinned: GitHub
+// reports `-1` or null for "any source", and either way no single app is required.
+func (e *BranchEnforcement) require(context string, appID *int64) {
+	pinned := int64(0)
+	if appID != nil && *appID > 0 {
+		pinned = *appID
+	}
+	e.RequiredStatusChecks = append(e.RequiredStatusChecks, context)
+	e.RequiredChecks = append(e.RequiredChecks, RequiredCheck{Context: context, AppID: pinned})
 }
 
 func joinSources(sources []string) string {

@@ -121,6 +121,11 @@ type Prefetched struct {
 	// for. Presence of a key means the read happened; a present-but-empty entry means the
 	// commit genuinely has no check runs, which is a different fact from "not read yet".
 	checkRuns map[string][]ghapi.CheckRun
+	// workflowRuns and commitStatuses follow checkRuns' presence-means-read rule, keyed by
+	// the same commit SHA. Keying by SHA, never by pull request, is deliberate: two pull
+	// requests sharing a head commit must be judged on identical evidence (#261).
+	workflowRuns   map[string][]ghapi.WorkflowRun
+	commitStatuses map[string][]ghapi.CommitStatus
 	// mergeSettings is repository-level and therefore identical for every gate in one
 	// command; non-nil means it was read.
 	mergeSettings *ghapi.RepositoryMergeSettings
@@ -173,7 +178,11 @@ func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 		return ghapi.CIUnknown, err
 	}
 	if len(runs) > 0 {
-		return ghapi.SummarizeCheckRuns(runs), nil
+		workflows, err := workflowRuns(ctx, client, owner, name, ref, runs, pre)
+		if err != nil {
+			return ghapi.CIUnknown, err
+		}
+		return ghapi.SummarizeCheckRuns(runs, workflows), nil
 	}
 
 	// Zero check runs is not "no CI": an Actions-only repository reports no commit
@@ -228,6 +237,64 @@ func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref strin
 		pre.checkRuns[ref] = runs
 	}
 	return runs, nil
+}
+
+// workflowRuns returns the commit's Actions workflow runs when selection over runs needs
+// them (ghapi.NeedsWorkflowRuns), reading them at most once per Prefetched. It reads
+// nothing for a commit with no Actions-produced run, which keeps NFR-008's bound unchanged
+// for every repository whose CI is not GitHub Actions. A 404 (Actions disabled) is
+// knowledge — no workflow runs — exactly as for check runs.
+func workflowRuns(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	runs []ghapi.CheckRun, pre *Prefetched,
+) ([]ghapi.WorkflowRun, error) {
+	if !ghapi.NeedsWorkflowRuns(runs) {
+		return nil, nil
+	}
+	if pre != nil {
+		if cached, read := pre.workflowRuns[ref]; read {
+			return cached, nil
+		}
+	}
+	workflows, err := client.ListWorkflowRunsForSHA(ctx, owner, name, ref)
+	switch {
+	case err != nil && notFound(err):
+		workflows = nil
+	case err != nil:
+		return nil, err
+	}
+	if pre != nil {
+		if pre.workflowRuns == nil {
+			pre.workflowRuns = map[string][]ghapi.WorkflowRun{}
+		}
+		pre.workflowRuns[ref] = workflows
+	}
+	return workflows, nil
+}
+
+// commitStatuses returns the latest commit status per context, read at most once per
+// Prefetched, with a 404 recorded as "no statuses".
+func commitStatuses(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	pre *Prefetched,
+) ([]ghapi.CommitStatus, error) {
+	if pre != nil {
+		if cached, read := pre.commitStatuses[ref]; read {
+			return cached, nil
+		}
+	}
+	statuses, err := client.ListCommitStatusesForRef(ctx, owner, name, ref)
+	switch {
+	case err != nil && notFound(err):
+		statuses = nil
+	case err != nil:
+		return nil, err
+	}
+	if pre != nil {
+		if pre.commitStatuses == nil {
+			pre.commitStatuses = map[string][]ghapi.CommitStatus{}
+		}
+		pre.commitStatuses[ref] = statuses
+	}
+	return statuses, nil
 }
 
 // Load performs the phase-bounded read set and evaluates the gate, issuing every read
@@ -479,13 +546,38 @@ func loadMergeEvidence(ctx context.Context, client *ghapi.Client, owner, name st
 	// twice (NFR-008). checkRuns already folds a 404 into an empty result, which is
 	// knowledge rather than a failed read: the predicate reports each enforced name as
 	// having no observed run.
-	runs, err := checkRuns(ctx, client, owner, name, topology.PullRequest.HeadSHA, pre)
+	sha := topology.PullRequest.HeadSHA
+	runs, err := checkRuns(ctx, client, owner, name, sha, pre)
 	if err != nil {
 		return err
 	}
-	for _, run := range runs {
+	// Selection, not projection: the engine receives one effective entry per enforced
+	// requirement, reduced by ghapi.SelectRequiredCheck from the runs, the workflow runs
+	// and the commit statuses. Handing the engine raw runs is what let API order decide
+	// admission through payload 1.10 (#261). The two extra reads happen only when a
+	// requirement exists to select for — a branch enforcing no check gains no call — and
+	// the workflow-runs read additionally only when an Actions run is present.
+	if !enforcement.Known || len(enforcement.RequiredChecks) == 0 {
+		return nil
+	}
+	workflows, err := workflowRuns(ctx, client, owner, name, sha, runs, pre)
+	if err != nil {
+		return err
+	}
+	statuses, err := commitStatuses(ctx, client, owner, name, sha, pre)
+	if err != nil {
+		return err
+	}
+	evidence := ghapi.CheckEvidenceSet{Runs: runs, Workflows: workflows, Statuses: statuses}
+	for _, requirement := range enforcement.RequiredChecks {
+		selected := ghapi.SelectRequiredCheck(requirement, evidence)
 		topology.PullRequest.RequiredChecks = append(topology.PullRequest.RequiredChecks,
-			relation.CheckState{Name: run.Name, Status: run.Status, Conclusion: run.Conclusion})
+			relation.CheckState{
+				Name: requirement.Context, Status: selected.Status, Conclusion: selected.Conclusion,
+				Missing:   selected.State == ghapi.CheckMissing,
+				Ambiguous: selected.State == ghapi.CheckAmbiguous,
+				Detail:    selected.Detail,
+			})
 	}
 	return nil
 }

@@ -17,8 +17,10 @@ package mutate
 // name (`In progress`); writing that spelling would make every record this command writes
 // unreadable to the engine that validates it, so the two ends are kept in agreement here
 // and the spelling difference is a spec question, not a licence to write evidence the
-// package cannot parse. Cross-file contract: relation's `dispositionRecord` regexp and
-// `dispositionWorkflow` map are the counterpart — change either end and update both.
+// package cannot parse. Cross-file contract: the record's shape is owned by
+// relation.FormatDispositionRecord and relation.ParseDispositionRecord, which this command
+// writes and reads through, and relation's `dispositionWorkflow` map is the value
+// counterpart — change either end and update both.
 
 import (
 	"context"
@@ -166,7 +168,7 @@ func dispositionSteps(ctx context.Context, client *ghapi.Client, gate *prGate,
 	recorded := recordedDispositions(comments, actor)
 	switch {
 	case len(recorded) == 0:
-		body := fmt.Sprintf("Final-Disposition: %s\nReason: %s\n", outcome, reason)
+		body := relation.FormatDispositionRecord(outcome, reason)
 		if _, err := client.CreateComment(ctx, repo.Owner, repo.Name, number, body); err != nil {
 			rec.fail(stepRecordDisposition, "no disposition was recorded; the pull request is untouched")
 			return err
@@ -295,7 +297,9 @@ func convergeDisposition(ctx context.Context, client *ghapi.Client, gate *prGate
 }
 
 // recordedDispositions returns the distinct disposition values already recorded on the
-// pull request BY actor, in first-seen order. Duplicates of one value are not a
+// pull request BY actor, in first-seen order, read through relation.ParseDispositionRecord
+// — the parser the gate's Post-merge predicate uses, so `check`/`receipt` and `close --pr`
+// classify every comment identically (#264). Duplicates of one value are not a
 // contradiction — ERR-015 distinguishes repeated evidence from conflicting evidence, and
 // an interrupted rerun may legitimately have written the same record twice.
 //
@@ -312,16 +316,10 @@ func recordedDispositions(comments []ghapi.Comment, actor string) []string {
 		if actor == "" || !strings.EqualFold(comment.AuthorLogin(), actor) {
 			continue
 		}
-		for _, line := range strings.Split(comment.Body, "\n") {
-			rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Final-Disposition:")
-			if !ok {
-				continue
-			}
-			value := strings.TrimSpace(rest)
-			if !seen[value] {
-				seen[value] = true
-				values = append(values, value)
-			}
+		record, ok := relation.ParseDispositionRecord(comment.Body)
+		if ok && !seen[record.Value] {
+			seen[record.Value] = true
+			values = append(values, record.Value)
 		}
 	}
 	return values

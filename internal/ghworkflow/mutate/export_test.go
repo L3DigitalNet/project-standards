@@ -14,3 +14,7 @@ const (
 // LandingProofCommandForTest exposes the rendered landing-proof diff, which is a contract
 // with the operator who runs it rather than an implementation detail.
 var LandingProofCommandForTest = landingProofCommand
+
+// RecordedDispositionsForTest exposes the write path's record reader so the shared-parser
+// table test can feed `close --pr` and the read-path gate the same comments (#264).
+var RecordedDispositionsForTest = recordedDispositions
