@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
@@ -126,6 +127,10 @@ type Prefetched struct {
 	// requests sharing a head commit must be judged on identical evidence (#261).
 	workflowRuns   map[string][]ghapi.WorkflowRun
 	commitStatuses map[string][]ghapi.CommitStatus
+	// headBases records, per head SHA, the base refs of the pull requests LoadWith loaded
+	// with that head, so the CI column can apply the same required checks the Merge gate
+	// applied to that commit.
+	headBases map[string][]string
 	// mergeSettings is repository-level and therefore identical for every gate in one
 	// command; non-nil means it was read.
 	mergeSettings *ghapi.RepositoryMergeSettings
@@ -159,14 +164,17 @@ func (p *Prefetched) SeedOpenIssues(issues []ghapi.Issue) {
 
 // CIState summarizes the CI verdict for a commit, retaining the check runs it read in pre.
 //
-// This exists so the summary's two consumers of one commit's check runs — the rendered CI
-// column and the Merge gate's required-check predicate — cost one read instead of two
-// (NFR-008). The verdict itself is not reimplemented: ghapi.SummarizeCheckRuns is the
-// single authority, and this function only decides which reads go out.
+// This exists so the summary's two consumers of one commit's evidence — the rendered CI
+// column and the Merge gate's required-check predicate — read it once (NFR-008) and judge
+// it identically. The verdict is not reimplemented: ghapi.SummarizeCI over
+// ghapi.SelectRequiredCheck is the single authority, applied to the same runs, workflow
+// runs and commit statuses Merge selects over, and to the required checks of every base
+// this head is known to target (requirementsForHead). Through payload 1.10 the column
+// ignored statuses whenever runs existed and knew no requirements, so it read `passing`
+// beside a Merge gate blocked on a failing required status (#261 E8).
 //
-// With no pre there is nothing to reuse, so it delegates to ghapi's own CIState rather than
-// running a second copy of the two-surface fallback. That keeps the unshared path — every
-// `receipt --pr` — on exactly the code it has always run.
+// With no pre there is nothing to reuse and no base to tie the head to, so it delegates to
+// ghapi.Client.CIState, which selects unpinned.
 func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
 ) (string, error) {
@@ -177,36 +185,106 @@ func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	if err != nil {
 		return ghapi.CIUnknown, err
 	}
-	if len(runs) > 0 {
-		workflows, err := workflowRuns(ctx, client, owner, name, ref, runs, pre)
-		if err != nil {
-			return ghapi.CIUnknown, err
-		}
-		return ghapi.SummarizeCheckRuns(runs, workflows), nil
-	}
-
-	// Zero check runs is not "no CI": an Actions-only repository reports no commit
-	// statuses and a repository driven by external services reports no check runs, so the
-	// other surface has to be asked before the answer is unknown. Cross-file contract:
-	// this branch mirrors the second half of ghapi.Client.CIState — change either and
-	// update both, or the summary and the receipt start disagreeing about one commit.
-	status, err := client.GetCombinedStatus(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		return ghapi.CIUnknown, nil
-	case err != nil:
+	workflows, err := workflowRuns(ctx, client, owner, name, ref, runs, pre)
+	if err != nil {
 		return ghapi.CIUnknown, err
-	case status.TotalCount == 0:
-		return ghapi.CIUnknown, nil
 	}
-	switch status.State {
-	case "success":
-		return ghapi.CIPassing, nil
-	case "pending":
-		return ghapi.CIPending, nil
+	statuses, err := commitStatuses(ctx, client, owner, name, ref, pre)
+	if err != nil {
+		return ghapi.CIUnknown, err
+	}
+	required, err := requirementsForHead(ctx, client, owner, name, ref, pre)
+	if err != nil {
+		return ghapi.CIUnknown, err
+	}
+	return ghapi.SummarizeCI(evidenceSet(client, owner, name, runs, workflows, statuses), required), nil
+}
+
+// requirementsForHead returns the required checks of every base branch a pull request
+// with this head targets, as far as pre can tell: heads recorded by LoadWith and the
+// seeded open-PR list. Enforcement reads go through the per-base memo, so a summary whose
+// pull requests share a base reads its enforcement once whether the CI column or the Merge
+// load asks first. Enforcement that is not Known contributes nothing here — the column
+// summarizes CI; the Merge gate owns the unknown-enforcement finding.
+//
+// A head pre cannot tie to any base yields no requirements, and SummarizeCI then cannot
+// honour app pins for it; the Merge gate is unaffected because it always selects with the
+// requirements of the base it loaded.
+func requirementsForHead(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	pre *Prefetched,
+) ([]ghapi.RequiredCheck, error) {
+	bases := map[string]bool{}
+	for _, base := range pre.headBases[ref] {
+		bases[base] = true
+	}
+	if pre.openPullRequestsRead {
+		for _, pull := range pre.openPullRequests {
+			if pull.Head.SHA == ref && pull.Base.Ref != "" {
+				bases[pull.Base.Ref] = true
+			}
+		}
+	}
+	ordered := make([]string, 0, len(bases))
+	for base := range bases {
+		ordered = append(ordered, base)
+	}
+	slices.Sort(ordered)
+	var required []ghapi.RequiredCheck
+	for _, base := range ordered {
+		enforcement, err := branchEnforcement(ctx, client, owner, name, base, pre)
+		if err != nil {
+			return nil, err
+		}
+		if enforcement.Known {
+			required = append(required, enforcement.RequiredChecks...)
+		}
+	}
+	return required, nil
+}
+
+// evidenceSet assembles one commit's selection input, binding the job-URL fallback to the
+// repository under evaluation and the web host this client's API serves.
+func evidenceSet(client *ghapi.Client, owner, name string, runs []ghapi.CheckRun,
+	workflows []ghapi.WorkflowRun, statuses []ghapi.CommitStatus,
+) ghapi.CheckEvidenceSet {
+	return ghapi.CheckEvidenceSet{
+		Runs: runs, Workflows: workflows, Statuses: statuses,
+		Repository: owner + "/" + name, WebHost: client.WebHost(),
+	}
+}
+
+// projectCheck turns one selected result into the engine's CheckState.
+//
+// The verdict is taken from selected.State alone. Status and Conclusion are carried for
+// the finding text but rewritten where the engine would otherwise read them differently:
+// a commit status with a word outside the check-run vocabulary is selected as failing,
+// and passing its raw word through could land on one the engine accepts (`neutral`),
+// clearing a requirement the selector blocked (round 2, E6).
+func projectCheck(name string, selected ghapi.CheckEvidence) relation.CheckState {
+	state := relation.CheckState{
+		Name: name, Status: selected.Status, Conclusion: selected.Conclusion, Detail: selected.Detail,
+	}
+	switch selected.State {
+	case ghapi.CheckPassing:
+		state.Status = "completed"
+		if !ghapi.PassingConclusion(state.Conclusion) {
+			state.Conclusion = "success"
+		}
+	case ghapi.CheckFailing:
+		state.Status = "completed"
+		if state.Conclusion == "" || ghapi.PassingConclusion(state.Conclusion) {
+			state.Conclusion = "failure"
+		}
+	case ghapi.CheckPending:
+		if state.Status == "" || state.Status == "completed" {
+			state.Status = "pending"
+		}
+	case ghapi.CheckMissing:
+		state.Missing = true
 	default:
-		return ghapi.CIFailing, nil
+		state.Ambiguous = true
 	}
+	return state
 }
 
 // checkRuns returns one commit's check runs, reading them at most once per Prefetched.
@@ -358,6 +436,13 @@ func LoadWith(ctx context.Context, client *ghapi.Client, owner, name string,
 	decl, _ := relation.ParseBody(pr.Body)
 	g := &Gate{Owner: owner, Name: name, PR: pr, NodeID: mergeState.NodeID, Decl: decl}
 	topology := relation.Topology{PullRequest: observed, Now: time.Now().UTC()}
+	if pre != nil && pr.Head.SHA != "" && pr.Base.Ref != "" &&
+		!slices.Contains(pre.headBases[pr.Head.SHA], pr.Base.Ref) {
+		if pre.headBases == nil {
+			pre.headBases = map[string][]string{}
+		}
+		pre.headBases[pr.Head.SHA] = append(pre.headBases[pr.Head.SHA], pr.Base.Ref)
+	}
 
 	if decl.Relationship.Governed() && decl.IssueNumber > 0 {
 		issue, err := governingIssue(ctx, client, owner, name, decl.IssueNumber, pre)
@@ -568,16 +653,10 @@ func loadMergeEvidence(ctx context.Context, client *ghapi.Client, owner, name st
 	if err != nil {
 		return err
 	}
-	evidence := ghapi.CheckEvidenceSet{Runs: runs, Workflows: workflows, Statuses: statuses}
+	evidence := evidenceSet(client, owner, name, runs, workflows, statuses)
 	for _, requirement := range enforcement.RequiredChecks {
-		selected := ghapi.SelectRequiredCheck(requirement, evidence)
 		topology.PullRequest.RequiredChecks = append(topology.PullRequest.RequiredChecks,
-			relation.CheckState{
-				Name: requirement.Context, Status: selected.Status, Conclusion: selected.Conclusion,
-				Missing:   selected.State == ghapi.CheckMissing,
-				Ambiguous: selected.State == ghapi.CheckAmbiguous,
-				Detail:    selected.Detail,
-			})
+			projectCheck(requirement.Context, ghapi.SelectRequiredCheck(requirement, evidence)))
 	}
 	return nil
 }

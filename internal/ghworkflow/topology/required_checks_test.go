@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -46,6 +47,8 @@ type run struct {
 	slug       string
 	suite      int64
 	wfRun      int64
+	// url overrides the details_url derived from wfRun.
+	url string
 }
 
 func (r run) json() map[string]any {
@@ -59,8 +62,13 @@ func (r run) json() map[string]any {
 	if r.started != "" {
 		out["started_at"] = r.started
 	}
+	// github.test is the web host of the test client's API base (api.github.test), so
+	// these are same-repository job URLs the fallback association accepts.
 	if r.wfRun != 0 {
-		out["details_url"] = fmt.Sprintf("https://github.com/L3DigitalNet/example-repo/actions/runs/%d/job/%d", r.wfRun, r.id)
+		out["details_url"] = fmt.Sprintf("https://github.test/L3DigitalNet/example-repo/actions/runs/%d/job/%d", r.wfRun, r.id)
+	}
+	if r.url != "" {
+		out["details_url"] = r.url
 	}
 	return out
 }
@@ -120,6 +128,13 @@ type fixture struct {
 	pageSplit int
 	// advertise overrides total_count on the check-runs pages; 0 means len(runs).
 	advertise int
+	// routes replaces canned responses by "METHOD /path" (round 2 malformed-read cases).
+	routes map[string]ghtest.Response
+	// pages serves a path page by page: index 0 is the first page, and every page but the
+	// last links to the next. It takes precedence over routes and the check-runs pager.
+	pages map[string][]ghtest.Response
+	// pullState is the fixture PR's state; "" is open.
+	pullState string
 }
 
 func pullJSON(number int) string {
@@ -202,8 +217,37 @@ func (f fixture) transport(t *testing.T) *ghtest.Transport {
 				"contexts": contexts, "checks": classicChecks}})}
 	}
 
+	if f.pullState != "" {
+		for _, number := range []int{134, 137} {
+			routes["GET "+repoPath+fmt.Sprintf("/pulls/%d", number)] = ghtest.Response{Status: http.StatusOK,
+				Body: strings.Replace(pullJSON(number), `"state":"open"`, fmt.Sprintf("%q:%q", "state", f.pullState), 1)}
+		}
+	}
+	for key, response := range f.routes {
+		routes[key] = response
+	}
+
 	transport := &ghtest.Transport{Routes: routes}
 	transport.RouteFunc = func(req *http.Request) (ghtest.Response, bool) {
+		if pages, ok := f.pages[req.URL.Path]; ok {
+			index := 0
+			if page := req.URL.Query().Get("page"); page != "" {
+				parsed, err := strconv.Atoi(page)
+				if err != nil {
+					return ghtest.Response{}, false
+				}
+				index = parsed - 1
+			}
+			if index < 0 || index >= len(pages) {
+				return ghtest.Response{}, false
+			}
+			response := pages[index]
+			if index < len(pages)-1 {
+				next := fmt.Sprintf("https://api.github.test%s?per_page=100&page=%d", req.URL.Path, index+2)
+				response.Header = http.Header{"Link": []string{fmt.Sprintf(`<%s>; rel="next"`, next)}}
+			}
+			return response, true
+		}
 		if req.URL.Path != checksPath {
 			return ghtest.Response{}, false
 		}

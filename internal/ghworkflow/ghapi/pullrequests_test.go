@@ -30,14 +30,14 @@ func TestCheckRunsPaginateAcrossPages(t *testing.T) {
 		}
 		if req.URL.Query().Get("page") == "2" {
 			return ghtest.Response{Status: http.StatusOK, Body: `{"total_count":3,"check_runs":[
-				{"name":"gate","status":"completed","conclusion":"failure"}]}`}, true
+				{"id":3,"name":"gate","status":"completed","conclusion":"failure"}]}`}, true
 		}
 		next := "https://api.github.test" + checksPath + "?per_page=100&page=2"
 		return ghtest.Response{
 			Status: http.StatusOK,
 			Body: `{"total_count":3,"check_runs":[
-				{"name":"lint","status":"completed","conclusion":"success"},
-				{"name":"build","status":"completed","conclusion":"success"}]}`,
+				{"id":1,"name":"lint","status":"completed","conclusion":"success"},
+				{"id":2,"name":"build","status":"completed","conclusion":"success"}]}`,
 			Header: http.Header{"Link": []string{fmt.Sprintf(`<%s>; rel="next"`, next)}},
 		}, true
 	}
@@ -70,7 +70,7 @@ func TestCheckRunsRefuseAnUnexplainedShortRead(t *testing.T) {
 
 	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
 		"GET " + checksPath: {Status: http.StatusOK, Body: `{"total_count":7,"check_runs":[
-			{"name":"lint","status":"completed","conclusion":"success"}]}`},
+			{"id":1,"name":"lint","status":"completed","conclusion":"success"}]}`},
 	}}
 
 	_, err := newClient(t, transport).ListCheckRunsForRef(

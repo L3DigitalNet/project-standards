@@ -357,8 +357,9 @@ type branchRule struct {
 type branchProtection struct {
 	RequiredStatusChecks *struct {
 		Contexts []string `json:"contexts"`
-		// Checks is the app-aware form of Contexts. GitHub returns both; Checks wins when
-		// present because Contexts cannot carry the app pin.
+		// Checks is the app-aware form of Contexts. GitHub normally returns both naming the
+		// same contexts; a context in Checks carries its app pin, and a context in Contexts
+		// alone is still required, unpinned.
 		Checks []struct {
 			Context string `json:"context"`
 			AppID   *int64 `json:"app_id"`
@@ -413,13 +414,19 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		return &BranchEnforcement{Known: false}, nil
 	case err == nil:
 		sources = append(sources, "protection")
-		if required := protection.RequiredStatusChecks; required != nil && len(required.Checks) > 0 {
+		if required := protection.RequiredStatusChecks; required != nil {
+			// The required set is the UNION of the two lists. Taking `checks` alone whenever
+			// it was non-empty dropped any context present only in `contexts`, so a failing
+			// check named there was never evaluated and the gate cleared (round 2, E2).
+			pinned := map[string]bool{}
 			for _, check := range required.Checks {
 				evidence.require(check.Context, check.AppID)
+				pinned[check.Context] = true
 			}
-		} else if required != nil {
 			for _, context := range required.Contexts {
-				evidence.require(context, nil)
+				if !pinned[context] {
+					evidence.require(context, nil)
+				}
 			}
 		}
 		if protection.RequiredPullRequestReviews != nil &&

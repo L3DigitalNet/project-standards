@@ -157,11 +157,12 @@ func newHarness(t *testing.T) *harness {
 		// fixture pull request reports check runs and the other falls back to commit
 		// statuses. Both paths are exercised by the same run.
 		repo + "/commits/aaa111/check-runs": {Status: http.StatusOK, Body: `{"total_count":1,
-			"check_runs":[{"name":"go-check","status":"completed","conclusion":"success"}]}`},
+			"check_runs":[{"id":1,"name":"go-check","status":"completed","conclusion":"success"}]}`},
 		repo + "/commits/bbb222/check-runs": {Status: http.StatusOK, Body: `{"total_count":0,"check_runs":[]}`},
-		repo + "/commits/bbb222/status":     {Status: http.StatusOK, Body: `{"state":"failure","total_count":1}`},
+		repo + "/commits/bbb222/status": {Status: http.StatusOK, Body: `{"state":"failure","total_count":1,
+			"statuses":[{"id":2,"context":"ci/external","state":"failure","created_at":"2026-08-01T00:00:00Z"}]}`},
 		repo + "/commits/ccc333/check-runs": {Status: http.StatusOK, Body: `{"total_count":1,
-			"check_runs":[{"name":"go-check","status":"completed","conclusion":"success"}]}`},
+			"check_runs":[{"id":3,"name":"go-check","status":"completed","conclusion":"success"}]}`},
 		repo + "/issues/12": {Status: http.StatusOK, Body: issue12},
 		repo + "/issues/14": {Status: http.StatusOK, Body: issue14},
 		repo + "/pulls/21":  {Status: http.StatusOK, Body: pull21},
@@ -529,32 +530,41 @@ func nfr008Harness(t *testing.T) *harness {
 //	1  GET /issues                     the open-issue list, read ONCE for the whole command
 //	2  GET /pulls                      the open-PR list, read ONCE for the whole command
 //	3  GET /commits/aaa111/check-runs  CI for #21, retained for its Merge evidence below
-//	4  GET /commits/bbb222/check-runs  CI for #22 — empty, so it falls back to
-//	5  GET /commits/bbb222/status      the commit-status surface
-//	6  GET /commits/ccc333/check-runs  CI for #23, retained for its Merge evidence below
-//	7  GET /pulls/21                   #21's topology: the pull request and
-//	8  POST /graphql                   its mergeStateStatus — its governing issue #12 is
+//	4  GET /commits/aaa111/status      #21's commit statuses: the CI column selects over the
+//	                                   same evidence as Merge, statuses included (#261 E8)
+//	5  GET /rules/branches/main        main's rulesets and
+//	6  GET /branches/main/protection   classic protection — read for the CI column's required
+//	                                   checks (#21's base, known from call 2), memoized, and
+//	                                   reused by every Merge load below
+//	7  GET /commits/bbb222/check-runs  CI for #22 — empty — and
+//	8  GET /commits/bbb222/status      its commit statuses
+//	9  GET /commits/ccc333/check-runs  CI for #23, retained for its Merge evidence below
+//	10 GET /commits/ccc333/status      and its commit statuses
+//	11 GET /pulls/21                   #21's topology: the pull request and
+//	12 POST /graphql                   its mergeStateStatus — its governing issue #12 is
 //	                                   served from call 1, not read again
-//	9  GET /repos/{owner}/{repo}       #21 infers the Merge gate, so its evidence follows:
-//	10 GET /rules/branches/main        repository merge settings, rulesets, and
-//	11 GET /branches/main/protection   classic protection — the required-check runs are
-//	                                   call 3 reused, not a fourth read
-//	12 GET /pulls/22                   #22's topology: draft, so it stops at Ready —
-//	13 POST /graphql                   no merge evidence is read for it
-//	14 GET /issues/14                  its governing issue is absent from call 1's list, so
+//	13 GET /repos/{owner}/{repo}       #21 infers the Merge gate: repository merge settings;
+//	                                   enforcement is calls 5-6 reused, check runs call 3
+//	14 GET /pulls/22                   #22's topology: draft, so it stops at Ready —
+//	15 POST /graphql                   no merge evidence is read for it
+//	16 GET /issues/14                  its governing issue is absent from call 1's list, so
 //	                                   it falls through to the API
-//	15 GET /pulls/23                   #23's topology: the pull request and
-//	16 POST /graphql                   its mergeStateStatus. It is non-draft on the same
-//	                                   base, so its Merge evidence is calls 9-11 and its
-//	                                   check runs call 6 — all four reused, none re-read
+//	17 GET /pulls/23                   #23's topology: the pull request and
+//	18 POST /graphql                   its mergeStateStatus. It is non-draft on the same
+//	                                   base, so its Merge evidence is calls 5, 6 and 13 and
+//	                                   its check runs call 9 — all reused, none re-read
 //
-// Calls 1, 2, 3 and 9-11 are what this bound turns on, and each was a separate duplicate
-// before the memo: every open non-draft Final re-read the same `state=open` list to answer
-// the one-open-Final rule, re-read the same commit's check runs its CI column already
-// consumed, re-read its governing issue out of the open-issue list already in hand, and
-// re-read the repository's merge settings plus the base branch's two enforcement surfaces.
-// This fixture costs 16; it cost 20 before the issue and merge-evidence reuse (E4#1/#2)
-// and 22 before the list and check-run reuse.
+// Calls 1, 2, 3, 5, 6 and 13 are what this bound turns on, and each was a separate
+// duplicate before the memo: every open non-draft Final re-read the same `state=open` list
+// to answer the one-open-Final rule, re-read the same commit's check runs its CI column
+// already consumed, re-read its governing issue out of the open-issue list already in hand,
+// and re-read the repository's merge settings plus the base branch's two enforcement
+// surfaces. This fixture costs 18: 16 before payload 1.11 made the CI column read the
+// commit statuses of every commit that has check runs (calls 4 and 10; #22's status read
+// existed before as the no-check-runs fallback), 20 before the issue and merge-evidence
+// reuse (E4#1/#2), and 22 before the list and check-run reuse. No fixture run here comes
+// from GitHub Actions, so no workflow-runs read appears; a commit that has one adds one
+// `GET /actions/runs?head_sha=` read, once per commit.
 func TestSummaryReusesSharedReadsWithinOneCommand(t *testing.T) {
 	t.Parallel()
 
@@ -562,8 +572,8 @@ func TestSummaryReusesSharedReadsWithinOneCommand(t *testing.T) {
 	if code := h.run("summary"); code != cli.ExitOK {
 		t.Fatalf("exit = %d, want 0\nstderr: %s", code, h.stderr)
 	}
-	if got := h.transport.Count(); got != 16 {
-		t.Errorf("summary issued %d requests, want 16:\n%s", got, requestLog(h))
+	if got := h.transport.Count(); got != 18 {
+		t.Errorf("summary issued %d requests, want 18:\n%s", got, requestLog(h))
 	}
 	// Each shared read is pinned on its own, not just through the total: a future call
 	// added elsewhere would move the total without telling anyone which reuse broke.
@@ -645,11 +655,15 @@ func TestSummaryResolvesAGoverningIssueThatIsClosed(t *testing.T) {
 //	6  GET /rules/branches/main        rulesets,
 //	7  GET /branches/main/protection   classic protection, and
 //	8  GET /commits/aaa111/check-runs  the required-check runs, reused for the CI column
+//	9  GET /commits/aaa111/status      the commit statuses the CI column selects over with
+//	                                   the runs (#261 E8); Merge reads them only when the
+//	                                   base requires a check, which this fixture's does not
 //
 // The receipt cost 10 through payload 1.10: it built its display item through the render
 // fetch path, which re-read the pull request (call 1) and its check runs (call 8) after the
 // topology had already read both. It now projects gate.PR through render.PullRequestItem
-// against the same memo, so the two halves of the receipt share one snapshot (E4#4).
+// against the same memo, so the two halves of the receipt share one snapshot (E4#4). It
+// cost 8 until payload 1.11 added call 9.
 func TestReceiptPullRequestCallCount(t *testing.T) {
 	t.Parallel()
 
@@ -657,8 +671,8 @@ func TestReceiptPullRequestCallCount(t *testing.T) {
 	if code := h.run("receipt", "--pr", "21"); code != cli.ExitOK {
 		t.Fatalf("exit = %d, want 0\nstderr: %s", code, h.stderr)
 	}
-	if got := h.transport.Count(); got != 8 {
-		t.Errorf("receipt --pr issued %d requests, want 8:\n%s", got, requestLog(h))
+	if got := h.transport.Count(); got != 9 {
+		t.Errorf("receipt --pr issued %d requests, want 9:\n%s", got, requestLog(h))
 	}
 	for _, path := range []string{
 		"/repos/L3DigitalNet/example-repo/pulls/21",

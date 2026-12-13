@@ -8,6 +8,7 @@ package ghapi
 // nothing in this file can mutate a repository, an issue, or organization schema.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -233,55 +235,36 @@ func (c *Client) GetPullRequest(ctx context.Context, owner, repo string, number 
 	return getObject[PullRequest](ctx, c, fmt.Sprintf("%s/pulls/%d", base, number))
 }
 
-// CIState summarizes the CI verdict for a commit.
+// CIState summarizes the CI verdict for a commit with no base-branch context, for a caller
+// that holds no Prefetched (internal/ghworkflow/topology.CIState is the summary's path).
 //
-// Two independent mechanisms report it and a repository may use either: check runs (what
-// GitHub Actions writes) and commit statuses (what external services write). Check runs
-// are consulted first because an Actions-only repository — the common case — reports
-// zero commit statuses, and reading only that surface would render every pull request as
-// having no CI. A repository with neither reports CIUnknown.
-// A truncated check set is never summarized: ListCheckRunsForRef fails closed on an
-// unexplained short read (NFR-007), so a failing run on a later page can no longer be
-// rendered as `passing` the way DEV-024 recorded through 1.6. When any run comes from
-// GitHub Actions the commit's workflow runs are read too, because SummarizeCheckRuns needs
-// them to order and screen those runs exactly as the Merge gate does.
+// It reads the same evidence the Merge gate selects over — check runs, the workflow runs
+// when any run comes from GitHub Actions, and the commit statuses — and collapses it with
+// SummarizeCI, unpinned because no enforcement was read. A truncated or malformed read is
+// an error, never a smaller verdict (NFR-007). A 404 on any surface is "none reported".
 func (c *Client) CIState(ctx context.Context, owner, repo, ref string) (string, error) {
 	if err := ValidateRef(ref); err != nil {
 		return CIUnknown, err
 	}
-
 	runs, err := c.ListCheckRunsForRef(ctx, owner, repo, ref)
-	switch {
-	case err != nil && !isNotFound(err):
+	if err != nil && !isNotFound(err) {
 		return CIUnknown, err
-	case err == nil && len(runs) > 0:
-		var workflows []WorkflowRun
-		if NeedsWorkflowRuns(runs) {
-			workflows, err = c.ListWorkflowRunsForSHA(ctx, owner, repo, ref)
-			if err != nil && !isNotFound(err) {
-				return CIUnknown, err
-			}
+	}
+	var workflows []WorkflowRun
+	if NeedsWorkflowRuns(runs) {
+		workflows, err = c.ListWorkflowRunsForSHA(ctx, owner, repo, ref)
+		if err != nil && !isNotFound(err) {
+			return CIUnknown, err
 		}
-		return SummarizeCheckRuns(runs, workflows), nil
 	}
-
-	status, err := c.GetCombinedStatus(ctx, owner, repo, ref)
-	switch {
-	case err != nil && isNotFound(err):
-		return CIUnknown, nil
-	case err != nil:
+	statuses, err := c.ListCommitStatusesForRef(ctx, owner, repo, ref)
+	if err != nil && !isNotFound(err) {
 		return CIUnknown, err
-	case status.TotalCount == 0:
-		return CIUnknown, nil
 	}
-	switch status.State {
-	case "success":
-		return CIPassing, nil
-	case "pending":
-		return CIPending, nil
-	default:
-		return CIFailing, nil
-	}
+	return SummarizeCI(CheckEvidenceSet{
+		Runs: runs, Workflows: workflows, Statuses: statuses,
+		Repository: owner + "/" + repo, WebHost: c.WebHost(),
+	}, nil), nil
 }
 
 // CheckRun is one check run reported for a commit.
@@ -341,28 +324,68 @@ const actionsAppSlug = "github-actions"
 // whose runs can be tied to a workflow (and so to an event) through the Actions API.
 func (r CheckRun) fromActions() bool { return r.App != nil && r.App.Slug == actionsAppSlug }
 
-// actionsRunURL extracts the workflow-run ID from an Actions job URL
-// (`…/actions/runs/{run_id}/job/{job_id}`).
-var actionsRunURL = regexp.MustCompile(`/actions/runs/(\d+)/job/\d+`)
+// actionsJobPath matches the path of an Actions job URL, `/{owner}/{repo}/actions/runs/
+// {run_id}/job/{job_id}`, anchored so nothing can precede or follow it.
+var actionsJobPath = regexp.MustCompile(`^/([^/]+/[^/]+)/actions/runs/(\d+)/job/\d+/?$`)
 
 // workflowRunID returns the Actions workflow-run ID a check run belongs to, 0 when it
 // cannot be established. The check-runs payload names no workflow run directly; the job
 // URL does, and it survives a re-run attempt that may move the run into a new check suite.
-func (r CheckRun) workflowRunID() int64 {
-	for _, candidate := range []string{r.DetailsURL, r.HTMLURL} {
-		if match := actionsRunURL.FindStringSubmatch(candidate); match != nil {
-			if id, err := strconv.ParseInt(match[1], 10, 64); err == nil {
-				return id
-			}
-		}
+//
+// It is a fallback for an unmatched check suite and is held to the evaluated repository:
+// the URL must be on webHost and name repository, and when both URLs carry a run ID they
+// must agree. Otherwise a run whose suite matched nothing could be attached to an
+// arbitrary workflow run and supersede another workflow's failure (round 2, E7).
+func (r CheckRun) workflowRunID(repository, webHost string) int64 {
+	if repository == "" || webHost == "" {
+		return 0
 	}
-	return 0
+	var found int64
+	for _, candidate := range []string{r.DetailsURL, r.HTMLURL} {
+		if candidate == "" {
+			continue
+		}
+		parsed, err := url.Parse(candidate)
+		if err != nil || !strings.EqualFold(parsed.Host, webHost) {
+			return 0
+		}
+		match := actionsJobPath.FindStringSubmatch(parsed.Path)
+		if match == nil || !strings.EqualFold(match[1], repository) {
+			return 0
+		}
+		id, err := strconv.ParseInt(match[2], 10, 64)
+		if err != nil || (found != 0 && found != id) {
+			return 0
+		}
+		found = id
+	}
+	return found
+}
+
+// startTime is StartedAt with GitHub's zero time (`0001-01-01T00:00:00Z`) read as absent:
+// a zero start is "not yet ordered", exactly like null, never "the oldest run" (E7).
+func (r CheckRun) startTime() *time.Time {
+	if r.StartedAt == nil || r.StartedAt.IsZero() {
+		return nil
+	}
+	return r.StartedAt
+}
+
+// WebHost returns the host the web UI (and so Actions job URLs) lives on for this client's
+// API: `api.github.com` serves `github.com`, and a GitHub Enterprise Server API under
+// `https://HOST/api/v3` serves HOST.
+func (c *Client) WebHost() string {
+	parsed, err := url.Parse(c.baseURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "api.")
 }
 
 // checkRunsPage is one page of the check-runs endpoint: a JSON object wrapping the list,
 // with the collection size the truncation guard compares against.
 type checkRunsPage struct {
-	TotalCount int        `json:"total_count"`
+	TotalCount *int       `json:"total_count"`
 	CheckRuns  []CheckRun `json:"check_runs"`
 }
 
@@ -371,10 +394,22 @@ type checkRunsPage struct {
 // hence the suppressions. Deleting them does not remove dead code, it breaks the build.
 //
 //nolint:unused // satisfies the getPagedEnvelope[CheckRun, checkRunsPage] constraint.
-func (p checkRunsPage) total() int { return p.TotalCount }
+func (p checkRunsPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[CheckRun, checkRunsPage] constraint.
 func (p checkRunsPage) items() []CheckRun { return p.CheckRuns }
+
+// derefTotal reports an envelope's `total_count` and whether the page carried one at all;
+// an absent total is an incomplete read, not a total of zero. Its only callers are the
+// total() constraint methods, which golangci-lint's `unused` pass does not follow.
+//
+//nolint:unused // reached through the getPagedEnvelope constraint methods above.
+func derefTotal(total *int) (int, bool) {
+	if total == nil {
+		return 0, false
+	}
+	return *total, true
+}
 
 // CombinedStatus is the commit-status surface external CI services write.
 type CombinedStatus struct {
@@ -393,12 +428,12 @@ type CommitStatus struct {
 }
 
 type commitStatusPage struct {
-	TotalCount int            `json:"total_count"`
+	TotalCount *int           `json:"total_count"`
 	Statuses   []CommitStatus `json:"statuses"`
 }
 
 //nolint:unused // satisfies the getPagedEnvelope[CommitStatus, commitStatusPage] constraint.
-func (p commitStatusPage) total() int { return p.TotalCount }
+func (p commitStatusPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[CommitStatus, commitStatusPage] constraint.
 func (p commitStatusPage) items() []CommitStatus { return p.Statuses }
@@ -415,12 +450,12 @@ type WorkflowRun struct {
 }
 
 type workflowRunsPage struct {
-	TotalCount   int           `json:"total_count"`
+	TotalCount   *int          `json:"total_count"`
 	WorkflowRuns []WorkflowRun `json:"workflow_runs"`
 }
 
 //nolint:unused // satisfies the getPagedEnvelope[WorkflowRun, workflowRunsPage] constraint.
-func (p workflowRunsPage) total() int { return p.TotalCount }
+func (p workflowRunsPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[WorkflowRun, workflowRunsPage] constraint.
 func (p workflowRunsPage) items() []WorkflowRun { return p.WorkflowRuns }
@@ -506,46 +541,57 @@ func (c *Client) GetCombinedStatus(ctx context.Context, owner, repo, ref string)
 		fmt.Sprintf("%s/commits/%s/status", base, url.PathEscape(ref)))
 }
 
-// SummarizeCheckRuns collapses a commit's runs into one CI verdict.
+// SummarizeCI collapses a commit's CI evidence into one verdict for the CI column.
 //
-// It summarizes *effective* results, not raw runs: each check name is first reduced by the
-// same selection SelectRequiredCheck applies (unpinned, so every app's runs count), and
-// only then is the verdict failure-dominant across names. Through payload 1.10 it was
-// failure-dominant over every raw run, so a superseded failure kept a commit `failing` in
-// the summary while the Merge gate — after #261 — would admit it. An ambiguous name
-// summarizes as failing, the fail-closed reading of "cannot tell which result is current".
-// An empty list summarizes as passing by vacuous truth, so a caller that must distinguish
-// "nothing ran" from "everything passed" tests the length itself before calling.
+// It is built on SelectRequiredCheck so the column and the Merge gate never read the same
+// evidence two ways (#261, round 2 E8). Each requirement in required is selected exactly
+// as Merge selects it; then every check name and status context on the commit is selected
+// unpinned, so checks no authority requires still colour the column. A required check with
+// no eligible evidence reads `pending` — Merge blocks on it, so the column must not read
+// `passing` — while a non-required name whose only runs are ineligible (dispatch-only, or
+// Actions runs that cannot be classified) contributes nothing. Evidence that exists but of
+// which nothing is eligible, with nothing required, is CIUnknown, never vacuous `passing`.
 //
-// The summary differs from Merge evidence in two documented ways only: it covers every
-// check name, required or not, so it can read failing while Merge admits; and its callers
-// consult commit statuses only when a commit has no check runs at all (CIState), whereas
-// Merge reads statuses for every required context.
-//
-// It is exported because two surfaces derive the same verdict from one read of the same
-// commit: CIState above, and internal/ghworkflow/topology.CIState, which retains the runs
-// it read so the Merge-evidence load does not fetch them again (NFR-008). Both must
-// collapse runs identically or a summary and a receipt would disagree about one pull
-// request, so this stays the single authority rather than a rule each caller restates.
-func SummarizeCheckRuns(runs []CheckRun, workflows []WorkflowRun) string {
-	index := newWorkflowIndex(workflows)
-	byName := map[string][]CheckRun{}
-	names := []string{}
-	for _, run := range runs {
-		if index.dispatched(run) {
-			continue
-		}
-		if _, seen := byName[run.Name]; !seen {
+// The column can still read failing while Merge admits — a failing check nobody requires —
+// which is the one documented difference. With required nil (the caller could not tie the
+// commit to a base branch) pinned requirements cannot be honoured; that is a narrower
+// column, never a more permissive Merge gate, which always selects with requirements.
+func SummarizeCI(evidence CheckEvidenceSet, required []RequiredCheck) string {
+	if len(evidence.Runs) == 0 && len(evidence.Statuses) == 0 {
+		return CIUnknown
+	}
+	var states []string
+	for _, requirement := range required {
+		states = append(states, SelectRequiredCheck(requirement, evidence).State)
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, run := range evidence.Runs {
+		if !seen[run.Name] {
+			seen[run.Name] = true
 			names = append(names, run.Name)
 		}
-		byName[run.Name] = append(byName[run.Name], run)
+	}
+	for _, status := range evidence.Statuses {
+		if !seen[status.Context] {
+			seen[status.Context] = true
+			names = append(names, status.Context)
+		}
+	}
+	for _, name := range names {
+		if state := SelectRequiredCheck(RequiredCheck{Context: name}, evidence).State; state != CheckMissing {
+			states = append(states, state)
+		}
+	}
+	if len(states) == 0 {
+		return CIUnknown
 	}
 	verdict := CIPassing
-	for _, name := range names {
-		switch selectRuns(byName[name], index).State {
+	for _, state := range states {
+		switch state {
 		case CheckFailing, CheckAmbiguous:
 			return CIFailing
-		case CheckPending:
+		case CheckPending, CheckMissing:
 			verdict = CIPending
 		}
 	}
@@ -573,7 +619,10 @@ type RequiredCheck struct {
 type CheckEvidence struct {
 	State string
 	// Status and Conclusion are those of the run or status that decided State, in the
-	// check-run vocabulary, so a finding can quote what GitHub reported.
+	// check-run vocabulary, so a finding can quote what GitHub reported. They are
+	// descriptive only: State is the verdict, and a consumer must derive pass/fail from
+	// it, never from Conclusion (a commit status can carry a word outside the check-run
+	// vocabulary).
 	Status     string
 	Conclusion string
 	// Detail names the evidence behind a non-passing State for the operator; "" when the
@@ -586,6 +635,11 @@ type CheckEvidenceSet struct {
 	Runs      []CheckRun
 	Workflows []WorkflowRun
 	Statuses  []CommitStatus
+	// Repository ("owner/name") and WebHost bound the job-URL fallback that ties an
+	// Actions run to its workflow run: a URL naming another host or repository associates
+	// nothing. Empty disables the fallback.
+	Repository string
+	WebHost    string
 }
 
 // SelectRequiredCheck returns the effective result of one required check on a commit.
@@ -593,34 +647,39 @@ type CheckEvidenceSet struct {
 // The contract, grounded in what the GitHub API states rather than in response order:
 //
 //   - Eligibility. Runs named req.Context, from req.AppID when the requirement is pinned.
-//     Runs of a `workflow_dispatch` workflow run are excluded: GitHub does not count
-//     manually dispatched runs toward required checks.
+//     A GitHub Actions run is eligible only when it can be tied to its workflow run (by
+//     check suite, else by a same-repository job URL) and that workflow run names a
+//     nonzero workflow and a non-`workflow_dispatch` event: GitHub does not count manual
+//     dispatches toward required checks, and an Actions run the tool cannot classify is
+//     indistinguishable from one. Ineligible runs can neither satisfy nor supersede.
 //   - Producers. Two runs supersede one another only when they provably come from the
-//     same producer: the same Actions workflow (identified through the workflow-runs read,
-//     by check suite or by the job URL's run ID), or otherwise the same check suite (a
+//     same producer: the same Actions workflow, or otherwise the same check suite (a
 //     re-requested run). Same name and same app alone is NOT supersession — independent
-//     workflows can emit one job name, and GitHub calls that ambiguous rather than
-//     defining a winner.
+//     workflows can emit one job name, and GitHub calls that ambiguous.
 //   - Within a producer the run with the latest `started_at` is current. A run that has
-//     not started (null `started_at`) and is not complete makes the producer pending: it
-//     may be the newest, so no older result can be shown to be current. Runs that tie on
-//     the latest start time, or completed runs with no start time, are unordered; when
-//     their outcomes differ the producer is ambiguous.
+//     not started (null or zero `started_at`) and is not complete makes the producer
+//     pending: it may be the newest, so no older result can be shown to be current. Runs
+//     that tie on the latest start time, or completed runs with no start time, are
+//     unordered; when their outcomes differ the producer is ambiguous.
 //   - Across producers the results are combined, never ranked: all agreeing is that
 //     result; a pass beside a failure is ambiguous; otherwise failure, then pending,
 //     dominates.
-//   - Commit statuses. The latest status for the context (GitHub's own per-context rule)
-//     must also pass: a failing status blocks even when a same-name run passed. A status
-//     alone satisfies an unpinned requirement only.
+//   - Repeated observations. One run ID seen twice in different states (it changed
+//     between page reads) resolves to the not-yet-passing observation, whatever the order.
+//   - Commit statuses. The latest dated status for the context (GitHub's own per-context
+//     rule) must also pass; an undated status never wins, and statuses that tie, or an
+//     undated one that disagrees, are ambiguous. A state outside GitHub's vocabulary
+//     blocks. A failing status blocks even beside a passing run; a status alone satisfies
+//     an unpinned requirement only.
 //
-// Run IDs are used for de-duplication and as a deterministic tie-break of which run is
-// quoted, never as chronological evidence: that IDs increase is observed, not documented.
-// Every unknown resolves to a non-passing state, so Merge stays fail-closed.
+// Run IDs de-duplicate and pick which of several agreeing runs is quoted; they are never
+// chronological evidence (that IDs increase is observed, not documented). Every unknown
+// resolves to a non-passing state, so Merge stays fail-closed.
 func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvidence {
-	index := newWorkflowIndex(evidence.Workflows)
+	index := newWorkflowIndex(evidence)
 	var candidates []CheckRun
 	for _, run := range evidence.Runs {
-		if run.Name != req.Context || index.dispatched(run) {
+		if run.Name != req.Context {
 			continue
 		}
 		if req.AppID != 0 && run.AppID() != req.AppID {
@@ -632,14 +691,16 @@ func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvid
 	status := selectStatus(req.Context, evidence.Statuses)
 
 	switch {
-	case status.State == CheckFailing:
+	case status.State == CheckFailing, status.State == CheckAmbiguous:
 		return status
 	case check.State == CheckMissing && req.AppID != 0:
-		check.Detail = fmt.Sprintf("no eligible run from the required app %d", req.AppID)
+		if check.Detail == "" {
+			check.Detail = fmt.Sprintf("no eligible run from the required app %d", req.AppID)
+		}
 		return check
-	case check.State == CheckMissing:
+	case check.State == CheckMissing && status.State != CheckMissing:
 		return status
-	case status.State == CheckMissing:
+	case check.State == CheckMissing, status.State == CheckMissing:
 		return check
 	case check.State == CheckAmbiguous, check.State == CheckFailing:
 		return check
@@ -652,71 +713,120 @@ func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvid
 	}
 }
 
-// workflowIndex answers the two questions the workflow-runs read exists for.
+// Classification of an Actions run against the workflow-runs read.
+const (
+	runEligible = iota
+	runDispatched
+	runUnclassified
+)
+
+// workflowIndex answers the two questions the workflow-runs read exists for. A key seen
+// twice with disagreeing records is a conflict and classifies nothing (fail closed),
+// rather than letting whichever record was read last decide (round 2, E4).
 type workflowIndex struct {
-	bySuite map[int64]WorkflowRun
-	byRun   map[int64]WorkflowRun
+	bySuite, byRun             map[int64]WorkflowRun
+	conflictSuite, conflictRun map[int64]bool
+	repository, webHost        string
 }
 
-func newWorkflowIndex(workflows []WorkflowRun) workflowIndex {
-	index := workflowIndex{bySuite: map[int64]WorkflowRun{}, byRun: map[int64]WorkflowRun{}}
-	for _, run := range workflows {
+func newWorkflowIndex(evidence CheckEvidenceSet) workflowIndex {
+	index := workflowIndex{
+		bySuite: map[int64]WorkflowRun{}, byRun: map[int64]WorkflowRun{},
+		conflictSuite: map[int64]bool{}, conflictRun: map[int64]bool{},
+		repository: evidence.Repository, webHost: evidence.WebHost,
+	}
+	for _, run := range evidence.Workflows {
 		if run.CheckSuiteID != 0 {
+			if prior, ok := index.bySuite[run.CheckSuiteID]; ok && prior != run {
+				index.conflictSuite[run.CheckSuiteID] = true
+			}
 			index.bySuite[run.CheckSuiteID] = run
+		}
+		if prior, ok := index.byRun[run.ID]; ok && prior != run {
+			index.conflictRun[run.ID] = true
 		}
 		index.byRun[run.ID] = run
 	}
 	return index
 }
 
-// workflowFor returns the Actions workflow run a check run belongs to. The check suite is
-// tried first; the job URL covers a re-run attempt whose suite the workflow-runs list no
-// longer names.
-func (w workflowIndex) workflowFor(run CheckRun) (WorkflowRun, bool) {
+// classify returns how an Actions run stands, and its workflow run when identified.
+// Non-Actions runs are always eligible; they have no workflow to look up.
+func (w workflowIndex) classify(run CheckRun) (WorkflowRun, int) {
 	if !run.fromActions() {
-		return WorkflowRun{}, false
+		return WorkflowRun{}, runEligible
 	}
-	if found, ok := w.bySuite[run.SuiteID()]; ok && run.SuiteID() != 0 {
-		return found, true
+	var found WorkflowRun
+	var ok bool
+	suite := run.SuiteID()
+	if w.conflictSuite[suite] {
+		// Two disagreeing records claim this run's suite. The job URL must not settle it:
+		// that would pick one of the two records by a route the conflict already impeaches.
+		return WorkflowRun{}, runUnclassified
 	}
-	if id := run.workflowRunID(); id != 0 {
-		found, ok := w.byRun[id]
-		return found, ok
+	if suite != 0 {
+		found, ok = w.bySuite[suite]
 	}
-	return WorkflowRun{}, false
+	if !ok {
+		if id := run.workflowRunID(w.repository, w.webHost); id != 0 && !w.conflictRun[id] {
+			found, ok = w.byRun[id]
+		}
+	}
+	switch {
+	case !ok, found.WorkflowID == 0, found.Event == "":
+		// workflow_id 0 is an unknown producer, never a producer every such run shares.
+		return WorkflowRun{}, runUnclassified
+	case found.Event == "workflow_dispatch":
+		return found, runDispatched
+	default:
+		return found, runEligible
+	}
 }
 
-func (w workflowIndex) dispatched(run CheckRun) bool {
-	found, ok := w.workflowFor(run)
-	return ok && found.Event == "workflow_dispatch"
-}
-
-// producerKey groups runs that can supersede one another; see SelectRequiredCheck.
-// position disambiguates runs with no ID or suite, each of which is its own producer.
-func (w workflowIndex) producerKey(run CheckRun, position int) string {
-	if found, ok := w.workflowFor(run); ok {
-		return fmt.Sprintf("app %d workflow %d", run.AppID(), found.WorkflowID)
+// producerKey groups eligible runs that can supersede one another; see
+// SelectRequiredCheck. Runs with no suite are each their own producer.
+func producerKey(run CheckRun, workflow WorkflowRun) string {
+	switch {
+	case workflow.WorkflowID != 0:
+		return fmt.Sprintf("app %d workflow %d", run.AppID(), workflow.WorkflowID)
+	case run.SuiteID() != 0:
+		return fmt.Sprintf("app %d suite %d", run.AppID(), run.SuiteID())
+	default:
+		return fmt.Sprintf("app %d run %d", run.AppID(), run.ID)
 	}
-	if suite := run.SuiteID(); suite != 0 {
-		return fmt.Sprintf("app %d suite %d", run.AppID(), suite)
-	}
-	return fmt.Sprintf("app %d run %d #%d", run.AppID(), run.ID, position)
 }
 
 // selectRuns reduces same-name candidates to one effective result.
 func selectRuns(candidates []CheckRun, index workflowIndex) CheckEvidence {
-	candidates = distinctRuns(candidates)
-	if len(candidates) == 0 {
-		return CheckEvidence{State: CheckMissing}
-	}
+	dispatched, unclassified := 0, 0
 	groups := map[string][]CheckRun{}
 	var keys []string
-	for position, run := range candidates {
-		key := index.producerKey(run, position)
+	for _, run := range distinctRuns(candidates) {
+		workflow, class := index.classify(run)
+		switch class {
+		case runDispatched:
+			dispatched++
+			continue
+		case runUnclassified:
+			unclassified++
+			continue
+		}
+		key := producerKey(run, workflow)
 		if _, seen := groups[key]; !seen {
 			keys = append(keys, key)
 		}
 		groups[key] = append(groups[key], run)
+	}
+	if len(keys) == 0 {
+		missing := CheckEvidence{State: CheckMissing}
+		switch {
+		case unclassified > 0:
+			missing.Detail = fmt.Sprintf("%d GitHub Actions run(s) could not be tied to their workflow run, "+
+				"so they cannot be told apart from workflow_dispatch runs", unclassified)
+		case dispatched > 0:
+			missing.Detail = "only workflow_dispatch runs reported it, and those never satisfy a required check"
+		}
+		return missing
 	}
 	sort.Strings(keys)
 	results := make([]CheckEvidence, 0, len(keys))
@@ -726,30 +836,67 @@ func selectRuns(candidates []CheckRun, index workflowIndex) CheckEvidence {
 	return combineProducers(results)
 }
 
-// distinctRuns keeps one copy per run ID. Overlapping pages can return the same run twice,
-// possibly at two points in its life; the later-read copy is the more recent observation
-// of that one run. Runs with no ID cannot be matched and are all kept.
+// distinctRuns keeps one observation per run ID. Overlapping pages can return a run twice
+// at two points in its life; the observation that is not yet passing wins (pending before
+// failing before passing), then a fixed field order, so the outcome never depends on which
+// copy was read first. Runs with no ID cannot be matched and are all kept.
 func distinctRuns(runs []CheckRun) []CheckRun {
-	last := map[int64]int{}
-	for i, run := range runs {
-		if run.ID != 0 {
-			last[run.ID] = i
+	chosen := map[int64]CheckRun{}
+	var order []int64
+	var out []CheckRun
+	for _, run := range runs {
+		if run.ID == 0 {
+			out = append(out, run)
+			continue
+		}
+		prior, seen := chosen[run.ID]
+		if !seen {
+			order = append(order, run.ID)
+			chosen[run.ID] = run
+			continue
+		}
+		if worseObservation(run, prior) {
+			chosen[run.ID] = run
 		}
 	}
-	out := make([]CheckRun, 0, len(runs))
-	for i, run := range runs {
-		if run.ID == 0 || last[run.ID] == i {
-			out = append(out, run)
-		}
+	slices.Sort(order)
+	for _, id := range order {
+		out = append(out, chosen[id])
 	}
 	return out
+}
+
+func stateRank(state string) int {
+	switch state {
+	case CheckPending:
+		return 0
+	case CheckFailing:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func worseObservation(a, b CheckRun) bool {
+	if ra, rb := stateRank(runState(a)), stateRank(runState(b)); ra != rb {
+		return ra < rb
+	}
+	return observationKey(a) < observationKey(b)
+}
+
+func observationKey(run CheckRun) string {
+	started := ""
+	if at := run.startTime(); at != nil {
+		started = at.UTC().Format(time.RFC3339Nano)
+	}
+	return run.Status + "\x00" + run.Conclusion + "\x00" + started
 }
 
 func runState(run CheckRun) string {
 	switch {
 	case run.Status != "completed":
 		return CheckPending
-	case passingConclusion(run.Conclusion):
+	case PassingConclusion(run.Conclusion):
 		return CheckPassing
 	default:
 		return CheckFailing
@@ -764,7 +911,8 @@ func runEvidence(run CheckRun) CheckEvidence {
 func currentInProducer(runs []CheckRun) CheckEvidence {
 	var latest *time.Time
 	for _, run := range runs {
-		if run.StartedAt == nil {
+		at := run.startTime()
+		if at == nil {
 			if run.Status != "completed" {
 				evidence := runEvidence(run)
 				evidence.Detail = "a run that has not started may supersede every earlier result"
@@ -772,17 +920,17 @@ func currentInProducer(runs []CheckRun) CheckEvidence {
 			}
 			continue
 		}
-		if latest == nil || run.StartedAt.After(*latest) {
-			latest = run.StartedAt
+		if latest == nil || at.After(*latest) {
+			latest = at
 		}
 	}
 
 	var current, unordered []CheckRun
 	for _, run := range runs {
-		switch {
-		case run.StartedAt == nil:
+		switch at := run.startTime(); {
+		case at == nil:
 			unordered = append(unordered, run)
-		case run.StartedAt.Equal(*latest):
+		case at.Equal(*latest):
 			current = append(current, run)
 		}
 	}
@@ -838,48 +986,75 @@ func ambiguous(detail string) CheckEvidence {
 	return CheckEvidence{State: CheckAmbiguous, Detail: detail}
 }
 
-// selectStatus returns the commit-status result for one context. The combined endpoint
-// already reduces to the latest status per context; the ordering here only guards against
-// a repeated context across overlapping pages, newest `created_at` first, then ID.
+// selectStatus returns the commit-status result for one context.
+//
+// The combined endpoint already reduces to the latest status per context, so more than
+// one entry per context is an anomaly; it is resolved by a total order that never depends
+// on encounter order or on IDs (round 2, E6). The latest dated statuses are current; an
+// undated (null or zero `created_at`) status never wins over a dated one; and if any
+// current or undated status disagrees with the rest the context is ambiguous.
 func selectStatus(context string, statuses []CommitStatus) CheckEvidence {
-	var chosen *CommitStatus
-	for i := range statuses {
-		status := &statuses[i]
+	var dated, undated []CommitStatus
+	for _, status := range statuses {
 		if status.Context != context {
 			continue
 		}
-		if chosen == nil || newerStatus(status, chosen) {
-			chosen = status
+		if status.CreatedAt == nil || status.CreatedAt.IsZero() {
+			undated = append(undated, status)
+		} else {
+			dated = append(dated, status)
 		}
 	}
-	if chosen == nil {
+	if len(dated) == 0 && len(undated) == 0 {
 		return CheckEvidence{State: CheckMissing}
 	}
-	switch chosen.State {
+	current := undated
+	if len(dated) > 0 {
+		latest := dated[0].CreatedAt
+		for _, status := range dated[1:] {
+			if status.CreatedAt.After(*latest) {
+				latest = status.CreatedAt
+			}
+		}
+		current = nil
+		for _, status := range dated {
+			if status.CreatedAt.Equal(*latest) {
+				current = append(current, status)
+			}
+		}
+		current = append(current, undated...)
+	}
+	chosen := statusEvidence(current[0])
+	for _, status := range current[1:] {
+		if statusEvidence(status).State != chosen.State {
+			return ambiguous("commit statuses for this context disagree and none is provably the latest")
+		}
+	}
+	return chosen
+}
+
+// statusEvidence maps a commit status onto the selector's states. GitHub documents four
+// status states; anything else blocks rather than being guessed at.
+func statusEvidence(status CommitStatus) CheckEvidence {
+	switch status.State {
 	case "success":
 		return CheckEvidence{State: CheckPassing, Status: "completed", Conclusion: "success"}
 	case "pending":
 		return CheckEvidence{State: CheckPending, Status: "pending",
 			Detail: "the commit status for this context is pending"}
+	case "failure", "error":
+		return CheckEvidence{State: CheckFailing, Status: "completed", Conclusion: status.State,
+			Detail: fmt.Sprintf("the commit status for this context is %q", status.State)}
 	default:
-		return CheckEvidence{State: CheckFailing, Status: "completed", Conclusion: chosen.State,
-			Detail: fmt.Sprintf("the commit status for this context is %q", chosen.State)}
+		return CheckEvidence{State: CheckFailing, Status: "completed", Conclusion: "failure",
+			Detail: fmt.Sprintf("the commit status for this context has the unrecognized state %q", status.State)}
 	}
 }
 
-func newerStatus(a, b *CommitStatus) bool {
-	switch {
-	case a.CreatedAt != nil && b.CreatedAt != nil && !a.CreatedAt.Equal(*b.CreatedAt):
-		return a.CreatedAt.After(*b.CreatedAt)
-	default:
-		return a.ID > b.ID
-	}
-}
-
-// passingConclusion reports whether a completed run satisfies a required check. GitHub
-// treats neutral and skipped as satisfying. Cross-file contract: relation.passingConclusion
-// applies the same set to the engine's CheckState and must stay identical.
-func passingConclusion(conclusion string) bool {
+// PassingConclusion reports whether a completed run's conclusion satisfies a required
+// check. GitHub treats neutral and skipped as satisfying. Cross-file contract:
+// relation.passingConclusion applies the same set in the engine and must stay identical.
+func PassingConclusion(conclusion string) bool {
 	switch conclusion {
 	case "success", "neutral", "skipped":
 		return true
@@ -915,6 +1090,9 @@ func isNotFound(err error) bool {
 // organization element read as drift, an unseen failing check read as a clear gate.
 func getPaged[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
 	all, err := walkPages(ctx, c, path, query, func(body []byte) ([]T, int, bool, error) {
+		if err := requireJSONKind(body, '[', path); err != nil {
+			return nil, 0, false, err
+		}
 		var chunk []T
 		if err := json.Unmarshal(body, &chunk); err != nil {
 			return nil, 0, false, fmt.Errorf("%w: the response for %s: %w", ErrDecode, path, err)
@@ -924,8 +1102,29 @@ func getPaged[T any](ctx context.Context, c *Client, path string, query url.Valu
 	return all, err
 }
 
+// requireJSONKind refuses a successful response whose top-level JSON value is not the kind
+// the endpoint documents ('[' for a list, '{' for an object).
+//
+// encoding/json decodes a `null` body into a nil slice or a zero struct without error, so
+// before this guard an HTTP 200 `null` from the rules or protection endpoint read as
+// "known, nothing required" and cleared the Merge gate, and a `null` comment list read as
+// "no disposition record" and let `close --pr` write a second, contradicting one (#261
+// round 2, E1). Refusing here, in the shared decoders, routes every such body onto the
+// existing unknown-evidence / operational-error path instead of each caller re-checking.
+func requireJSONKind(body []byte, kind byte, path string) error {
+	trimmed := bytes.TrimLeft(body, " \t\r\n")
+	if len(trimmed) == 0 || trimmed[0] != kind {
+		want := "object"
+		if kind == '[' {
+			want = "array"
+		}
+		return fmt.Errorf("%w: the response for %s is not a JSON %s", ErrDecode, path, want)
+	}
+	return nil
+}
+
 // getPagedEnvelope reads every page of an endpoint whose pages are JSON *objects* wrapping
-// a list plus a `total_count` — the check-runs shape.
+// a list plus a `total_count` — the check-runs, commit-status and workflow-runs shape.
 //
 // The envelope is what makes the truncation guard sharp here: the server states the
 // collection size in the body of every page, so a disagreement with the decoded count is
@@ -933,41 +1132,52 @@ func getPaged[T any](ctx context.Context, c *Client, path string, query url.Valu
 // through the single-object decoder, which discarded both the next link and the total
 // (DEV-024); routing it through the paginating reader is what closes that defect.
 //
-// id identifies an entry. walkPages compares the raw entry count, which overlapping pages
-// can inflate past a real truncation (a page that repeats entries reaches the advertised
-// total without containing the missing ones), so the comparison is repeated here over
-// distinct IDs. An ID of 0 is "unidentified" and always counts as distinct.
+// These reads decide required-check admission, so anything that makes the collection's
+// completeness unprovable is an incomplete read (ErrPaginationTruncated), never a smaller
+// answer: a page with no `total_count`, a `total_count` that changes between pages, an
+// entry with no ID (it can be neither de-duplicated nor counted), and fewer distinct IDs
+// than advertised. The last check is repeated here over distinct IDs because walkPages
+// compares the raw count, which overlapping pages can inflate past a real truncation.
 func getPagedEnvelope[T any, E interface {
-	total() int
+	total() (int, bool)
 	items() []T
 }](ctx context.Context, c *Client, path string, query url.Values, id func(T) int64,
 ) ([]T, error) {
 	advertised, known := 0, false
 	all, err := walkPages(ctx, c, path, query, func(body []byte) ([]T, int, bool, error) {
+		if err := requireJSONKind(body, '{', path); err != nil {
+			return nil, 0, false, err
+		}
 		var page E
 		if err := json.Unmarshal(body, &page); err != nil {
 			return nil, 0, false, fmt.Errorf("%w: the response for %s: %w", ErrDecode, path, err)
 		}
-		if !known {
-			advertised, known = page.total(), true
+		total, present := page.total()
+		switch {
+		case !present:
+			return nil, 0, false, fmt.Errorf("%w: a page of %s carries no total_count", ErrPaginationTruncated, path)
+		case known && total != advertised:
+			return nil, 0, false, fmt.Errorf("%w: %s advertised %d entries on its first page and %d on a later one",
+				ErrPaginationTruncated, path, advertised, total)
 		}
-		return page.items(), page.total(), true, nil
+		advertised, known = total, true
+		for _, entry := range page.items() {
+			if id(entry) == 0 {
+				return nil, 0, false, fmt.Errorf("%w: %s returned an entry with no id", ErrPaginationTruncated, path)
+			}
+		}
+		return page.items(), total, true, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	distinct := map[int64]struct{}{}
-	unidentified := 0
 	for _, entry := range all {
-		if key := id(entry); key != 0 {
-			distinct[key] = struct{}{}
-		} else {
-			unidentified++
-		}
+		distinct[id(entry)] = struct{}{}
 	}
-	if count := len(distinct) + unidentified; known && count < advertised {
+	if known && len(distinct) < advertised {
 		return nil, fmt.Errorf("%w: %s advertised %d entries but %d distinct entries were returned across every page",
-			ErrPaginationTruncated, path, advertised, count)
+			ErrPaginationTruncated, path, advertised, len(distinct))
 	}
 	return all, nil
 }
@@ -993,6 +1203,14 @@ func walkPages[T any](ctx context.Context, c *Client, path string, query url.Val
 			return nil, fmt.Errorf("%w: %s exceeded %d pages", ErrPaginationLimit, path, maxPages)
 		}
 		body, meta, err := c.get(ctx, next)
+		if err != nil && page > 1 {
+			// A failure after the first page is a truncated collection, whatever status
+			// carried it. The APIError is deliberately NOT wrapped: a 404 on page two would
+			// otherwise satisfy a caller's "404 means the resource does not exist" branch,
+			// discarding page one's evidence and reading as an empty, successful answer.
+			return nil, fmt.Errorf("%w: page %d of %s failed after earlier pages were read: %s",
+				ErrPaginationTruncated, page, path, err.Error())
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1025,10 +1243,14 @@ func walkPages[T any](ctx context.Context, c *Client, path string, query url.Val
 
 // getObject reads a single JSON object endpoint. It is for genuinely single resources; an
 // object that wraps a paginating list belongs in getPagedEnvelope, which is the distinction
-// DEV-024 was lost in.
+// DEV-024 was lost in. A body that is not a JSON object — `null` included — is a decode
+// error (see requireJSONKind).
 func getObject[T any](ctx context.Context, c *Client, path string) (*T, error) {
 	body, _, err := c.get(ctx, c.baseURL+path)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireJSONKind(body, '{', path); err != nil {
 		return nil, err
 	}
 	var decoded T
