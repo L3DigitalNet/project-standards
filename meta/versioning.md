@@ -6,7 +6,7 @@ description: 'How releases of this repository are numbered, tagged, and consumed
 doc_type: 'reference'
 status: 'active'
 created: '2026-06-02'
-updated: '2026-08-31'
+updated: '2026-12-13'
 reviewed: '2026-08-31'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -201,5 +201,7 @@ uses: L3DigitalNet/project-standards/.github/workflows/validate-markdown-frontma
 - **`@vMAJOR`** (recommended) — tracks the latest release in that major. Catalog channels protect ordinary package defaults and prior advertised selections; breaking package candidates require explicit package-major authorization.
 - **`@vMAJOR.MINOR.PATCH`** or a **commit SHA** — an immutable freeze, for repos that want byte-for-byte reproducibility and to adopt every change explicitly.
 - **`@main`** — only for this repository's own development or deliberate test repos. Never pin a production consumer to `main`.
+
+The movable `@v5` ref is a **deliberate upgrade channel**, not an oversight. Every package-managed workflow caller (Markdown Tooling, Markdown Frontmatter, Project Specification) renders `uses: …@v5`, and the CLI those workflows install tracks the same line — the Project Specification caller passes `standards-ref: "v5"` explicitly, and a caller that omits it gets the reusable workflow's `v5` default. Each release advances `v5`, so those callers inherit workflow and CLI fixes without a package change or a reconcile. Commit-SHA pinning is supported but not the default: a consumer that wants immutability takes ownership of the caller (`workflow_ownership = "consumer-owned"`), pins `uses:` — and `standards-ref`, where the workflow has one — to the same `vMAJOR.MINOR.PATCH` tag or commit SHA, and upgrades by advancing every pinned ref together to the next release. Hand-editing a managed caller instead is reported as drift by reconciliation.
 
 A **major upgrade is intentional work**: read the changelog migration notes, bump the pin from `@vN` to `@v(N+1)`, and re-run validation before merging.
