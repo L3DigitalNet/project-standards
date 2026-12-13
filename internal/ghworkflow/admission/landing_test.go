@@ -73,6 +73,7 @@ func findingFor(t *testing.T, report Report, sha string) Finding {
 }
 
 func TestAdmissionAdmitsTopicCommitsLandedByAPullRequestMergeCommit(t *testing.T) {
+	t.Parallel()
 	repo, floor, merge, topic := topicRepo(t, prMerge(1))
 
 	code, stdout, stderr := repo.exec(t, "admission", "--branch", "main", "--since", floor, "--offline")
@@ -110,6 +111,7 @@ func TestAdmissionAdmitsTopicCommitsLandedByAPullRequestMergeCommit(t *testing.T
 // A T0 merge is the bypass case — a self-declared prose repair must not become a
 // wrapper that admits an arbitrary topic branch.
 func TestAdmissionMergeWithoutAValidPullRequestTrailerAdmitsNothing(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		message   string
@@ -161,6 +163,7 @@ func boolToInt(value bool) int {
 // resolve conflicts) is landed whole by the outer merge, inner merge included; and
 // without a valid outer trailer, the inner merge vouches for nothing either.
 func TestAdmissionNestedMergesAreAttributedToTheMainlineMerge(t *testing.T) {
+	t.Parallel()
 	build := func(t *testing.T, outer string) (*gitRepo, string, string, []string) {
 		t.Helper()
 		repo := newGitRepo(t)
@@ -228,6 +231,7 @@ func TestAdmissionNestedMergesAreAttributedToTheMainlineMerge(t *testing.T) {
 // first landed shares its commits. Those commits belong to the merge that landed them
 // first, never to the later merge that merely reaches them again.
 func TestAdmissionAttributesSharedTopicCommitsToTheFirstMergeThatLandedThem(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()
@@ -254,6 +258,7 @@ func TestAdmissionAttributesSharedTopicCommitsToTheFirstMergeThatLandedThem(t *t
 // Squash and rebase landings put every commit on the mainline, so nothing is landed by
 // a merge and the 1.10 summary line is reproduced byte for byte.
 func TestAdmissionSquashAndRebaseLandingsAreUnchanged(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()
@@ -278,6 +283,7 @@ func TestAdmissionSquashAndRebaseLandingsAreUnchanged(t *testing.T) {
 // the later topic commit to be landed by the merge; and a floor at a merge that is the
 // tip is still an empty range rather than a pass.
 func TestAdmissionFloorAtOrInsideAMerge(t *testing.T) {
+	t.Parallel()
 	t.Run("floor at the merge", func(t *testing.T) {
 		repo, _, merge, _ := topicRepo(t, "Merge branch 'topic'\n")
 		repo.commit("fix: after\n\nWorkflow-Admission: T0\n", map[string]string{"README.md": "after\n"})
@@ -323,6 +329,7 @@ func TestAdmissionFloorAtOrInsideAMerge(t *testing.T) {
 // #273: the help text states the floor's semantics where an adopter choosing a value
 // reads them, not only in the output of a run.
 func TestAdmissionHelpStatesTheFloorIsAnExclusiveLowerBound(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	_, _, stderr := repo.exec(t, "admission", "--help")
 	for _, want := range []string{
@@ -362,6 +369,7 @@ func onlineEnv(repo *gitRepo, mergeSHAs map[int]string, base string) (*cli.Env, 
 // carrying a stale `PR #99` trailer pins the verification order: were it queried, the
 // unrouted request would abort the run.
 func TestAdmissionOnlineAndOfflineAgreeOnAMergeLanding(t *testing.T) {
+	t.Parallel()
 	repo, floor, merge, topic := topicRepo(t, prMerge(1))
 	repo.run("checkout", "-q", "-b", "topic2", topic[1])
 	repo.commit("feat: stale trailer\n\nWorkflow-Admission: PR #99\n", map[string]string{"c.txt": "1\n"})

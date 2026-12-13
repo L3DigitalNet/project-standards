@@ -37,13 +37,76 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Range is the commit range to classify. Since is the `admission_floor` or an explicit
 // `--since`; empty means the branch's whole history.
+//
+// Branch is the name the operator gave, used for display and for matching pull-request
+// base refs. Tip is that name resolved to one commit by ResolveBranch; when set, it is
+// what git reads, so the history examined is pinned to one commit for the whole run.
 type Range struct {
 	Branch string
 	Since  string
+	Tip    string
+}
+
+// CodeBranchInvalid reports a --branch (or integration_branch) that is not a single
+// ref name, or that does not resolve to exactly one commit.
+const CodeBranchInvalid = "GHW-ADMISSION-BRANCH-INVALID"
+
+// ResolveBranch refuses a branch argument that is a revision EXPRESSION rather than a
+// name, then resolves the name to one commit id.
+//
+// The branch reaches git as a revision, so before this check `--branch main~1..main`
+// classified only the tip, `--branch main^` silently dropped it, and `--branch
+// main@{1.week.ago}` attested an old state — each able to report a clean history that
+// the branch does not have. A name is what the option promises, so the operators git
+// would interpret are refused outright rather than tolerated: range (`..`, `...`),
+// parent and ancestor (`^`, `~`), reflog (`@{`), tree path (`:`), a leading `-`
+// (option smuggling), and whitespace or control bytes. A local branch, a remote-tracking
+// ref (`origin/testing`), a full `refs/...` name, and a commit id all remain valid.
+func ResolveBranch(ctx context.Context, workDir, branch string) (string, error) {
+	if reason := branchExpression(branch); reason != "" {
+		return "", fmt.Errorf("%s: --branch %q %s; name one branch", CodeBranchInvalid, branch, reason)
+	}
+	// `^{commit}` is appended by this code, after validation, and only peels a tag or
+	// branch name to the commit it names; --verify demands exactly one object.
+	// #nosec G204 -- fixed argv; the validated name is one element after --end-of-options.
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet",
+		"--end-of-options", branch+"^{commit}")
+	cmd.Dir = workDir
+	out, err := cmd.Output()
+	tip := strings.TrimSpace(string(out))
+	if err != nil || !isObjectID(tip) {
+		return "", fmt.Errorf("%s: --branch %q does not name a commit in this repository", CodeBranchInvalid, branch)
+	}
+	return tip, nil
+}
+
+// branchExpression returns why branch is not a plain name, or "" when it is.
+func branchExpression(branch string) string {
+	switch {
+	case branch == "":
+		return "is empty"
+	case strings.HasPrefix(branch, "-"):
+		return "begins with '-'"
+	case strings.Contains(branch, ".."):
+		return "is a range ('..')"
+	case strings.ContainsAny(branch, "^~"):
+		return "selects an ancestor ('^' or '~')"
+	case strings.Contains(branch, "@{"):
+		return "is a reflog expression ('@{')"
+	case strings.Contains(branch, ":"):
+		return "names a path or object (':')"
+	}
+	for _, r := range branch {
+		if r <= ' ' || r == 0x7f || unicode.IsSpace(r) {
+			return "contains whitespace or a control character"
+		}
+	}
+	return ""
 }
 
 // spec renders the range as git's two-dot syntax. A floor is an exclusive lower bound —
@@ -54,6 +117,23 @@ func (r Range) spec() string {
 		return r.Branch
 	}
 	return r.Since + ".." + r.Branch
+}
+
+// tip is the revision git reads for the branch end: the resolved commit when there is
+// one, else the name (direct callers of ReadCommits that skipped ResolveBranch).
+func (r Range) tip() string {
+	if r.Tip != "" {
+		return r.Tip
+	}
+	return r.Branch
+}
+
+// gitSpec is spec with the branch end pinned to tip; spec stays the display form.
+func (r Range) gitSpec() string {
+	if r.Since == "" {
+		return r.tip()
+	}
+	return r.Since + ".." + r.tip()
 }
 
 // CodeShallow reports that the checkout's history is truncated, so the range cannot be
@@ -116,7 +196,7 @@ func ReadCommits(ctx context.Context, workDir string, rng Range) ([]Commit, erro
 	// and by the pathspec terminator below.
 	cmd := exec.CommandContext(ctx, "git", "log",
 		"--format=%H", "-z", "--name-status", "--no-renames",
-		"--end-of-options", rng.spec(), "--")
+		"--end-of-options", rng.gitSpec(), "--")
 	cmd.Dir = workDir
 	out, err := runGit(cmd)
 	if err != nil {
@@ -142,6 +222,18 @@ func ReadCommits(ctx context.Context, workDir string, rng Range) ([]Commit, erro
 	return commits, nil
 }
 
+// gitError carries git's stderr as its message while keeping the process error in the
+// chain, so errors.Is(err, context.Canceled) and errors.As(err, *exec.ExitError) still
+// work for callers. The message is git's own words because they name the bad revision;
+// the exit status would only add noise to a report the operator acts on.
+type gitError struct {
+	detail string
+	err    error
+}
+
+func (e *gitError) Error() string { return e.detail }
+func (e *gitError) Unwrap() error { return e.err }
+
 func runGit(cmd *exec.Cmd) ([]byte, error) {
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -151,7 +243,7 @@ func runGit(cmd *exec.Cmd) ([]byte, error) {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return nil, fmt.Errorf("%s", detail)
+		return nil, &gitError{detail: detail, err: err}
 	}
 	return out, nil
 }
@@ -294,9 +386,11 @@ func parseBatch(out []byte, records []pathRecord) (map[string]Commit, error) {
 // Parents are validated (hex ids, no self-parent, no repeat) because landing.go walks
 // them: a malformed list must fail here rather than mis-attribute or loop there.
 func parseCommitObject(sha, raw string) (Commit, error) {
+	// No blank line means the object has headers and an empty message (git permits it),
+	// so the absent separator is not an error.
 	headers, message, _ := strings.Cut(raw, "\n\n")
 	lines := strings.Split(headers, "\n")
-	if len(lines) == 0 || !strings.HasPrefix(lines[0], "tree ") {
+	if !strings.HasPrefix(lines[0], "tree ") {
 		return Commit{}, fmt.Errorf("commit %s: object does not start with a tree header", sha)
 	}
 	var parents []string
@@ -374,7 +468,7 @@ func ExcludedByFloor(ctx context.Context, workDir string, rng Range) (int, error
 	// #nosec G204 -- fixed argv; the floor and the branch are contained by
 	// --end-of-options and the pathspec terminator, as in ReadCommits above.
 	ancestry := exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor",
-		"--end-of-options", rng.Since, rng.Branch)
+		"--end-of-options", rng.Since, rng.tip())
 	ancestry.Dir = workDir
 	if err := ancestry.Run(); err != nil {
 		return 0, fmt.Errorf("%s: %s is not an ancestor of %s, so it cannot be that branch's "+

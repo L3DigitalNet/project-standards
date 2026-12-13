@@ -26,6 +26,7 @@ func offlineJSON(t *testing.T, repo *gitRepo, floor string, extra ...string) (in
 // A1: a message whose only paragraph is the declaration has no trailer block — that
 // paragraph is the subject. As a merge it would otherwise vouch for its whole topic.
 func TestAdmissionSubjectOnlyDeclarationAdmitsNothing(t *testing.T) {
+	t.Parallel()
 	repo, floor, merge, topic := topicRepo(t, TrailerKey+": PR #7")
 	repo.commit(TrailerKey+": T0", map[string]string{"README.md": "x\n"})
 	direct := repo.head()
@@ -49,6 +50,7 @@ func TestAdmissionSubjectOnlyDeclarationAdmitsNothing(t *testing.T) {
 // starts with a newline — so the trailer paragraph follows two blank lines. It must
 // still be read as the trailer block.
 func TestAdmissionReadsTheTrailerShapeTheMergeProducerSends(t *testing.T) {
+	t.Parallel()
 	repo, floor, _, _ := topicRepo(t, "Fix the thing (#3)\n\n\n"+TrailerKey+": PR #3\n")
 	code, report := offlineJSON(t, repo, floor)
 	if code != cli.ExitOK || report.Counts != (Counts{PullRequest: 1, LandedByMerge: 2}) {
@@ -61,6 +63,7 @@ func TestAdmissionReadsTheTrailerShapeTheMergeProducerSends(t *testing.T) {
 // must not vouch; one merged into the policy's integration branch must, even when the
 // run classifies the default branch.
 func TestAdmissionOnlineRequiresAGovernedBase(t *testing.T) {
+	t.Parallel()
 	repo, floor, merge, topic := topicRepo(t, prMerge(1))
 	args := []string{"admission", "--branch", "main", "--since", floor, "--repo", "example/repo", "--output", "json"}
 
@@ -117,6 +120,7 @@ func TestBranchNameReducesRevisionsToTheBaseRefGitHubReports(t *testing.T) {
 // A4: a depth-1 clone holds only an admitted tip; classifying it would report a clean
 // history while every older commit is simply absent.
 func TestAdmissionRefusesAShallowRepository(t *testing.T) {
+	t.Parallel()
 	source := newGitRepo(t)
 	source.commit("feat: unadmitted", map[string]string{"a.txt": "1\n"})
 	source.commit("fix: typo\n\nWorkflow-Admission: T0\n", map[string]string{"a.txt": "2\n"})
@@ -139,6 +143,7 @@ func TestAdmissionRefusesAShallowRepository(t *testing.T) {
 
 // A5: each #273 diagnostic surface states the exclusive bound on its own.
 func TestAdmissionFloorDiagnosticsStateTheExclusiveBound(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	head := repo.head()
@@ -172,6 +177,7 @@ func TestAdmissionFloorDiagnosticsStateTheExclusiveBound(t *testing.T) {
 // A6: one pull request lands once. The older declaration keeps the number; the newer
 // one is refused and, as a merge, vouches for nothing.
 func TestAdmissionRefusesASecondDeclarationOfTheSamePullRequest(t *testing.T) {
+	t.Parallel()
 	repo, floor, first, firstTopic := topicRepo(t, prMerge(7))
 	repo.run("checkout", "-q", "-b", "again")
 	repo.commit("feat: again", map[string]string{"again.txt": "1\n"})
@@ -210,6 +216,7 @@ func TestAdmissionRefusesASecondDeclarationOfTheSamePullRequest(t *testing.T) {
 // fast-forwarded onto main). The topic commits are then the mainline and are judged on
 // their own trailers, so a trailerless topic still fails the run.
 func TestAdmissionSwappedParentMergeLeavesTheTopicOnTheMainline(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()
@@ -234,6 +241,7 @@ func TestAdmissionSwappedParentMergeLeavesTheTopicOnTheMainline(t *testing.T) {
 }
 
 func TestAdmissionOctopusMergeLandsEveryTopic(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()
@@ -261,6 +269,7 @@ func TestAdmissionOctopusMergeLandsEveryTopic(t *testing.T) {
 // Criss-cross: two topics merge each other before landing. Every shared commit goes to
 // the first mainline merge that reaches it; the second lands only its own merge.
 func TestAdmissionCrissCrossHistoryAttributesEachCommitOnce(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()
@@ -295,6 +304,7 @@ func TestAdmissionCrissCrossHistoryAttributesEachCommitOnce(t *testing.T) {
 // A7: under a rejected (trailerless) outer merge, a topic commit's own PR trailer is
 // still verified online — and the full tally of the rejected report is exact.
 func TestAdmissionVerifiesATopicCommitsOwnTrailerUnderARejectedMerge(t *testing.T) {
+	t.Parallel()
 	repo := newGitRepo(t)
 	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
 	floor := repo.head()

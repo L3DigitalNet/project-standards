@@ -27,14 +27,30 @@ package admission
 
 import "fmt"
 
-// landers returns, for each commit that is NOT on the mainline, the SHA of the mainline
-// merge that introduced it (mainline commits are absent from the map), and the mainline
-// itself oldest first — the order in which a pull-request number is first claimed.
+// landing is the attribution of one range.
+//
+//	landedBy — for each commit NOT on the mainline, the SHA of the mainline merge that
+//	           introduced it; mainline commits are absent.
+//	mainline — the first-parent chain, oldest first.
+//	topo     — every commit in the range, each after all of its in-range parents.
+//
+// mainline and topo are the orders in which a pull-request number is first claimed
+// (rejectDuplicates). Both come from the graph, never from `git log`'s output order,
+// which follows commit dates and so is whatever an author's clock — or an author —
+// says: with log order, a descendant dated earlier than its parent would take the
+// claim from the ancestor that actually declared the number first.
+type landing struct {
+	landedBy map[string]string
+	mainline []string
+	topo     []string
+}
+
+// landers attributes every commit in the range to the mainline commit that landed it.
 //
 // The graph is built from the range alone: a parent outside the range is an ancestor of
 // the floor (or of nothing fetched, in a shallow clone) and is treated as absent, which
 // is exactly what "outside the range" means for attribution.
-func landers(commits []Commit) (map[string]string, []string, error) {
+func landers(commits []Commit) (landing, error) {
 	inRange := make(map[string]Commit, len(commits))
 	for _, commit := range commits {
 		inRange[commit.SHA] = commit
@@ -61,13 +77,13 @@ func landers(commits []Commit) (map[string]string, []string, error) {
 			// Unreachable for a `floor..branch` range. Refusing rather than guessing a
 			// mainline keeps a malformed history from producing an attribution that
 			// could admit commits no merge actually landed.
-			return nil, nil, fmt.Errorf("the range has more than one tip (%s and %s); cannot determine the mainline",
+			return landing{}, fmt.Errorf("the range has more than one tip (%s and %s); cannot determine the mainline",
 				shortSHA(tip), shortSHA(commit.SHA))
 		}
 		tip = commit.SHA
 	}
 	if tip == "" {
-		return map[string]string{}, nil, nil
+		return landing{landedBy: map[string]string{}}, nil
 	}
 
 	// The parent lists were validated by the reader (hex ids, no self-parent, no repeat)
@@ -118,5 +134,36 @@ func landers(commits []Commit) (map[string]string, []string, error) {
 			stack = append(stack, commit.Parents...)
 		}
 	}
-	return landedBy, oldestFirst, nil
+	return landing{landedBy: landedBy, mainline: oldestFirst, topo: topoOrder(tip, inRange)}, nil
+}
+
+// topoOrder lists every in-range commit reachable from tip, parents before children:
+// an iterative depth-first post-order, visiting parents in git's parent order so the
+// result is deterministic. Iterative because a long linear history would otherwise
+// recurse once per commit.
+func topoOrder(tip string, inRange map[string]Commit) []string {
+	type frame struct {
+		sha  string
+		next int
+	}
+	order := make([]string, 0, len(inRange))
+	visited := make(map[string]bool, len(inRange))
+	visited[tip] = true
+	stack := []frame{{sha: tip}}
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		parents := inRange[top.sha].Parents
+		if top.next < len(parents) {
+			parent := parents[top.next]
+			top.next++
+			if _, ok := inRange[parent]; ok && !visited[parent] {
+				visited[parent] = true
+				stack = append(stack, frame{sha: parent})
+			}
+			continue
+		}
+		order = append(order, top.sha)
+		stack = stack[:len(stack)-1]
+	}
+	return order
 }

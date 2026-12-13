@@ -68,7 +68,11 @@ const (
 	// CodePullRequestBase: an online run found the cited pull request merged into a
 	// branch this repository does not govern, so its merge commit is not a landing.
 	CodePullRequestBase = "GHW-ADMISSION-PR-BASE"
-	CodeFloorUnrelated  = "GHW-ADMISSION-FLOOR-UNRELATED"
+	// CodePullRequestUnverified: an online run asked GitHub for pull request N and got
+	// an answer about a different pull request, so the trailer is neither confirmed nor
+	// refuted and admits nothing.
+	CodePullRequestUnverified = "GHW-ADMISSION-PR-UNVERIFIED"
+	CodeFloorUnrelated        = "GHW-ADMISSION-FLOOR-UNRELATED"
 )
 
 // HandoffPrefixes and HandoffFiles are the exempt path set, fixed by the standard as

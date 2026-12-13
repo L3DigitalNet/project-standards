@@ -105,6 +105,13 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The branch is pinned to one commit before anything reads history, so a revision
+	// expression cannot shrink the range and every later git call sees the same tip.
+	tip, err := ResolveBranch(ctx, env.WorkDir, settings.Range.Branch)
+	if err != nil {
+		return err
+	}
+	settings.Range.Tip = tip
 	// A truncated history is refused before anything else reads it: the floor's
 	// ancestry check and the commit graph would both be answered from a partial graph.
 	if err := RequireCompleteHistory(ctx, env.WorkDir); err != nil {
@@ -120,7 +127,7 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	landedBy, mainline, err := landers(commits)
+	attribution, err := landers(commits)
 	if err != nil {
 		return err
 	}
@@ -144,23 +151,24 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 		governed: governedBranches(settings, remotes(ctx, env.WorkDir)),
 	}
 	if !*offline {
-		if err := verifier.verify(ctx, report, func(f Finding) bool { return landedBy[f.SHA] == "" }); err != nil {
+		mainlineOnly := func(f Finding) bool { return attribution.landedBy[f.SHA] == "" }
+		if err := verifier.verify(ctx, report, mainlineOnly); err != nil {
 			return err
 		}
 	}
 	claims := map[int]string{}
-	rejectDuplicates(report, mainline, claims)
-	applyLandings(report, landedBy)
+	rejectDuplicates(report, attribution.mainline, claims)
+	applyLandings(report, attribution.landedBy)
 	if !*offline {
 		if err := verifier.verify(ctx, report, func(f Finding) bool {
-			return landedBy[f.SHA] != "" && f.LandedBy == ""
+			return attribution.landedBy[f.SHA] != "" && f.LandedBy == ""
 		}); err != nil {
 			return err
 		}
 	}
-	introduced := make([]string, 0, len(landedBy))
-	for i := len(report.Findings) - 1; i >= 0; i-- {
-		if sha := report.Findings[i].SHA; landedBy[sha] != "" {
+	introduced := make([]string, 0, len(attribution.landedBy))
+	for _, sha := range attribution.topo {
+		if attribution.landedBy[sha] != "" {
 			introduced = append(introduced, sha)
 		}
 	}
@@ -440,20 +448,32 @@ type prVerifier struct {
 	governed map[string]bool
 	repo     render.Repository
 	client   *ghapi.Client
-	// merged maps each pull request number already queried to its merge commit SHA,
-	// or "" when it is not merged; base maps it to the branch it was merged into.
-	merged map[int]string
-	base   map[int]string
+	// answers holds GitHub's reply for each pull request number already queried. It is
+	// allocated by verify, not by connect, so a verifier built with its client already
+	// set (a test double) still has somewhere to record what it learned.
+	answers map[int]prAnswer
+}
+
+// prAnswer is what one GetPullRequest reply says, kept raw: every field is remote text,
+// and judge decides what it proves.
+type prAnswer struct {
+	number   int
+	merged   bool
+	mergeSHA string
+	base     string
 }
 
 // verify checks every admitted pull-request finding that selected accepts and demotes
 // the ones GitHub does not bind to their SHA. A finding already admitted through
 // LandedBy is never re-checked: its evidence is the merge, verified in an earlier pass.
 func (v *prVerifier) verify(ctx context.Context, report *Report, selected func(Finding) bool) error {
+	if v.answers == nil {
+		v.answers = map[int]prAnswer{}
+	}
 	pending := map[int]bool{}
 	for _, finding := range report.Findings {
 		if v.needsCheck(finding, selected) {
-			if _, done := v.merged[finding.PullRequest]; !done {
+			if _, done := v.answers[finding.PullRequest]; !done {
 				pending[finding.PullRequest] = true
 			}
 		}
@@ -472,47 +492,73 @@ func (v *prVerifier) verify(ctx context.Context, report *Report, selected func(F
 			if err != nil {
 				return err
 			}
-			v.merged[number] = ""
-			if pr.IsMerged() {
-				v.merged[number] = pr.MergeCommitSHA
+			v.answers[number] = prAnswer{
+				number: pr.Number, merged: pr.IsMerged(), mergeSHA: pr.MergeCommitSHA, base: pr.Base.Ref,
 			}
-			v.base[number] = pr.Base.Ref
 		}
 	}
 	for i, finding := range report.Findings {
 		if !v.needsCheck(finding, selected) {
 			continue
 		}
-		merged := v.merged[finding.PullRequest]
-		if merged != "" && merged == finding.SHA {
-			// SHA equality proves this commit is the pull request's merge commit; the
-			// base ref proves where it was merged. Without the second check a pull
-			// request merged into an ungoverned topic branch, then fast-forwarded onto
-			// a governed one, would vouch for whatever history its merge brought in.
-			if base := v.base[finding.PullRequest]; !v.governed[base] {
-				report.Findings[i].Class = ClassUnadmitted
-				report.Findings[i].Code = CodePullRequestBase
-				report.Findings[i].Message = fmt.Sprintf(
-					"pull request #%d was merged into %q, which is not a governed branch here",
-					finding.PullRequest, safetext.SanitizeText(base))
-				report.Findings[i].Remediation = "Land the change through a pull request whose base is the " +
-					"integration branch or the branch being classified."
-			}
+		code, message, remediation := v.judge(finding)
+		if code == "" {
 			continue
 		}
-		message := fmt.Sprintf(
-			"the trailer cites pull request #%d, which is not merged in %s", finding.PullRequest, v.repo)
-		if merged != "" {
-			message = fmt.Sprintf(
-				"the trailer cites pull request #%d, whose merge commit is %s, not this commit",
-				finding.PullRequest, shortSHA(merged))
-		}
 		report.Findings[i].Class = ClassUnadmitted
-		report.Findings[i].Code = CodePullRequestState
+		report.Findings[i].Code = code
 		report.Findings[i].Message = message
-		report.Findings[i].Remediation = "Correct the trailer to the pull request that actually admitted this commit."
+		report.Findings[i].Remediation = remediation
 	}
 	return nil
+}
+
+// judge decides whether GitHub's answer binds one `PR #N` finding, returning an empty
+// code when it does. Each refusal is fail-closed: an answer that cannot be shown to be
+// about this pull request, this commit, and a governed branch admits nothing.
+//
+// The checks run in this order because each later one reads a field whose meaning
+// depends on the earlier: a reply for another pull request says nothing about N; an
+// unmerged pull request's merge_commit_sha is GitHub's test merge, not a landing; and
+// a base ref only matters once the commit is proven to be the merge.
+func (v *prVerifier) judge(finding Finding) (code, message, remediation string) {
+	const correct = "Correct the trailer to the pull request that actually admitted this commit."
+	number := finding.PullRequest
+	answer := v.answers[number]
+	if answer.number != number {
+		return CodePullRequestUnverified, fmt.Sprintf(
+				"GitHub answered the request for pull request #%d with pull request #%d, so the trailer "+
+					"cannot be verified", number, answer.number),
+			"Re-run once GitHub answers for the cited pull request, or run with --offline and accept trailer-only evidence."
+	}
+	if !answer.merged || answer.mergeSHA == "" {
+		return CodePullRequestState, fmt.Sprintf(
+			"the trailer cites pull request #%d, which is not merged in %s", number, v.repo), correct
+	}
+	// The SHA is remote text. Only a well-formed object id of this repository's hash
+	// length is compared or shortened; anything else is shown bounded and encoded, and
+	// slicing it by bytes could cut a multi-byte rune or relay a control sequence.
+	if !isObjectID(answer.mergeSHA) || len(answer.mergeSHA) != len(finding.SHA) {
+		return CodePullRequestState, fmt.Sprintf(
+			"the trailer cites pull request #%d, whose merge commit GitHub reports as %q, which is not "+
+				"a commit id", number, safetext.Bound(answer.mergeSHA, safetext.FragmentBytes)), correct
+	}
+	if answer.mergeSHA != finding.SHA {
+		return CodePullRequestState, fmt.Sprintf(
+			"the trailer cites pull request #%d, whose merge commit is %s, not this commit",
+			number, shortSHA(answer.mergeSHA)), correct
+	}
+	// SHA equality proves this commit is the pull request's merge commit; the base ref
+	// proves where it was merged. Without the second check a pull request merged into an
+	// ungoverned topic branch, then fast-forwarded onto a governed one, would vouch for
+	// whatever history its merge brought in.
+	if !v.governed[answer.base] {
+		return CodePullRequestBase, fmt.Sprintf(
+				"pull request #%d was merged into %q, which is not a governed branch here",
+				number, safetext.Bound(answer.base, safetext.FragmentBytes)),
+			"Land the change through a pull request whose base is the integration branch or the branch being classified."
+	}
+	return "", "", ""
 }
 
 func (v *prVerifier) needsCheck(finding Finding, selected func(Finding) bool) bool {
@@ -534,10 +580,6 @@ func (v *prVerifier) connect(ctx context.Context) error {
 		return err
 	}
 	v.repo, v.client = repo, client
-	if v.merged == nil {
-		v.merged = map[int]string{}
-		v.base = map[int]string{}
-	}
 	return nil
 }
 
@@ -617,12 +659,12 @@ func renderHuman(report *Report) string {
 	fmt.Fprintf(&b, "\nSummary: %d T0, %s, %d handoff, %d release, %d unadmitted\n",
 		report.Counts.T0, pullRequests, report.Counts.Handoff,
 		report.Counts.Release, report.Counts.Unadmitted)
-	switch {
-	case report.Counts.Unadmitted > 0:
-	case report.Counts.LandedByMerge > 0:
-		b.WriteString("Every commit in the range is admitted by a declared class or by the pull-request merge that landed it.\n")
-	default:
-		b.WriteString("Every commit in the range is admitted by a declared class.\n")
+	if report.Counts.Unadmitted == 0 {
+		if report.Counts.LandedByMerge > 0 {
+			b.WriteString("Every commit in the range is admitted by a declared class or by the pull-request merge that landed it.\n")
+		} else {
+			b.WriteString("Every commit in the range is admitted by a declared class.\n")
+		}
 	}
 	return b.String()
 }
