@@ -44,7 +44,7 @@ _FORMAT_WORKFLOW = _ROOT / ".github/workflows/format.yml"
 _LINT_WORKFLOW = _ROOT / ".github/workflows/lint-markdown.yml"
 
 _V18_AGGREGATE = "sha256:22ebe7b95ca82daa276746c9bf3f0688d15ce4b47314b7e4abea206df7212783"
-_FORMAT_WORKFLOW_DIGEST = "8c4e5ab82be13d028efab376b3fd3b991cddd85560b144eadd693e3193a9aee8"
+_FORMAT_WORKFLOW_DIGEST = "fae77b8cd8dcaf002c94c516ddc4f3685b72acfc20a21a0e4e1930a3353c1ba1"
 # The hosted lint workflow is not frozen forever: it is the self-hosted rendering
 # of the current default markdown-tooling payload, so an activation that changes
 # that resource changes these bytes. 1.10 (issue #63) appended the generated-tree
@@ -57,8 +57,12 @@ _FORMAT_WORKFLOW_DIGEST = "8c4e5ab82be13d028efab376b3fd3b991cddd85560b144eadd693
 # selection. The selection narrows rather than widens, so the parity contract
 # these digests guard is unchanged. 1.16 (issue #211) repins the lint endpoint
 # once more, `markdownlint-cli2-action` v24 -> v24.2.0, at the 5.28.0 activation;
-# the lint selection and every exclusion input are unchanged.
-_LINT_WORKFLOW_DIGEST = "8d42c7e966e16704ecb8868992bbed9bbf697a8e8d9f115d1f9bd326e8915d5c"
+# the lint selection and every exclusion input are unchanged. 1.17 (issues #260,
+# #279) repins both endpoints: each job gains `timeout-minutes: 10`, and the
+# format job gains an optional `prettier-version` input whose default is the
+# previously hard-coded 3.9.6. Globs, exclusions, and their ignore-file handling
+# are byte-identical, so the parity contract these digests guard is unchanged.
+_LINT_WORKFLOW_DIGEST = "9e6c37a1d268faa4a2d7310aa1462b86feebfd9acecbb9f731430df8af36ce6a"
 
 
 def _payload(root: Path) -> InstalledPayload:
