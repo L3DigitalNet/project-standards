@@ -48,3 +48,7 @@ prettier_probe_*/
 # Analysis working space (code-simplification runs)
 .scratch/
 .workflow/
+
+# Machine-local Claude Code harness state; the global Git ignore that hides it on the
+# workstation is invisible to Prettier and the rexec worker, so `prettier --check .` needs it here.
+.claude/settings.local.json
