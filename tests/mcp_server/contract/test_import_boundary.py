@@ -70,7 +70,7 @@ ADAPTER_PACKAGE = "project_standards.mcp_server"
 SERVICE_PACKAGE = "project_standards.mcp_services"
 
 # Everything the selected SDK ships under. `mcp_types` is a separate
-# distribution pinned by `mcp==2.0.0`, so a service module could import the
+# distribution the `mcp` pin fixes to its own version, so a service module could import the
 # protocol vocabulary without ever naming `mcp`.
 SDK_ROOTS = ("mcp", "mcp_types")
 

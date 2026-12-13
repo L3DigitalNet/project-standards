@@ -18,7 +18,7 @@ through ``initialize``. Both eras are exercised because the installed Codex CLI
 speaks ``2025-06-18`` only, so a modern-only server fails against a released
 client (evidence matrix, "Dual-era serving is required").
 
-*The SDK* — ``mcp==2.0.0`` serves both eras from one server object (ADR 0025),
+*The SDK* — the exactly pinned ``mcp`` serves both eras from one server object (ADR 0025),
 but it locks a connection's era at its opening request: a classic connection
 refuses a request carrying the modern envelope and a modern connection refuses
 ``initialize``. Every probe below therefore uses one process per era (T5.2 Codex

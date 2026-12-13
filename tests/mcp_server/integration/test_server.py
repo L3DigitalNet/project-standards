@@ -89,9 +89,9 @@ CATALOG_URI = "standards://catalog/5"
 #: The exact dependency constraint FR-029 froze. `==` rather than a range: the
 #: whole point of the T1 lock-in is that the served protocol behaviour belongs to
 #: one audited release.
-SDK_REQUIREMENT = "mcp==2.0.0"
+SDK_REQUIREMENT = "mcp==2.2.0"
 SDK_DISTRIBUTION = "mcp"
-SDK_VERSION = "2.0.0"
+SDK_VERSION = "2.2.0"
 
 #: The license result T1 recorded, which FR-029 names explicitly.
 SDK_LICENSE = "MIT"
@@ -168,7 +168,7 @@ def test_pinned_sdk_contract_matches_the_t1_evidence_record() -> None:
     Four facts, and only the four FR-029 names — the register is deliberately not
     turned into a broad golden:
 
-    * ``pyproject.toml`` declares the exact constraint ``mcp==2.0.0``;
+    * ``pyproject.toml`` declares the exact constraint ``mcp==2.2.0``;
     * ``uv.lock`` resolves that distribution to that exact version, so the
       environment CI builds is the audited one;
     * the installed distribution reports the same version at runtime;

@@ -6,7 +6,7 @@ description: 'Final Step 09 official-source, license, conformance, and client ev
 doc_type: 'research'
 status: 'active'
 created: '2026-07-28'
-updated: '2026-07-31'
+updated: '2026-12-13'
 reviewed: '2026-07-31'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'agent'
@@ -349,12 +349,19 @@ The three payload successors that v5.12.0 activates (`markdown-frontmatter 1.7`,
 
 All four probes exit 0: `claude --version` → `2.1.220 (Claude Code)`; `codex --version` → `codex-cli 0.146.0`; both `mcp list` commands enumerate only the user's own servers. No frozen T1 matrix row moves. The Claude inventory shifted to three stdio and two HTTP entries — the same unrelated-workstation-drift class the T12 re-probe already dispositioned. **Neither persistent client configuration contained a `project-standards` entry before the gate and neither gained one**; the candidate was exercised from an isolated throwaway directory with its own `CODEX_HOME`, with the same `~/.claude.json` provability caveat recorded by the T12 entry.
 
+## SDK pin move to `mcp` 2.2.0 (2026-12-13)
+
+The selected release moved from `mcp` 2.0.0 to `mcp` 2.2.0 on 2026-12-13, still as an exact pin, with `mcp-types` moving to 2.2.0 alongside it; [ADR 0025](../adr/adr-0025-mcp-service-and-sdk-boundary.md) records the decision as an amendment. `pip-audit` reported five advisories against 2.0.0, all fixed in 2.2.0: CVE-2026-59951, CVE-2026-116684, CVE-2026-116685, CVE-2026-116686, and CVE-2026-115563. The module `mcp_types/version.py` is byte-identical in the 2.0.0 and 2.2.0 distributions, so the SDK declares the same known, handshake, and modern protocol revisions as before. The license stays MIT.
+
+Nothing else in this register was re-measured. The distribution facts, dependency list, capabilities, client matrix, executable probes, and every dated re-probe above were taken against `mcp` 2.0.0 and stay 2.0.0 results. They were not re-run against 2.2.0. The only verification run against 2.2.0 was the repository's own MCP suites (`tests/mcp_server`, `tests/mcp_services`), which pass with no adapter change.
+
 ---
 
 ## Revision History
 
 | Version | Date | Author | Change |
 | --- | --- | --- | --- |
+| 0.7 | 2026-12-13 | Claude (`deps` leg, 2026-12-13 train) | Record the SDK pin move from `mcp` 2.0.0 to `mcp` 2.2.0 to clear five advisories: `mcp_types/version.py` is unchanged between the two releases, and only the repository's MCP suites were run against 2.2.0. The client-matrix measurements and the earlier re-probes stay 2.0.0 results and were not re-run. |
 | 0.6 | 2026-07-31 | Claude (v5.12.0 release gate) | Append the v5.12.0 release-gate re-probe: new candidate wheel `766a1554…` at release-prep tip `23daf49`, NO-REGRESSIONS verdict, byte-identical MCP service layer since `4d2ece9`, the 5.12.0 version surface on all three eras, resources 53→56 for the three new default payloads, composite-dispatch corpus parity (240/42) with the moved reconciliation fingerprints dispositioned, and the four frozen probes at exit 0 with no persistent-configuration changes. |
 | 0.5 | 2026-07-31 | Claude (T12 final gate) | Append the `TC-T12-002` final-gate re-probe: the freshly built final candidate is byte-identical to the T11 candidate (`8ed0b2e8…`), the four frozen probes re-executed verbatim at exit 0, the candidate server's observed capabilities and six read-only tools under the final wheel, and the persistent-client-configuration disposition. Client inventories moved with unrelated workstation changes, so no frozen T1 row is amended. Server URLs are deliberately not reproduced because one carries an API key and this page is tracked and publicly mirrored. |
 | 0.4 | 2026-07-30 | Claude (T11 client gate, refresh) | Re-run the whole `TC-T11-002` smoke against the post-fix candidate `8ed0b2e8…`: new wheel digest, the fixture leg exercised with an absolute root, repository-scoped results for all six tools on both real roots (10 and 5 provider results, all `completed`), and precise client-scope wording. The `validate_repo` empty-input finding is retained as a dated historical record of the discovery and its routing to `75c9653`/`1abf8d9`, not as current behaviour. |
