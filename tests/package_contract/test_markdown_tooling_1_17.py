@@ -602,9 +602,13 @@ def test_markdown_tooling_1_17__workflow_script__runs_the_selected_release_over_
     The fixture's own `node_modules/prettier` is a decoy at a different version
     whose binary only drops a marker file. `npx --yes prettier@<v>` must ignore it
     and run the exact release, which then reports the misformatted file and passes
-    the clean one. The selection is this repository's own pin so the run resolves
-    offline from the npm cache `npm ci` populated, and the decoy is what makes it
-    a real selection rather than a reuse of the local install.
+    the clean one. The decoy is what makes it a real selection rather than a reuse
+    of the local install, and it is also why the run cannot be fully offline:
+    resolving `prettier@<v>` past a non-matching local install needs the registry
+    packument, which `npm ci` never caches because a lockfile install fetches
+    tarballs by URL. `prefer-offline` serves a warm cache without revalidating and
+    reaches the registry only on a miss; plain `offline` passed on a developer
+    cache and failed `ENOTCACHED` on a clean hosted runner (v5.30.0).
     """
     pin = _hard_coded_predecessor_version()
     decoy = tmp_path / "node_modules/prettier"
@@ -626,7 +630,11 @@ def test_markdown_tooling_1_17__workflow_script__runs_the_selected_release_over_
     data.mkdir()
     (data / "clean.json").write_text('{ "ok": true }\n', encoding="utf-8")
     # Scoped to the fixture data so the decoy's own manifests are never checked.
-    environment = {"NO_COLOR": "1", "npm_config_offline": "true", "FORMAT_GLOBS": "data/**/*.json"}
+    environment = {
+        "NO_COLOR": "1",
+        "npm_config_prefer_offline": "true",
+        "FORMAT_GLOBS": "data/**/*.json",
+    }
 
     clean = _run_format_script(tmp_path, prettier_version=pin, extra_env=environment)
     assert clean.returncode == 0, clean.stdout + clean.stderr
