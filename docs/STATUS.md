@@ -31,13 +31,15 @@
 - Owner decisions 2026-09-01 for this train: D1 hosted CI main-only plus one gate; D2/D3 parallel lane and compat
   trim; D4 tag-only install, no prune, R10/R11 periodic; D5 one integrated gate; handoff docs never via PR; idle
   slots do hygiene; minimize verification.
-- Queue (triaged 2026-10-03): nine issues `Ready`. Next is [#261](https://github.com/L3DigitalNet/project-standards/issues/261)
-  (P2, gh-workflow picks an older failed check over a newer success on a shared SHA; can also fail open). P3: #253,
-  #257, #260, #264, #266, #267. P4: #254 (now a docs Task; residual C fixed by `0154c62f`), #265. Each carries
-  investigation findings and a dated scope amendment. #129 still needs definition.
-- Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); #129
-  (feature-scale); #191, re-scoped 2026-08-31, now measuring a post-1.7 window opening ~2026-09-11;
-  `remote-execution#19` (worker deletes excluded paths).
+- Unreleased on `testing` (tip `f5b892a2`, would be v5.30.0, awaiting the owner): 2026-12-13 train, 15 PRs (#280–#293, #295).
+- Seven package cuts, each the new Catalog 5 default with its predecessor kept: project-spec 1.12, cli-documentation 1.7, agent-handoff 1.18, markdown-tooling 1.17,
+  markdown-frontmatter 1.16, python-tooling 1.19, github-workflow 1.11. Go toolchain is go1.26.12; `gh-workflow` and the `session-start` launcher are rebuilt on it.
+- Other train fixes: handoff Makefile guard, `cut-successor` rollback (#253), project-spec result-cap recovery, MCP catalog ceiling raised to 262,144, advisories cleared.
+- `mcp` pin moved from `2.0.0` to `2.2.0` for five SDK advisories (#295, ADR 0025 amendment). T1 client-matrix measurements (2.0.0) were not re-run; owner review pending.
+- Integrated gate on `f5b892a2` (2026-12-13): statics, compatibility, performance ok; ordinary 5856 passed, 12 failed, all version-pin tests.
+- Those 12 and `CP-DRIFT` (which also reds the hosted `Frontmatter` check, not required) clear at the release reconcile. Never reconcile mid-train.
+- Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
+- Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
 - Consumer-pin rollout has not started for 5.28.0 or 5.29.0; `@v5` trackers inherit automatically.
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

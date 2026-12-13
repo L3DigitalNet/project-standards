@@ -2,9 +2,9 @@
 
 ## Current focus
 
-- 5.29.0 published (`14fc7f97`), CI green on all 8 hosted checks. 5.28.0 backfilled to deployed.md/state.md.
-- 2026-10-03 triage: #253 #257 #260 #261 investigated, scope-amended, Ready; #254 now a docs Task (C fixed); new Bugs #264–#267 Ready.
-- Next by priority: #261 (P2, gh-workflow check selection), then P3 #253 #257 #260 #264 #266 #267; P4 #254 #265. #129 needs definition.
+- 2026-12-13 train landed on `testing` (tip `f5b892a2`), unreleased; published state is still 5.29.0.
+- Owner decisions open: release v5.30.0; define #129; disposition of #191; review the `mcp==2.2.0` pin move; direction for #294.
+- Expected reds until the release reconcile: `CP-DRIFT`, hosted `Frontmatter` check, 12 version-pin tests. Do not run `reconcile` mid-train.
 - Consumer-pin rollout not started for 5.28.0 or 5.29.0; `@v5` trackers inherit automatically.
 
 ## Active incidents

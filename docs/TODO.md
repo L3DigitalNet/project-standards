@@ -54,20 +54,11 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 ### Maintenance
 
-- [ ] Work the 2026-10-03 Ready queue in priority order: #261 (P2) first, then P3 #253, #257, #260, #264, #266,
-  #267, then P4 #254 and #265. Scope decisions sit in each issue's dated "Scope amendment" section.
-
-- [x] Migrate the consumer fleet to github-workflow 1.7 (MS-6 item 2). Completed 2026-08-31: all 24 locally
-  cloned consumers at release 5.26.0, the five package-enabled ones at github-workflow 1.7 with byte-identical
-  deployed binaries. Recorded in SPEC-GHW1 rev 1.37 and `docs/handoff/deployed.md`. Repair-on-touch of active
-  PRs elsewhere remains the standing 1.7 behavior, not a task.
-
 - [ ] Provide total-count truncation evidence for array-shaped list endpoints (security finding 4, deferred
   beyond NFR-007's server-misbehavior precondition).
 
-- [ ] Re-measure the github-workflow session corpus (#191). Re-scoped 2026-08-31: the post-1.5 window was overtaken
-  by 1.6 and 1.7 before it opened — 1.7 moved the surfaces F3/F4/F8 measure — so the measurement now runs against a
-  post-1.7 window opening ~2026-09-11, with 1.7's baselines rather than 1.5's.
+- [ ] Owner: disposition of #191. The post-1.10 re-measurement landed in #289 and answers SPEC-GHW1 OQ-004 in
+  part; the issue stays open because its comparable-window criterion is not met. Close or re-scope it.
 
 - [ ] Owner: decide whether to trim `AGENTS.md` and `CLAUDE.md`, which exceed their agent-handoff byte budgets.
 
@@ -77,37 +68,35 @@ This document is the user-visible and agent-visible work queue for the repo-loca
   this repository or whether detail should move to a lazy document; both answers are defensible and it is a
   judgment call, not a defect.
 
-- [ ] Fix [#209](https://github.com/L3DigitalNet/project-standards/issues/209) (P1): the `AGENTS.md` Prettier gate
-  exits 123 on a clean tree because the Git corpus hands payload symlinks to Prettier. Triaged 2026-09-01 along with
-  [#207](https://github.com/L3DigitalNet/project-standards/issues/207),
-  [#210](https://github.com/L3DigitalNet/project-standards/issues/210), and
-  [#215](https://github.com/L3DigitalNet/project-standards/issues/215) (all P2) and
-  [#211](https://github.com/L3DigitalNet/project-standards/issues/211) (P3, bundle with the next markdown-tooling cut).
-
-- [ ] [#218](https://github.com/L3DigitalNet/project-standards/issues/218) (P2): make the github-workflow standard
-  itself exempt Agent Handoff documents from the T0-or-PR rule; this repository's `CLAUDE.md`/`AGENTS.md` carve-out
-  (`d5792907`) is interim and comes out once the managed block carries it.
-
-- [ ] Cut python-tooling 1.18 for the three adoption reports. #204 is a real guard defect (`build_backend = "none"`
-  exempts the `[project]` check `uv lock` needs, and `adopt.md` lines 21 and 23 contradict each other); #205 and
-  #206 are documentation gaps over mechanisms the key-ownership invariant already provides. Evidence is on each
-  issue.
-
 - [ ] Owner: resolve SPEC-GSF3 OQ-001, which blocks that plan's T1.
 
 - [ ] Owner: define issue #129 (ADR mechanical guardrails). `Workflow: Needs definition`; the v5.17.0 starting
   brief at `docs/design/adr-conformance/2026-08-05-adr-mechanical-guardrails-v5.17-feature-proposal.md` is preserved
   as historical input, but a formal specification still needs owner decisions and current-state re-derivation.
 
+- [ ] Owner: decide the v5.30.0 release, review the `mcp==2.2.0` pin move (#295), and give direction for #294 (MCP catalog
+  resource grows about 1.7 KB per retained standard version; the #293 ceiling raise is a one-time allowance).
+
+- [ ] At the v5.30.0 release: give the `UPGRADING.md` "next release" section its version heading.
+
+- [ ] At the v5.30.0 release: the `markdown-frontmatter` 1.16 docs carry `v5.30.0` permalinks that resolve only once the tag exists.
+
+- [ ] At the v5.30.0 release: re-point `v5` before consumers set `markdown-tooling` `prettier_version`, as the `@v5` workflow must accept it.
+
+- [ ] At the v5.30.0 release reconcile: the lock-lag version-pin tests and `CP-DRIFT` clear; do not reconcile earlier.
+
+- [ ] Fix stale docs: `docs/specs/README.md` says github-workflow is "currently at 1.8" (released: 1.10; set 1.11 at release).
+
+- [ ] `README.md` and SPEC-GHW1 (tree comment) say `gh-workflow` has ten subcommands; the binary lists twelve.
+  IR-005 names ten; `admission` (1.9) and `land` (1.10) came later. Decide the wording in the spec first.
+
+- [ ] Design question: render a `.prettierignore` from `markdown-tooling`? 1.17 documents a consumer-owned file because a managed
+  whole file hits `CP-CONSUMER-CONFLICT`, `when_any` cannot test non-empty exclusions, and `create-only` misses later changes. Needs engine work.
+
 - [ ] Migrate `agent-ventures` off its `.agents`-only skill tree onto the dual-tree layout, per the 2026-08-26
   session-corpus review's F2 finding.
 
 - [ ] Authorize an MCP roadmap revision that distinguishes delivered v1 work from deferred write and remote phases.
-
-- [ ] Benchmark the fast release gate under controlled conditions and dial in worker counts and lane concurrency.
-  Now subsumed by research issue #207, which measured a 106-minute full battery and enumerated six levers.
-
-  _(Owner 2026-07-31: the spike measured under real-usage load; `VERIFY_ORDINARY_WORKERS`/`VERIFY_COMPAT_WORKERS` overrides in `scripts/verify.sh` exist for the sweep.)_
 
 - [ ] Retire `control_plane/provider_inputs.py` in favour of payload-declared provider input shapes.
 
