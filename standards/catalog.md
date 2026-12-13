@@ -37,7 +37,8 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.3 | retained | consumer | 13 | 3 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.4 | retained | consumer | 14 | 4 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.5 | retained | consumer | 14 | 4 | 1 |
-| [`cli-documentation`](cli-documentation/README.md) | active | 1.6 | default | consumer | 14 | 4 | 1 |
+| [`cli-documentation`](cli-documentation/README.md) | active | 1.6 | retained | consumer | 14 | 4 | 1 |
+| [`cli-documentation`](cli-documentation/README.md) | active | 1.7 | default | consumer | 14 | 4 | 1 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.0 | retained | consumer | 10 | 5 | 12 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.1 | retained | consumer | 10 | 5 | 12 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.2 | retained | consumer | 10 | 5 | 12 |
@@ -88,7 +89,8 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | [`project-spec`](project-spec/README.md) | active | 1.8 | retained | consumer | 23 | 9 | 1 |
 | [`project-spec`](project-spec/README.md) | active | 1.9 | retained | consumer | 24 | 11 | 1 |
 | [`project-spec`](project-spec/README.md) | active | 1.10 | retained | consumer | 24 | 11 | 1 |
-| [`project-spec`](project-spec/README.md) | active | 1.11 | default | consumer | 24 | 11 | 1 |
+| [`project-spec`](project-spec/README.md) | active | 1.11 | retained | consumer | 24 | 11 | 1 |
+| [`project-spec`](project-spec/README.md) | active | 1.12 | default | consumer | 24 | 11 | 1 |
 | [`project-toolbox`](project-toolbox/README.md) | active | 1.0 | retained | consumer | 4 | 0 | 6 |
 | [`project-toolbox`](project-toolbox/README.md) | active | 1.1 | default | consumer | 4 | 0 | 5 |
 | [`python-coding`](python-coding/README.md) | draft | 0.5 | reference-only | reference-only | 3 | 1 | 0 |
@@ -154,6 +156,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.4` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.5` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.6` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
+| `cli-documentation@1.7` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `github-workflow@1.0` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.1` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.2` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
@@ -205,6 +208,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `project-spec@1.9` | `spec.extract`, `spec.id-next`, `spec.lint`, `spec.scaffold`, `spec.upgrade`, `spec.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `project-spec@1.10` | `spec.extract`, `spec.id-next`, `spec.lint`, `spec.scaffold`, `spec.upgrade`, `spec.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `project-spec@1.11` | `spec.extract`, `spec.id-next`, `spec.lint`, `spec.scaffold`, `spec.upgrade`, `spec.validate` | `project-standards.authoring`, `project-standards.reconcile` |
+| `project-spec@1.12` | `spec.extract`, `spec.id-next`, `spec.lint`, `spec.scaffold`, `spec.upgrade`, `spec.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `project-toolbox@1.0` | `project-toolbox.workflows` | `project-standards.reconcile` |
 | `project-toolbox@1.1` | `project-toolbox.workflows` | `project-standards.reconcile` |
 | `python-coding@0.5` | `python.agent-guidance`, `python.coding.guidance`, `python.testing.guidance` | — |
@@ -311,6 +315,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `project-spec@1.9` | companion | `markdown-frontmatter` |
 | `project-spec@1.10` | companion | `markdown-frontmatter` |
 | `project-spec@1.11` | companion | `markdown-frontmatter` |
+| `project-spec@1.12` | companion | `markdown-frontmatter` |
 | `python-coding@0.5` | companion | `python-tooling` |
 | `python-coding@0.6` | companion | `python-tooling` |
 | `python-tooling@1.1` | companion | `python-coding` |
@@ -1004,6 +1009,20 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.6` | `provider-content` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-content` | `schemas/content.schema.json` |
 | `cli-documentation@1.6` | `provider-findings` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-findings` | `schemas/findings.schema.json` |
 | `cli-documentation@1.6` | `provider-migration-report` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
+| `cli-documentation@1.7` | `readme` | `canonical-standard` | `standards://cli-documentation/1.7/resources/readme` | `README.md` |
+| `cli-documentation@1.7` | `adopt` | `adoption-guide` | `standards://cli-documentation/1.7/resources/adopt` | `adopt.md` |
+| `cli-documentation@1.7` | `agent-summary` | `agent-summary` | `standards://cli-documentation/1.7/resources/agent-summary` | `agent-summary.md` |
+| `cli-documentation@1.7` | `config-schema` | `config-schema` | `standards://cli-documentation/1.7/resources/config-schema` | `config.schema.json` |
+| `cli-documentation@1.7` | `usage-example` | `example` | `standards://cli-documentation/1.7/resources/usage-example` | `examples/usage.example.md` |
+| `cli-documentation@1.7` | `research-notes` | `research-note` | `standards://cli-documentation/1.7/resources/research-notes` | `resources/research-notes.md` |
+| `cli-documentation@1.7` | `readme-template` | `template` | `standards://cli-documentation/1.7/resources/readme-template` | `templates/readme-single-file.md` |
+| `cli-documentation@1.7` | `usage-template` | `provider-resource` | `standards://cli-documentation/1.7/resources/usage-template` | `templates/usage-doc.md` |
+| `cli-documentation@1.7` | `provider-code` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-code` | `providers/cli_documentation.py` |
+| `cli-documentation@1.7` | `legacy-workflow` | `provider-resource` | `standards://cli-documentation/1.7/resources/legacy-workflow` | `resources/legacy-cli-docs-check.yml` |
+| `cli-documentation@1.7` | `provider-input` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-input` | `schemas/provider-input.schema.json` |
+| `cli-documentation@1.7` | `provider-content` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-content` | `schemas/content.schema.json` |
+| `cli-documentation@1.7` | `provider-findings` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-findings` | `schemas/findings.schema.json` |
+| `cli-documentation@1.7` | `provider-migration-report` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
 | `github-workflow@1.0` | `readme` | `canonical-standard` | `standards://github-workflow/1.0/resources/readme` | `README.md` |
 | `github-workflow@1.0` | `agent-summary` | `agent-summary` | `standards://github-workflow/1.0/resources/agent-summary` | `agent-summary.md` |
 | `github-workflow@1.0` | `config-schema` | `config-schema` | `standards://github-workflow/1.0/resources/config-schema` | `config.schema.json` |
@@ -2047,6 +2066,30 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `project-spec@1.11` | `schema-light` | `document-schema` | `standards://project-spec/1.11/resources/schema-light` | `schemas/spec-light.schema.json` |
 | `project-spec@1.11` | `schema-standard` | `document-schema` | `standards://project-spec/1.11/resources/schema-standard` | `schemas/spec-standard.schema.json` |
 | `project-spec@1.11` | `schema-full` | `document-schema` | `standards://project-spec/1.11/resources/schema-full` | `schemas/spec-full.schema.json` |
+| `project-spec@1.12` | `readme` | `canonical-standard` | `standards://project-spec/1.12/resources/readme` | `README.md` |
+| `project-spec@1.12` | `adopt` | `adoption-guide` | `standards://project-spec/1.12/resources/adopt` | `adopt.md` |
+| `project-spec@1.12` | `agent-summary` | `agent-summary` | `standards://project-spec/1.12/resources/agent-summary` | `agent-summary.md` |
+| `project-spec@1.12` | `config-schema` | `config-schema` | `standards://project-spec/1.12/resources/config-schema` | `config.schema.json` |
+| `project-spec@1.12` | `example` | `example` | `standards://project-spec/1.12/resources/example` | `examples/spec.example.md` |
+| `project-spec@1.12` | `tooling-notes` | `tooling-note` | `standards://project-spec/1.12/resources/tooling-notes` | `resources/tooling-notes.md` |
+| `project-spec@1.12` | `template-light` | `template` | `standards://project-spec/1.12/resources/template-light` | `templates/spec-light-template.md` |
+| `project-spec@1.12` | `template-standard` | `template` | `standards://project-spec/1.12/resources/template-standard` | `templates/spec-standard-template.md` |
+| `project-spec@1.12` | `template-full` | `template` | `standards://project-spec/1.12/resources/template-full` | `templates/spec-full-template.md` |
+| `project-spec@1.12` | `workflow-source` | `provider-resource` | `standards://project-spec/1.12/resources/workflow-source` | `resources/validate-specs.yml` |
+| `project-spec@1.12` | `legacy-workflow` | `legacy-reference` | `standards://project-spec/1.12/resources/legacy-workflow` | `resources/legacy-validate-specs.yml` |
+| `project-spec@1.12` | `self-host-workflow` | `provider-resource` | `standards://project-spec/1.12/resources/self-host-workflow` | `resources/self-host-validate-specs.yml` |
+| `project-spec@1.12` | `provider-code` | `provider-resource` | `standards://project-spec/1.12/resources/provider-code` | `providers/project_spec.py` |
+| `project-spec@1.12` | `provider-input` | `provider-resource` | `standards://project-spec/1.12/resources/provider-input` | `schemas/provider-input.schema.json` |
+| `project-spec@1.12` | `provider-findings` | `provider-resource` | `standards://project-spec/1.12/resources/provider-findings` | `schemas/findings.schema.json` |
+| `project-spec@1.12` | `provider-lint-findings` | `provider-resource` | `standards://project-spec/1.12/resources/provider-lint-findings` | `schemas/lint-findings.schema.json` |
+| `project-spec@1.12` | `provider-content` | `provider-resource` | `standards://project-spec/1.12/resources/provider-content` | `schemas/content.schema.json` |
+| `project-spec@1.12` | `provider-extract` | `provider-resource` | `standards://project-spec/1.12/resources/provider-extract` | `schemas/extract.schema.json` |
+| `project-spec@1.12` | `provider-id-next` | `provider-resource` | `standards://project-spec/1.12/resources/provider-id-next` | `schemas/id-next.schema.json` |
+| `project-spec@1.12` | `provider-mutation-plan` | `provider-resource` | `standards://project-spec/1.12/resources/provider-mutation-plan` | `schemas/mutation-plan.schema.json` |
+| `project-spec@1.12` | `provider-migration-report` | `provider-resource` | `standards://project-spec/1.12/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
+| `project-spec@1.12` | `schema-light` | `document-schema` | `standards://project-spec/1.12/resources/schema-light` | `schemas/spec-light.schema.json` |
+| `project-spec@1.12` | `schema-standard` | `document-schema` | `standards://project-spec/1.12/resources/schema-standard` | `schemas/spec-standard.schema.json` |
+| `project-spec@1.12` | `schema-full` | `document-schema` | `standards://project-spec/1.12/resources/schema-full` | `schemas/spec-full.schema.json` |
 | `project-toolbox@1.0` | `readme` | `canonical-standard` | `standards://project-toolbox/1.0/resources/readme` | `README.md` |
 | `project-toolbox@1.0` | `agent-summary` | `agent-summary` | `standards://project-toolbox/1.0/resources/agent-summary` | `agent-summary.md` |
 | `project-toolbox@1.0` | `config-schema` | `config-schema` | `standards://project-toolbox/1.0/resources/config-schema` | `config.schema.json` |
@@ -2593,6 +2636,10 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.6` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render` |
 | `cli-documentation@1.6` | `verify-workflow` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
 | `cli-documentation@1.6` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
+| `cli-documentation@1.7` | `render-usage` | `render` | `plan` | `content` | `payload:provider-code#run_render_usage` |
+| `cli-documentation@1.7` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render` |
+| `cli-documentation@1.7` | `verify-workflow` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
+| `cli-documentation@1.7` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
 | `github-workflow@1.0` | `render-semantic` | `render` | `plan` | `content` | `payload:provider-code#run_render_semantic` |
 | `github-workflow@1.0` | `validate` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
 | `github-workflow@1.0` | `verify` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
@@ -2918,6 +2965,17 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `project-spec@1.11` | `render-preview` | `render` | `plan` | `content` | `payload:provider-code#run_render_preview` |
 | `project-spec@1.11` | `verify-runner-labels` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify_runner_labels` |
 | `project-spec@1.11` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
+| `project-spec@1.12` | `validate` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
+| `project-spec@1.12` | `lint` | `lint` | `validate` | `findings` | `payload:provider-code#run_lint` |
+| `project-spec@1.12` | `extract` | `extract` | `inspect` | `content` | `payload:provider-code#run_extract` |
+| `project-spec@1.12` | `id-next` | `id-next` | `inspect` | `content` | `payload:provider-code#run_id_next` |
+| `project-spec@1.12` | `scaffold` | `scaffold` | `authoring` | `mutation-plan` | `payload:provider-code#run_scaffold` |
+| `project-spec@1.12` | `upgrade` | `upgrade` | `authoring` | `mutation-plan` | `payload:provider-code#run_upgrade` |
+| `project-spec@1.12` | `fix` | `fix` | `authoring` | `mutation-plan` | `payload:provider-code#run_import` |
+| `project-spec@1.12` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render_workflow` |
+| `project-spec@1.12` | `render-preview` | `render` | `plan` | `content` | `payload:provider-code#run_render_preview` |
+| `project-spec@1.12` | `verify-runner-labels` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify_runner_labels` |
+| `project-spec@1.12` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
 | `python-coding@0.5` | `semantic-review` | `semantic-review` | `validate` | `findings` | — |
 | `python-coding@0.6` | `semantic-review` | `semantic-review` | `validate` | `findings` | — |
 | `python-tooling@1.1` | `render-semantic` | `render` | `plan` | `content` | `payload:provider-code#run_render_semantic` |
@@ -3341,6 +3399,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.4` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `cli-documentation@1.5` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `cli-documentation@1.6` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
+| `cli-documentation@1.7` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `github-workflow@1.0` | artifact | `skill` | `.agents/skills/github-workflow/SKILL.md` | `managed` | whole-file |
 | `github-workflow@1.0` | artifact | `skill-openai` | `.agents/skills/github-workflow/agents/openai.yaml` | `managed` | whole-file |
 | `github-workflow@1.0` | artifact | `tool-binary` | `.agents/skills/github-workflow/bin/gh-workflow` | `managed` | whole-file |
@@ -4063,6 +4122,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `project-spec@1.9` | contribution | `validate-specs-workflow` | `.github/workflows/validate-specs.yml` | `managed` | `whole-file` / `$file` |
 | `project-spec@1.10` | contribution | `validate-specs-workflow` | `.github/workflows/validate-specs.yml` | `managed` | `whole-file` / `$file` |
 | `project-spec@1.11` | contribution | `validate-specs-workflow` | `.github/workflows/validate-specs.yml` | `managed` | `whole-file` / `$file` |
+| `project-spec@1.12` | contribution | `validate-specs-workflow` | `.github/workflows/validate-specs.yml` | `managed` | `whole-file` / `$file` |
 | `project-toolbox@1.0` | artifact | `workflow-repo-housekeeping` | `.standards/packages/project-toolbox/workflows/repo-housekeeping.md` | `managed` | whole-file |
 | `project-toolbox@1.0` | artifact | `workflow-drift-detection` | `.standards/packages/project-toolbox/workflows/drift-detection.md` | `managed` | whole-file |
 | `project-toolbox@1.0` | artifact | `skill` | `.agents/skills/project-toolbox/SKILL.md` | `managed` | whole-file |

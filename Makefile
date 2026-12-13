@@ -1,3 +1,82 @@
+# ── Handoff-target guard (#223, #263) ──
+# `make handoff-validate` and `make handoff-drift-check` are read-only grants in
+# .agents/command-guard-allow.txt. A handoff invocation must therefore run nothing but
+# its own recipe: a co-invoked goal (`make handoff-validate go-tools`) or an injected
+# prerequisite (`.EXTRA_PREREQS=go-tools`) would run a writer under a read-only grant —
+# go-tools reaches the network, go-format rewrites files, githooks rewrites
+# .git/hooks. The deployed command guard refuses make options, extra goals and every
+# `NAME=value` word itself; this block is the second line of defence for any guard
+# build or allow-file line that would admit more.
+#
+# ORDERING: this block must stay the first thing in the Makefile. GNU make expands a
+# command-line `NAME=value` wherever the makefile first references NAME, and that
+# expansion can run `$(eval undefine MAKECMDGOALS)`; any reference above this block
+# (the original guard sat below `go-lint: $(GOLANGCI_LINT)`) disarms it.
+#
+# No check here expands a variable an invocation can set. Inputs are read through
+# `origin` and `flavor`, which never expand, and the derived lists are `override`
+# definitions, so `HANDOFF_TARGETS=` and the like are silently ignored:
+#   - .VARIABLES must still be make's own: `X:=$(eval undefine .VARIABLES)` empties it
+#     and would hide every variable from the walks below.
+#   - A command-line variable of flavor `simple` (`X:=…`, `X::=…`) is refused for every
+#     target. Make expands it while it is still reading its arguments and appending
+#     goals to MAKECMDGOALS, so an embedded `$(eval undefine MAKECMDGOALS)` silently
+#     drops the goals named before it (`make handoff-validate X:=… go-tools` leaves
+#     MAKECMDGOALS = `go-tools`), and no later check can recover them.
+#   - MAKECMDGOALS must have make's own origin (`default`, or `undefined` with no
+#     goals), for every target. Make leaves it alone when the command line or the
+#     environment already defines it, so any other origin hides the real goals, and
+#     whether a handoff target is among them is then unknowable: failing closed is the
+#     only safe answer. Nothing in this repository sets it.
+#   - With a handoff goal, every command-line variable except SINCE is refused, which
+#     closes `.EXTRA_PREREQS=`, `MAKEFILES=`, `SHELL=`, `.SHELLFLAGS=` and any future
+#     special variable as a class; environment-origin special variables (`.`-names,
+#     MAKEFILES, VPATH, GPATH) and `-e` overrides are refused too.
+#   - SINCE's unexpanded text must hold no `$`: SINCE is exported, and make expands an
+#     exported command-line value when it builds the recipe environment.
+#
+# RESIDUAL, stopped only by the external command guard (it refuses every option and
+# every `NAME=value` word): make options (`--eval`, `-f`, `-E`, `-e`, `-j`, `-W`), and
+# the two command-line operators that run code before any makefile line yet report
+# flavor `recursive` — `X!=cmd` runs a shell, and `X:::=$(eval …)` can rewrite
+# MAKECMDGOALS or inject target-specific variables while leaving only its expanded
+# value behind. The `.EXTRA_PREREQS` pin on the handoff targets further down covers
+# the injected-prerequisite half of that residual.
+override HANDOFF_TARGETS := handoff-validate handoff-drift-check
+ifneq ($(origin .VARIABLES),default)
+$(error .VARIABLES was tampered with (origin: $(origin .VARIABLES)); the handoff-target guard cannot inspect variables)
+endif
+override HANDOFF_CMDLINE_VARS := $(strip $(foreach v,$(.VARIABLES),$(if $(findstring command line,$(origin $(v))),$(v))))
+override HANDOFF_IMMEDIATE_VARS := $(strip $(foreach v,$(HANDOFF_CMDLINE_VARS),$(if $(filter simple,$(flavor $(v))),$(v))))
+ifneq ($(HANDOFF_IMMEDIATE_VARS),)
+$(error command-line variables must use NAME=value, not an immediate assignment that is expanded before the handoff-target guard runs; refusing: $(HANDOFF_IMMEDIATE_VARS))
+endif
+ifeq ($(filter default undefined,$(origin MAKECMDGOALS)),)
+$(error MAKECMDGOALS must not be assigned (origin: $(origin MAKECMDGOALS)); it would hide co-invoked goals from the handoff-target guard)
+endif
+override HANDOFF_EXTRA_GOALS := $(filter-out $(HANDOFF_TARGETS),$(MAKECMDGOALS))
+ifneq ($(filter $(HANDOFF_TARGETS),$(MAKECMDGOALS)),)
+ifneq ($(HANDOFF_EXTRA_GOALS),)
+$(error handoff targets must be invoked alone; refusing co-invoked goal(s): $(HANDOFF_EXTRA_GOALS))
+endif
+override HANDOFF_REFUSED_VARS := $(filter-out SINCE,$(HANDOFF_CMDLINE_VARS))
+ifneq ($(HANDOFF_REFUSED_VARS),)
+$(error handoff targets accept no command-line variable but SINCE; refusing: $(HANDOFF_REFUSED_VARS))
+endif
+override HANDOFF_ENV_REFUSED := $(strip \
+	$(foreach v,$(filter .% MAKEFILES VPATH GPATH,$(.VARIABLES)),$(if $(filter environment,$(origin $(v))),$(v))) \
+	$(foreach v,$(.VARIABLES),$(if $(findstring environment override,$(origin $(v))),$(v))))
+ifneq ($(HANDOFF_ENV_REFUSED),)
+$(error handoff targets refuse make special variables from the environment and -e overrides; refusing: $(HANDOFF_ENV_REFUSED))
+endif
+ifeq ($(origin SINCE),command line)
+ifneq ($(findstring $$,$(value SINCE)),)
+$(error SINCE must be a literal object id; refusing a value containing `$$`)
+endif
+endif
+override .EXTRA_PREREQS :=
+endif
+
 GO_FILES := $(shell find . -type f -name '*.go' -not -path './vendor/*' -not -path './.tools/*')
 # Package discovery runs inside each Go lane's recipe, not in a `$(shell ...)` at parse
 # time: `$(shell)` discards the exit status, so a broken `go list` (bad GOFLAGS, an
@@ -95,24 +174,18 @@ go-verify-binary-stamped:
 
 go-check: go-format-check go-mod-check go-vet go-lint go-test go-build go-audit go-verify-binary-stamped
 
-# `make handoff-validate` and `make handoff-drift-check` are read-only grants in
-# .agents/command-guard-allow.txt, and the guard matches a grant as a token PREFIX
-# (agentguard command.go grantMatches). Without this refusal, `make handoff-validate
-# go-tools` is admitted by the read-only grant while actually running an arbitrary
-# second goal — go-tools reaches the network, go-format rewrites files, githooks
-# rewrites .git/hooks. Refusing any co-invoked goal is what keeps the grant honest;
-# it must stay in place for as long as those grants exist.
-HANDOFF_TARGETS := handoff-validate handoff-drift-check
-HANDOFF_EXTRA_GOALS = $(filter-out $(HANDOFF_TARGETS),$(MAKECMDGOALS))
-handoff-goal-guard = $(if $(HANDOFF_EXTRA_GOALS),$(error handoff targets must be invoked alone; refusing co-invoked goal(s): $(HANDOFF_EXTRA_GOALS)))
-
 # SINCE reaches the recipe through the environment and is never interpolated into the
 # command line, so a value like `abc;id` cannot become a second shell command; the hex
 # check below then rejects anything that is not a plausible Git OID before `uv run` sees
 # it. Both halves are deliberate: the export removes the injection, the check keeps a
 # typo from reaching the CLI as a silent no-op argument. Bounds are Git's own abbreviated
-# (7) and full SHA-1 (40) lengths.
+# (7) and full SHA-1 (40) lengths. The check is a whole-string `case`, not `grep`: grep
+# matches per line, so `abc1234<newline>anything` would pass on its first line.
 export SINCE
+
+# A target-specific `override` outranks any earlier target-specific definition, including
+# one an `X:::=$(eval …)` value injected before the guard ran (see the guard header).
+$(HANDOFF_TARGETS): override .EXTRA_PREREQS :=
 
 # The installed skill's agent-handoff CLI commands cannot resolve the catalog
 # projection from the source checkout (exits 3, "installed catalog projection
@@ -120,15 +193,16 @@ export SINCE
 # README "Developing this repository". These targets wrap that requirement so
 # a fresh session doesn't have to rediscover it.
 handoff-validate:
-	@$(handoff-goal-guard)
-	@if [ -n "$${SINCE:-}" ] && ! printf '%s' "$${SINCE}" | grep -Eq '^[0-9a-fA-F]{7,40}$$'; then \
-		echo "SINCE must be a 7-40 character hex object id; refusing: $${SINCE}" >&2; exit 2; \
+	@if [ -n "$${SINCE:-}" ]; then \
+		case "$${SINCE}" in *[!0-9a-fA-F]*) since_ok=no ;; *) since_ok=yes ;; esac; \
+		if [ "$${since_ok}" != yes ] || [ "$${#SINCE}" -lt 7 ] || [ "$${#SINCE}" -gt 40 ]; then \
+			echo "SINCE must be a 7-40 character hex object id; refusing: $${SINCE}" >&2; exit 2; \
+		fi; \
 	fi
 	@test -d build/wheel-runtime || { echo "build/wheel-runtime missing: see README 'Developing this repository'"; exit 1; }
 	PYTHONPATH=$(CURDIR)/build/wheel-runtime uv run project-standards agent-handoff validate --repo . $${SINCE:+--since "$${SINCE}"}
 
 handoff-drift-check:
-	@$(handoff-goal-guard)
 	@test -d build/wheel-runtime || { echo "build/wheel-runtime missing: see README 'Developing this repository'"; exit 1; }
 	PYTHONPATH=$(CURDIR)/build/wheel-runtime uv run project-standards agent-handoff drift-check --repo .
 
