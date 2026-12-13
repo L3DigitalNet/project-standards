@@ -6,7 +6,7 @@ description: 'Canonical man-style usage reference for the project-standards comm
 doc_type: 'reference'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-08-31'
+updated: '2026-12-13'
 reviewed: '2026-08-11'
 owner: ''
 consumer: 'mix'
@@ -74,7 +74,9 @@ Each leaf command is documented below with its own synopsis, options, and exit s
 
 ### `validate`
 
-Validate schema, ID format, and opt-in cross-file references over the configured file set. Unified repositories use the exact applied package provider and effective options; v5 legacy-only repositories run `validate-frontmatter`, `validate-id`, and `validate-references` and return their worst exit code.
+Validate schema, ID format, and opt-in cross-file references over the configured file set, plus ADR structure when the ADR package is enabled. Unified repositories use the exact applied package provider and effective options; v5 legacy-only repositories run `validate-frontmatter`, `validate-id`, and `validate-references` and return their worst exit code.
+
+`validate` is the command that enforces the ADR package's `require_sections` and `validate_amendments` options; `reconcile --check` checks control-plane state only and passes on an ADR missing required sections. Under unified authority the document checks run as follows: with Markdown Frontmatter enabled, its provider runs and, when `adr` is also enabled, the ADR provider runs over the same file snapshot; with `adr` enabled but Markdown Frontmatter not, the ADR provider runs alone over the default `README.md` and `docs/**/*.md` set (or the given files and `--glob`); with neither enabled, only the control-plane check below runs. No other package contributes document checks to `validate`. Run it in CI alongside `reconcile --check` whenever `adr` is enabled.
 
 ```text
 project-standards validate [<file>...] [--config <path>] [--schema <path>] [--glob <pattern>] [--no-require-frontmatter] [--quiet]
@@ -159,13 +161,20 @@ Options:
 - **`--allow-major <standard>@<major>`** — Authorize one exact package and target major for this invocation. Repeat for independent authorizations.
 - **`--repair-state`** — Preview a sanctioned missing-catalog or missing-lock recovery. Recovery writes require both this flag and `--apply`. Missing user config is never inferred.
 - **`--repo <dir>`** — Repository to reconcile. Default: current directory.
-- **`--json`** — Emit stable plan, action, finding, recovery, or apply fields without proposed file content.
+- **`--json`** — Emit stable plan, action, finding, recovery, or apply fields without proposed file content. The top-level `ok` and `drift` fields are defined below; they are two separate signals.
 
-The default mode displays the plan. Exit 1 means drift, a conflict, an authorization refusal, or a recoverable apply failure. Exit 2 means the command or control authority is invalid.
+The default mode displays the plan. Exit 1 means drift, a conflict, an authorization refusal, or a recoverable apply failure — including a conflict-free plan that is only waiting for `--apply`, which the default preview and `--check` both report as exit 1 with no finding. Exit 2 means the command or control authority is invalid.
+
+Plan JSON — the default preview, `--check`, and an `--apply` refused because the plan has error findings — carries these top-level fields:
+
+- **`ok`** — `true` exactly when the plan has no error-severity finding; it equals `plan.applicable`, and warnings never clear it. It says nothing about pending work: a plan with pending creations and no conflict reports `"ok": true`.
+- **`drift`** — `true` when the plan contains a `create`, `update`, or `remove` action, or would change the central lock.
+
+The exit status is the readiness signal, and `drift` mirrors it for a conflict-free plan: exit `0` only when `drift` is `false` and `ok` is `true`, otherwise `1`. A preview reporting `"ok": true, "drift": true` with exit `1` is an applicable plan that has not been applied — run `reconcile --apply`, do not treat it as reconciled. This deliberately differs from [`init --migrate --json`](#init), where `ok` is the readiness signal; for `reconcile`, read `drift` or the exit status, never `ok` alone. An authorization refusal reports `"ok": false, "drift": true`. An executed `--apply` emits the apply object instead, where `ok` equals `success` and there is no `drift` field; the other error shapes (exit `2`, busy lock) carry `"ok": false` with `code` and `error`.
 
 Plan verbs are `create`, `adopt`, `update`, `remove`, `preserve`, and `no-op`. `preserve` means the observed consumer bytes remain unchanged. An edit to an already-created create-only scaffold is consumer state and does not churn its locked installation evidence. A genuine lock-metadata-only change still exits 1 even when no target mutation is listed; human output identifies the lock path and the required reconcile apply. A clean `validate` is silent, while a clean `reconcile` prints its explicit reconciled-state confirmation.
 
-Exit status: `0` reconciled or apply succeeded · `1` drift/findings/apply failure · `2` invocation, authority, package, or filesystem boundary error.
+Exit status: `0` reconciled or apply succeeded · `1` drift (pending mutations or a lock change, even with no finding)/error findings/apply failure · `2` invocation, authority, package, or filesystem boundary error.
 
 Every finding, refusal, and apply failure carries a stable `CP-` diagnostic code, in human output and as the `code` field under `--json`. [`docs/reference/control-plane-diagnostics.md`](reference/control-plane-diagnostics.md) documents the complete vocabulary — each code's meaning, the condition that raises it, and its remediation — for `reconcile`, `init`, `render`, managed restore, and sanctioned recovery.
 

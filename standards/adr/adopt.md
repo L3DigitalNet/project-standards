@@ -32,4 +32,6 @@ project-standards reconcile --check
 project-standards validate
 ```
 
+The two commands check different things. `reconcile --check` verifies control-plane state only and stays green on an ADR missing required sections. `project-standards validate` runs the ADR provider over the repository's documents and is the command that enforces `require_sections` and `validate_amendments`, whether or not Markdown Frontmatter is enabled. A CI gate for a repository with `adr` enabled needs both commands.
+
 The provider reports incompatible contracts, modified create-only scaffolds, invalid snapshots, missing MADR sections, one-way amendment relationships, and amendments targeting superseded ADRs without overwriting the repository. Authoring review must separately reject outcomes broader than the evaluated problem and any requirement that treats an out-of-scope case as an exception.
