@@ -31,15 +31,29 @@
 - Owner decisions 2026-09-01 for this train: D1 hosted CI main-only plus one gate; D2/D3 parallel lane and compat
   trim; D4 tag-only install, no prune, R10/R11 periodic; D5 one integrated gate; handoff docs never via PR; idle
   slots do hygiene; minimize verification.
-- Unreleased on `testing` (tip `f5b892a2`, would be v5.30.0, awaiting the owner): 2026-12-13 train, 15 PRs (#280–#293, #295).
-- Seven package cuts, each the new Catalog 5 default with its predecessor kept: project-spec 1.12, cli-documentation 1.7, agent-handoff 1.18, markdown-tooling 1.17,
-  markdown-frontmatter 1.16, python-tooling 1.19, github-workflow 1.11. Go toolchain is go1.26.12; `gh-workflow` and the `session-start` launcher are rebuilt on it.
-- Other train fixes: handoff Makefile guard, `cut-successor` rollback (#253), project-spec result-cap recovery, MCP catalog ceiling raised to 262,144, advisories cleared.
-- `mcp` pin moved from `2.0.0` to `2.2.0` for five SDK advisories (#295, ADR 0025 amendment). T1 client-matrix measurements (2.0.0) were not re-run; owner review pending.
-- Integrated gate on `f5b892a2` (2026-12-13): statics, compatibility, performance ok; ordinary 5856 passed, 12 failed, all version-pin tests.
-- Those 12 and `CP-DRIFT` (which also reds the hosted `Frontmatter` check, not required) clear at the release reconcile. Never reconcile mid-train.
+- 5.30.0 is published (2026-12-13, MINOR): release commit `196081e6` on `main`, signed `v5.30.0` and re-pointed `v5` tags (GOODSIG).
+  - GitHub release is Latest; details in `docs/handoff/deployed.md`.
+- 5.30.0 content is the 2026-12-13 train (PRs #280–#293, #295, #296): seven package cuts, each the new Catalog 5 default.
+  - Cuts, predecessors kept: project-spec 1.12, cli-documentation 1.7, agent-handoff 1.18, markdown-tooling 1.17,
+    markdown-frontmatter 1.16, python-tooling 1.19, github-workflow 1.11.
+  - Go toolchain is go1.26.12; `gh-workflow` and the `session-start` launcher are rebuilt on it.
+- Other train fixes: handoff Makefile guard, `cut-successor` rollback (#253), project-spec result-cap recovery.
+  - MCP catalog ceiling raised to 262,144; advisories cleared.
+- `mcp` pin moved from `2.0.0` to `2.2.0` for five SDK advisories (#295, ADR 0025 amendment).
+  - No MCP client was run against 2.2.0; client-matrix measurements not re-run; owner review pending.
+- Full battery on the release commit: exit 0, every lane green, 25:54 total.
+  - Ordinary 5,868 passed, compatibility 129, performance 5, coverage 90%.
+  - `check-release --baseline v5.29.0`: minor, no findings. Reproducibility not run.
+- Hosted `Check` on the release commit failed at "Audit Node dependencies" (run `49168017320`).
+  - Seven advisories in `markdownlint-cli2` transitive dependencies; lint tooling only, not shipped.
+  - Later steps were skipped, so the hosted job gave no test evidence.
+- Fix PRs #297 and #298 are on `testing` (`aafecf84`), unreleased.
+  - `package.json` overrides for four packages; `npm audit --package-lock-only` added to the `verify.sh` statics lane.
+  - #298: a Markdown Tooling 1.17 test needed a warm npm cache and failed `ENOTCACHED` on a hosted dispatch (run `49170904723`).
+  - Hosted `Check` on `testing` `aafecf84` (run `49173359763`) was still running at closeout; its result is unrecorded.
+  - `main` stays red until a later release moves it.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
-- Consumer-pin rollout has not started for 5.28.0 or 5.29.0; `@v5` trackers inherit automatically.
+- Consumer-pin rollout has not started for 5.28.0, 5.29.0 or 5.30.0; `@v5` trackers inherit automatically.
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

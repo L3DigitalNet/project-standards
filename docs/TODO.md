@@ -74,18 +74,16 @@ This document is the user-visible and agent-visible work queue for the repo-loca
   brief at `docs/design/adr-conformance/2026-08-05-adr-mechanical-guardrails-v5.17-feature-proposal.md` is preserved
   as historical input, but a formal specification still needs owner decisions and current-state re-derivation.
 
-- [ ] Owner: decide the v5.30.0 release, review the `mcp==2.2.0` pin move (#295), and give direction for #294 (MCP catalog
-  resource grows about 1.7 KB per retained standard version; the #293 ceiling raise is a one-time allowance).
+- [ ] Owner: decide whether to cut a patch release so hosted `Check` on `main` is green.
 
-- [ ] At the v5.30.0 release: give the `UPGRADING.md` "next release" section its version heading.
+  #297 and #298 change repository tooling and one test only. Also open: review the `mcp==2.2.0` pin move (#295), start consumer-pin rollout, and direct #294 (MCP catalog grows about 1.7 KB per retained version).
 
-- [ ] At the v5.30.0 release: the `markdown-frontmatter` 1.16 docs carry `v5.30.0` permalinks that resolve only once the tag exists.
+- [ ] Read hosted `Check` run `49173359763` (`testing` `aafecf84`); if red, fix on `testing`. Its compatibility,
+  performance and coverage steps have not run on a hosted runner since v5.29.0.
 
-- [ ] At the v5.30.0 release: re-point `v5` before consumers set `markdown-tooling` `prettier_version`, as the `@v5` workflow must accept it.
+- [ ] Fill the v5.30.0 row of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
 
-- [ ] At the v5.30.0 release reconcile: the lock-lag version-pin tests and `CP-DRIFT` clear; do not reconcile earlier.
-
-- [ ] Fix stale docs: `docs/specs/README.md` says github-workflow is "currently at 1.8" (released: 1.10; set 1.11 at release).
+  Owner question for the same PR: dispatch hosted `Check` on `testing` before R9? It alone runs on a cold npm cache.
 
 - [ ] `README.md` and SPEC-GHW1 (tree comment) say `gh-workflow` has ten subcommands; the binary lists twelve.
   IR-005 names ten; `admission` (1.9) and `land` (1.10) came later. Decide the wording in the spec first.
