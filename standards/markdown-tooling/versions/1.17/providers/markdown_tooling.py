@@ -280,10 +280,13 @@ def _prettier_version(config: Mapping[str, object]) -> str | None:
 
 def _prettier_version_lines(config: Mapping[str, object]) -> list[str]:
     # Omitted entirely when unset, like `runner-labels`, so an unset caller stays
-    # byte-identical to 1.16 and the reusable job's own default applies. The
+    # byte-identical to 1.16 and the reusable job's own default applies. Also
+    # omitted when `format` is false: that caller passes `prettier: false`, the
+    # reusable job skips, and the guide documents the option as inert there, so
+    # emitting the input would only churn the disabled caller's bytes. The
     # grammar admits only digits and dots, so the JSON-quoted scalar is exact.
     version = _prettier_version(config)
-    if version is None:
+    if version is None or config.get("format") is not True:
         return []
     return [f"      prettier-version: {_yaml_scalar(version)}"]
 
@@ -784,8 +787,9 @@ def _prettier_version_reachability_warning(
             "direct self-hosted format workflow, which runs its default Prettier"
         )
         hint = (
-            'set workflow_mode = "caller" with format_workflow_ownership = "managed", '
-            "or align the self-hosted default with the selected version"
+            'set workflow_mode = "caller" with format_workflow_ownership = "managed" '
+            "to pass the selection to CI, or leave prettier_version unset; the "
+            "installed workflow is managed and must not be edited"
         )
     elif config.get("format_workflow_ownership") == "consumer-owned":
         reason = (

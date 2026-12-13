@@ -189,14 +189,14 @@ The lint and format callers are separate so repositories can select either autho
 
 Package 1.17 lets a repository run one exact Prettier release locally and in CI. The format workflow resource gains an optional `prettier-version` input whose default, `3.9.6`, is the release the job ran unconditionally before; an empty value selects the same default, so a caller rendered by an older package, which never passes the input, keeps its behavior. The job receives the value through `env:`, never by expression interpolation into the script, and refuses anything other than plain ASCII `X.Y.Z` with major `3` and no leading zeros: ranges, dist-tags, prerelease or build suffixes, whitespace, and `npm:`, `git:`, `file:`, or URL specs exit `2` before `npx` runs. Major `3` is the supported policy because the job pins Node 24 and relies on Prettier 3's repeatable `--ignore-path`.
 
-In `caller` mode the selection is the `prettier_version` option. When it is set, the managed format caller passes it as `prettier-version`, and both managed instruction blocks render `npx prettier@<version>` in place of `npx prettier`, so the local check runs that exact release even when the checkout installs a different one. When it is empty, which is the default, the caller omits the input and the blocks keep the bare `npx prettier`, so a repository that sets nothing renders byte-for-byte the 1.16 outputs.
+In `caller` mode the selection is the `prettier_version` option. When it is set, the managed format caller passes it as `prettier-version`, and both managed instruction blocks render `npx prettier@<version>` in place of `npx prettier`, so the local check runs that exact release even when the checkout installs a different one. When it is empty, which is the default, the caller omits the input and the blocks keep the bare `npx prettier`, so a `caller`-mode repository that sets nothing renders byte-for-byte the 1.16 callers. A `self-hosted` repository's two installed workflows move once on upgrade, for the timeouts and the new input, whatever the option says.
 
 The selection does not reach every configuration, and reconciliation warns with `MT-PRETTIER-VERSION-UNREACHABLE` where it cannot:
 
 - In `self-hosted` mode the installed workflow is the package's static resource; its direct `push` and `pull_request` runs have no inputs and always use the default.
 - With `format_workflow_ownership = "consumer-owned"` the package never renders the caller, so the consumer's caller must pass `prettier-version` itself.
 
-The instruction blocks still render the versioned local command in both cases. With `format = false` the package installs no enforcing job and renders no local Prettier command, so the option has no effect and no warning is emitted.
+The instruction blocks still render the versioned local command in both cases. With `format = false` the option is inert and silent: the managed caller passes `prettier: false`, so the reusable job skips, and it omits `prettier-version`; no local Prettier command is rendered. In `self-hosted` mode the direct workflow is installed whatever `format` says, as in earlier packages, and always runs its default release.
 
 ## Formatter policy
 

@@ -303,6 +303,20 @@ def test_markdown_tooling_1_17__selected_version__reaches_the_caller_input() -> 
     assert "prettier-version" not in lint
 
 
+def test_markdown_tooling_1_17__format_disabled__never_emits_the_selected_version() -> None:
+    """With `format = false` the option is inert: the disabled caller stays 1.16 bytes."""
+    disabled: JsonObject = {"format": False, "ci": {"format_caller": False}}
+    caller = _render(
+        _SUCCESSOR, "render-format-caller", {**disabled, "prettier_version": _SELECTED}
+    )
+
+    assert "prettier-version" not in caller
+    assert "      prettier: false\n" in caller
+    assert caller == _render(_PREDECESSOR, "render-format-caller", disabled)
+    block = _render(_SUCCESSOR, "render-semantic", {**disabled, "prettier_version": _SELECTED})
+    assert "npx prettier" not in block
+
+
 def test_markdown_tooling_1_17__selected_version__reaches_both_local_commands() -> None:
     block = _render(_SUCCESSOR, "render-semantic", {"prettier_version": _SELECTED})
     prettier_lines = [
@@ -359,16 +373,45 @@ def _verify_codes(config: JsonObject) -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize(
-    "config",
+    ("config", "remedy"),
     [
-        pytest.param({"workflow_mode": "self-hosted"}, id="self-hosted"),
-        pytest.param({"format_workflow_ownership": "consumer-owned"}, id="consumer-owned"),
+        # The self-hosted remedy must name only open routes: editing the installed
+        # workflow would be managed-artifact drift, so it is never suggested.
+        pytest.param(
+            {"workflow_mode": "self-hosted"},
+            'set workflow_mode = "caller" with format_workflow_ownership = "managed" '
+            "to pass the selection to CI, or leave prettier_version unset; the "
+            "installed workflow is managed and must not be edited",
+            id="self-hosted",
+        ),
+        pytest.param(
+            {"format_workflow_ownership": "consumer-owned"},
+            "pass prettier-version from the consumer-owned format caller, or set "
+            'format_workflow_ownership = "managed"',
+            id="consumer-owned",
+        ),
     ],
 )
-def test_markdown_tooling_1_17__unreachable_selection__warns(config: JsonObject) -> None:
+def test_markdown_tooling_1_17__unreachable_selection__warns(
+    config: JsonObject,
+    remedy: str,
+) -> None:
     codes = _verify_codes({**config, "prettier_version": _SELECTED})
 
     assert ("MT-PRETTIER-VERSION-UNREACHABLE", "warning") in codes
+    result = _invoke(
+        _SUCCESSOR,
+        "verify-format",
+        ProviderOperation.VERIFY,
+        _effective(_SUCCESSOR, {**config, "prettier_version": _SELECTED}),
+    )
+    hints = [
+        finding.hint
+        for finding in result.findings
+        if finding.code == "MT-PRETTIER-VERSION-UNREACHABLE"
+    ]
+    assert hints == [remedy]
+    assert "align" not in remedy
     # Unset, the same configuration stays silent.
     assert all(code != "MT-PRETTIER-VERSION-UNREACHABLE" for code, _ in _verify_codes(config))
 

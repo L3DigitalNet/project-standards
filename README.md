@@ -223,6 +223,7 @@ Reference reusable workflows by **major tag** (`@v5`), never `@main`. For an imm
 | `format.yml` | `prettier` | boolean | `true` | Set `false` to skip the job. |
 | `format.yml` | `globs` | string | `.` | Newline-delimited paths or globs. |
 | `format.yml` | `exclusions` | string | empty | Newline-delimited Prettier ignore patterns. |
+| `format.yml` | `prettier-version` | string | `3.9.6` | Exact Prettier 3 release, plain `X.Y.Z` with no leading zeros; empty selects the default. Any other value (range, tag, suffix, package specifier, other major) fails the job with exit `2`. |
 | `validate-markdown-frontmatter.yml` | `standards-ref` | string | `v5` | Git ref to install from this repository. |
 | `validate-specs.yml` | `standards-ref` | string | `v5` | Git ref to install from this repository. |
 | `validate-specs.yml` | `strict-lint` | boolean | `true` | Set `false` to skip strict specification linting. |
