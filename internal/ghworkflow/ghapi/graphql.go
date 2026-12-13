@@ -34,6 +34,14 @@ import (
 // graphqlPath is the endpoint every query and mutation below posts to.
 const graphqlPath = "/graphql"
 
+// maxGraphQLErrors caps how many GraphQL error messages one GraphQLError relays. Each
+// message is already bounded by boundedMessage, but the `errors` array is not, and a
+// response near the 8 MiB read cap can carry tens of thousands of them; the cap is what
+// makes the joined Error() text bounded in total (#265). Every request this tool sends
+// is a single operation, so five leaves room for its real errors; the count of any
+// beyond the cap is still reported through GraphQLError.Omitted.
+const maxGraphQLErrors = 5
+
 // Merge methods, in the spelling each API surface demands: REST takes the lowercase form
 // in its request body, GraphQL takes the uppercase enum. Callers use the REST spelling and
 // graphqlMergeMethod converts, so no caller has to remember which surface it is on.
@@ -75,15 +83,16 @@ func (c *Client) graphql(ctx context.Context, query string, variables map[string
 		// error body does — so it passes the same encode-and-bound step. The type is
 		// GitHub's own enumerated token and is bounded with the message so one error
 		// object cannot exceed the budget through the prefix alone.
-		messages := make([]string, 0, len(envelope.Errors))
-		for _, e := range envelope.Errors {
+		kept := envelope.Errors[:min(len(envelope.Errors), maxGraphQLErrors)]
+		messages := make([]string, 0, len(kept))
+		for _, e := range kept {
 			if e.Type != "" {
 				messages = append(messages, boundedMessage(e.Type+": "+e.Message))
 				continue
 			}
 			messages = append(messages, boundedMessage(e.Message))
 		}
-		return &GraphQLError{Messages: messages}
+		return &GraphQLError{Messages: messages, Omitted: len(envelope.Errors) - len(kept)}
 	}
 	if out == nil {
 		return nil
@@ -95,12 +104,21 @@ func (c *Client) graphql(ctx context.Context, query string, variables map[string
 }
 
 // GraphQLError is a GraphQL operation that returned errors, whatever its HTTP status was.
+//
+// Messages holds at most maxGraphQLErrors bounded messages, in response order; Omitted
+// counts the errors beyond that cap, so the operator learns that more were reported
+// without the tool relaying an unbounded list.
 type GraphQLError struct {
 	Messages []string
+	Omitted  int
 }
 
 func (e *GraphQLError) Error() string {
-	return "the GitHub GraphQL API returned errors: " + strings.Join(e.Messages, "; ")
+	text := "the GitHub GraphQL API returned errors: " + strings.Join(e.Messages, "; ")
+	if e.Omitted > 0 {
+		text += fmt.Sprintf(" (and %d more)", e.Omitted)
+	}
+	return text
 }
 
 // Operational marks GraphQL failures alongside every other API failure (exit 3).

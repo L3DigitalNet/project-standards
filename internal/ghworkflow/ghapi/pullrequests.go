@@ -264,6 +264,11 @@ func (c *Client) MergePullRequest(ctx context.Context, owner, repo string, numbe
 		fmt.Sprintf("%s/pulls/%d/merge", base, number), payload, &result); err != nil {
 		return nil, err
 	}
+	// A 2xx answer with `merged: false` carries GitHub's reason in Message, and mutate
+	// relays it into a step message and the returned error, which cli prints to stderr.
+	// It is remote text like any error body, so it is bounded here, where it is decoded,
+	// rather than trusted to every caller (#265).
+	result.Message = boundedMessage(result.Message)
 	return &result, nil
 }
 

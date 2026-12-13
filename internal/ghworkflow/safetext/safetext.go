@@ -26,7 +26,10 @@
 // fidelity rule for table cells; the two compose, and neither substitutes for the other.
 package safetext
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // replacement stands in for every removed run. A visible marker rather than deletion is
 // deliberate: silently dropping the bytes would render a title that reads as ordinary
@@ -48,6 +51,15 @@ const replacement = "�"
 //   - Interlinear annotation and zero-width layout controls that survive as invisible
 //     content (U+FFF9–U+FFFB, U+200B, U+2028, U+2029).
 //
+// Bytes that are not valid UTF-8 are replaced the same way, so the result is always valid
+// UTF-8. Text decoded from JSON never carries them (encoding/json already substitutes
+// U+FFFD), but a raw non-JSON error body does: relayed unchanged, an invalid sequence is
+// emitted into the envelope's JSON as a substituted character and onto the terminal as
+// whatever the emulator makes of it, and a later byte-offset cut that backs up to a rune
+// boundary cannot repair it: that cut only avoids splitting a sequence and never
+// validates one (utf8.RuneStart reports a stray 0xFF as a boundary). A literal,
+// well-formed U+FFFD in the input is ordinary text and is kept.
+//
 // Rejected alternative: percent- or backslash-encoding each offending code point. It
 // preserves more information, but it expands one code point into several visible
 // characters, which changes the display width EscapeText and the table layout compute
@@ -60,16 +72,21 @@ func SanitizeText(text string) string {
 	var b strings.Builder
 	b.Grow(len(text))
 	removing := false
-	for _, r := range text {
-		if unsafeRune(r) {
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		// DecodeRuneInString reports an invalid byte as (RuneError, 1); a well-formed
+		// U+FFFD decodes as (RuneError, 3). Only the first is removed.
+		if (r == utf8.RuneError && size == 1) || unsafeRune(r) {
 			if !removing {
 				b.WriteString(replacement)
 				removing = true
 			}
+			i += size
 			continue
 		}
 		removing = false
-		b.WriteRune(r)
+		b.WriteString(text[i : i+size])
+		i += size
 	}
 	return b.String()
 }
@@ -77,6 +94,9 @@ func SanitizeText(text string) string {
 // needsSanitizing keeps the common case allocation-free: nearly every real title is
 // already safe, and this function runs on every field of every work item in a summary.
 func needsSanitizing(text string) bool {
+	if !utf8.ValidString(text) {
+		return true
+	}
 	for _, r := range text {
 		if unsafeRune(r) {
 			return true

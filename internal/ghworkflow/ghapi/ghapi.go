@@ -44,8 +44,10 @@ const (
 	maxPages = 50
 	// maxResponseBytes bounds a single response body for the same reason.
 	maxResponseBytes = 8 << 20
-	// maxMessageBytes bounds the error excerpt shown when a response carries no JSON
-	// message of its own, so a stray HTML error page cannot flood the terminal.
+	// maxMessageBytes bounds every remote-supplied message this package relays (see
+	// boundedMessage): a JSON `message`, a raw non-JSON body, a GraphQL error, and the
+	// message of a 2xx merge that did not merge. A cut adds the 3-byte "…", so one
+	// relayed message is at most maxMessageBytes+3 bytes; the tests pin that budget.
 	maxMessageBytes = 200
 	// requestTimeout keeps an unreachable API a precondition failure rather than a hang.
 	requestTimeout = 30 * time.Second
@@ -312,20 +314,17 @@ func originHost(u *url.URL) string {
 	return net.JoinHostPort(host, port)
 }
 
-// apiMessage extracts GitHub's own error text, falling back to a bounded excerpt so a
-// stray HTML error page cannot flood the operator's terminal.
-//
-// Every path out of here is sanitized, because this text is attacker-reachable: the body
-// of a non-2xx response is not necessarily GitHub's own JSON — it may come from a proxy,
-// or from a repository-scoped endpoint echoing content — and it is carried in an error
-// that surfaces on the terminal and inside envelope step messages. cli.WriteEnvelope
-// sanitizes again at its own boundary; the encoder is idempotent, and neither layer may
-// assume the other ran.
 // boundedMessage is the single encode-and-bound step every remote-supplied error string
 // passes through: sanitized so a hostile body cannot repaint a terminal or an envelope,
 // and truncated so an unbounded response cannot fill the operator's screen or a log with
 // text the tool merely relayed. Both properties are required of every such string, so
 // callers use this rather than the sanitizer alone.
+//
+// It stays unexported on purpose: the bound is applied where a response is decoded, in
+// this package, so no caller outside it holds remote text that has not been through it.
+// The result is always valid UTF-8, because SanitizeText replaces invalid bytes; the
+// rune-boundary cut below depends on that, since it only avoids splitting a sequence
+// and cannot repair one that was already broken.
 func boundedMessage(text string) string {
 	text = safetext.SanitizeText(text)
 	if len(text) <= maxMessageBytes {
@@ -341,6 +340,15 @@ func boundedMessage(text string) string {
 	return text[:cut] + "…"
 }
 
+// apiMessage extracts GitHub's own error text, falling back to a bounded excerpt so a
+// stray HTML error page cannot flood the operator's terminal.
+//
+// Every path out of here is sanitized and bounded, because this text is
+// attacker-reachable: the body of a non-2xx response is not necessarily GitHub's own
+// JSON — it may come from a proxy, or from a repository-scoped endpoint echoing content —
+// and it is carried in an error that surfaces on the terminal and inside envelope step
+// messages. cli sanitizes again at its own boundaries; the encoder is idempotent, and
+// neither layer may assume the other ran.
 func apiMessage(body []byte) string {
 	var payload struct {
 		Message string `json:"message"`

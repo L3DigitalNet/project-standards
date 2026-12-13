@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/cli"
 )
@@ -26,6 +27,13 @@ func init() {
 		Summary: "test double that fails",
 		Run: func(context.Context, *cli.Env, []string) error {
 			return errors.New("boom")
+		},
+	})
+	cli.Register(&cli.Command{
+		Name:    "test-hostile",
+		Summary: "test double whose error carries remote-shaped hostile text",
+		Run: func(context.Context, *cli.Env, []string) error {
+			return errors.New(hostileErrorText)
 		},
 	})
 	cli.Register(&cli.Command{
@@ -184,5 +192,34 @@ func TestResolveRepoFileStopsAtTheCheckoutRoot(t *testing.T) {
 
 	if got, err := cli.ResolveRepoFile(nested, cli.DefaultSchemaPath); err == nil {
 		t.Fatalf("ResolveRepoFile() = %q, want a refusal: the file lies outside the checkout", got)
+	}
+}
+
+// hostileErrorText is shaped like a wrapped remote message: an OSC title-set sequence, a
+// bidi override, and an invalid UTF-8 byte, across a tool-authored line break.
+const hostileErrorText = "first \x1b]0;pwned\x07 line\nsecond \xff line \u202Eevil"
+
+// #265: the error line is written outside the envelope, so it needs its own sanitizing
+// boundary; without it every byte below reached the operator's terminal.
+func TestRunSanitizesTheErrorLine(t *testing.T) {
+	t.Parallel()
+
+	env, _, stderr := testEnv()
+	if got := cli.Run(context.Background(), env, []string{"test-hostile"}); got != cli.ExitFailure {
+		t.Fatalf("Run() = %d, want %d", got, cli.ExitFailure)
+	}
+	out := stderr.String()
+	for _, forbidden := range []string{"\x1b", "\x07", "\xff", "\u202E"} {
+		if strings.Contains(out, forbidden) {
+			t.Errorf("stderr carries %q unencoded: %q", forbidden, out)
+		}
+	}
+	if !utf8.ValidString(out) {
+		t.Errorf("stderr is not valid UTF-8: %q", out)
+	}
+	// The tool's own line structure survives; only the hostile bytes are replaced.
+	want := "gh-workflow test-hostile: first �]0;pwned� line\nsecond � line �evil\n"
+	if out != want {
+		t.Errorf("stderr = %q, want %q", out, want)
 	}
 }

@@ -25,6 +25,7 @@ import (
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghauth"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // Process exit codes, which are the machine-readable half of the IR-005 result classes:
@@ -244,10 +245,30 @@ func Run(ctx context.Context, env *Env, args []string) int {
 		return ExitOK
 	}
 
-	_, _ = fmt.Fprintf(env.Stderr, "gh-workflow %s: %v\n", cmd.Name, err)
+	_, _ = fmt.Fprintf(env.Stderr, "gh-workflow %s: %s\n", cmd.Name, sanitizeErrorText(err.Error()))
 	// Classification order matters: a UsageError that wraps an operational cause is
 	// still the operator's mistake, so the usage check runs first.
 	return Classify(err).ExitCode()
+}
+
+// sanitizeErrorText is stderr's boundary against untrusted text, the counterpart of
+// sanitizeEnvelope for the error line. A returned error can wrap remote text — an API
+// error body, a GraphQL error, a merge refusal message — and the error line is written outside the envelope, so without this an ESC or bidi payload in
+// that text reaches the terminal unencoded (#265).
+//
+// Lines are sanitized one at a time, keeping the newlines between them: some errors this
+// tool composes are deliberately multi-line (terminal.go's convergence failure), and
+// sanitizing the whole string would fold them into one line joined by markers. That
+// leaves a newline inside remote text unencoded only if it reached here unsanitized,
+// which every ghapi path prevents by bounding and sanitizing at decode time. Length is
+// not bounded here: the remote parts are bounded where they are decoded, and the rest
+// is tool-authored.
+func sanitizeErrorText(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = safetext.SanitizeText(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func writeUsage(w io.Writer) {
