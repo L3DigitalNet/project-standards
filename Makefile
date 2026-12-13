@@ -1,5 +1,12 @@
 GO_FILES := $(shell find . -type f -name '*.go' -not -path './vendor/*' -not -path './.tools/*')
-GO_PACKAGES := $(shell go list ./... 2>/dev/null)
+# Package discovery runs inside each Go lane's recipe, not in a `$(shell ...)` at parse
+# time: `$(shell)` discards the exit status, so a broken `go list` (bad GOFLAGS, an
+# unparsable go.mod, a missing toolchain) printed nothing and every lane below took the
+# "no packages" branch — vet, lint, tests, build, and govulncheck all skipped while the
+# gate stayed green. Here a failed `go list` stops the lane, and only a `go list` that
+# succeeds with empty output counts as a legitimate skip.
+# Usage in a recipe: `@$(call go_packages_or_skip,<label>) <command>`.
+go_packages_or_skip = packages="$$(go list ./...)" || { echo "error: 'go list ./...' failed; refusing to skip $(1) on a package-discovery error." >&2; exit 1; }; if [ -z "$$packages" ]; then echo "No Go packages yet; $(1) skipped."; exit 0; fi;
 GOLANGCI_LINT := .tools/bin/golangci-lint
 GOLANGCI_LINT_VERSION := v2.12.2
 
@@ -25,22 +32,22 @@ go-format-check:
 	fi
 
 go-vet:
-	@if [ -n "$(GO_PACKAGES)" ]; then go vet ./...; else echo "No Go packages yet; vet skipped."; fi
+	@$(call go_packages_or_skip,vet) go vet ./...
 
 go-lint: $(GOLANGCI_LINT)
-	@if [ -n "$(GO_PACKAGES)" ]; then $(GOLANGCI_LINT) run ./...; else echo "No Go packages yet; lint skipped."; fi
+	@$(call go_packages_or_skip,lint) $(GOLANGCI_LINT) run ./...
 
 $(GOLANGCI_LINT):
 	$(MAKE) go-tools
 
 go-test:
-	@if [ -n "$(GO_PACKAGES)" ]; then go test -race -cover ./...; else echo "No Go packages yet; tests skipped."; fi
+	@$(call go_packages_or_skip,tests) go test -race -cover ./...
 
 go-build:
-	@if [ -n "$(GO_PACKAGES)" ]; then go build ./...; else echo "No Go packages yet; build skipped."; fi
+	@$(call go_packages_or_skip,build) go build ./...
 
 go-audit:
-	@if [ -n "$(GO_PACKAGES)" ]; then go tool govulncheck ./...; else echo "No Go packages yet; vulnerability scan skipped."; fi
+	@$(call go_packages_or_skip,vulnerability scan) go tool govulncheck ./...
 
 go-mod-check:
 	go mod tidy -diff

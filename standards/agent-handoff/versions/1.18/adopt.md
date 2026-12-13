@@ -166,7 +166,7 @@ Upgrading from `1.8` rewrites the managed `.claude/settings.json` unit to drop `
 
 ## Authoring operations
 
-`scaffold` creates one missing knowledge document from an immutable package template. `upgrade` refreshes one explicitly authorized standard-owned skill or hook. Both return typed plans; the shared authoring executor performs every write after rechecking the target precondition. Validation, drift, and extraction providers are read-only.
+`scaffold` creates one missing knowledge document from an immutable package template. `upgrade` refreshes one explicitly authorized installed copy of the standard-owned skill (`SKILL.md` or its `agents/openai.yaml` sidecar) and refuses every other target; the `session-start` hook is refreshed only by reconciliation. Both return typed plans; the shared authoring executor performs every write after rechecking the target precondition. Validation, drift, and extraction providers are read-only.
 
 ## Upgrade from 1.17
 

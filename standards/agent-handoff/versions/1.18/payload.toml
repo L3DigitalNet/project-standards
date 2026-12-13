@@ -36,7 +36,7 @@ id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:a291ce368696de01afd6a4e9e44797d58fc9741c74ce7b3d0bde9459e1ed141e"
+digest = "sha256:108ca5b3ff9ba7f221409919538123063ca3b0ccc25eb837ea5aeeccb9c2208b"
 
 [[resources]]
 id = "agent-summary"

@@ -32,7 +32,7 @@ project-standards agent-handoff size-report --repo .
 project-standards agent-handoff shape-check --repo .
 ```
 
-Unsafe paths, duplicate hooks, malformed markers, provenance drift, and size-cap violations fail closed. Restore or reconcile standard-owned bytes; route oversized consumer knowledge by lifetime. See the [version-specific guide](versions/1.18/adopt.md) for exact options, outputs, provider-backed scaffold/upgrade behavior, harness trust, disable semantics, and troubleshooting.
+Unsafe paths, duplicate hooks, malformed markers, provenance drift, and hard-cap violations (`docs/handoff/state.md` and SessionStart output) fail closed; the `CLAUDE.md` and `AGENTS.md` size caps are advisory and report warnings. Restore or reconcile standard-owned bytes; route oversized consumer knowledge by lifetime. See the [version-specific guide](versions/1.18/adopt.md) for exact options, outputs, provider-backed scaffold/upgrade behavior, harness trust, disable semantics, and troubleshooting.
 
 Before enabling the package, take the read-only inventory:
 
