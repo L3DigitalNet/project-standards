@@ -19,7 +19,7 @@ The agent resolves the package versions from the immutable release selected belo
 - [x] `cli-documentation` — provides CLI usage-reference/man-page scaffolding and checks for drift from the executable interface.
 - [x] `agent-handoff` — establishes repository-local status, task, and handoff knowledge; it can also install a shared SessionStart hook for supported agent harnesses.
 - [x] `github-workflow` — installs the GitHub work-discipline skill and the static `linux/amd64` `gh-workflow` binary for a repository owned by a GitHub organization whose Issue Fields schema it audits against.
-- [x] `project-toolbox` — installs two managed workflow checklists (a repository-housekeeping sweep and a drift-detection sweep) plus a routing skill; it has no options, ships no executable code, and requires no other package.
+- [x] `project-toolbox` — installs two managed workflow checklists (a repository-housekeeping sweep and a drift-detection sweep) plus a routing skill; it requires no options, ships no executable code, and requires no other package. Its one optional setting, `harnesses` (default `["claude-code", "codex"]`), only decides whether the Codex-only skill sidecar installs; see the 1.1 adoption guide at `https://github.com/L3DigitalNet/project-standards/blob/<release-tag>/standards/project-toolbox/versions/1.1/adopt.md`.
 
 ### Existing V5 repositories (select only when changing its package set)
 
@@ -264,7 +264,7 @@ grep -E '^release = ' .standards/catalog.toml .standards/lock.toml
 
 Both files must now report `<release-version>`. If either still reports `<current-version>` after an applied reconciliation, the upgrade did not take effect; investigate the cause instead of editing the control-plane files by hand.
 
-Run a second reconciliation and confirm it contains no findings or pending managed mutations. Customized consumer-owned or create-only files may produce intentional `preserve` actions and make `--check` report drift; verify that JSON still reports `ok: true` and that every non-`no-op` action is an understood preservation. Run package-specific checks such as `project-standards validate` when Markdown Frontmatter is enabled, strict specification lint, Markdown formatting/linting, Python verification, and Agent Handoff validation/drift checks when those packages are enabled. If any check cannot run, state exactly why and do not describe the adoption or update as fully verified.
+Run a second reconciliation and confirm it contains no findings or pending managed mutations. Customized consumer-owned or create-only files may produce intentional `preserve` actions and make `--check` report drift; verify that JSON still reports `ok: true` and that every non-`no-op` action is an understood preservation. Run package-specific checks such as `project-standards validate` when Markdown Frontmatter or ADR is enabled (it is the command that enforces ADR `require_sections` and `validate_amendments`; `reconcile --check` does not), strict specification lint, Markdown formatting/linting, Python verification, and Agent Handoff validation/drift checks when those packages are enabled. If any check cannot run, state exactly why and do not describe the adoption or update as fully verified.
 
 Review the complete diff. Confirm that `.standards/config.toml`, `.standards/catalog.toml`, `.standards/lock.toml`, and reconciled outputs agree; consumer-owned knowledge and unrelated files remain preserved; workflow and tool pins use the intended release line; and no temporary migration evidence is accidentally included.
 

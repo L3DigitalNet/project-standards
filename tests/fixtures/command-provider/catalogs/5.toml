@@ -4,5 +4,5 @@ catalog_major = 5
 [[packages]]
 id = "command-provider-fixture"
 version = "1.0"
-digest = "sha256:03d74fd122f8deb4e725d84dbbe7b2516d43e2f6de82070377819f1e50470b91"
+digest = "sha256:1f6c227e8af493c4ea3fc066c997cc79d5241debef5bc749475fcbcf5fffa9bb"
 role = "default"
