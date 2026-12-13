@@ -193,26 +193,39 @@ func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	if err != nil {
 		return ghapi.CIUnknown, err
 	}
-	required, err := requirementsForHead(ctx, client, owner, name, ref, pre)
+	required, enforcementUnknown, err := requirementsForHead(ctx, client, owner, name, ref, pre)
 	if err != nil {
 		return ghapi.CIUnknown, err
 	}
-	return ghapi.SummarizeCI(evidenceSet(client, owner, name, runs, workflows, statuses), required), nil
+	verdict := ghapi.SummarizeCI(evidenceSet(client, owner, name, runs, workflows, statuses), required)
+	// A base whose enforcement could not be established is one the Merge gate refuses
+	// (ENFORCEMENT-UNKNOWN), so the column must not read `passing` for it (EV7). Pending is
+	// the existing state that fits — "not settled yet; rerun" — and needs no render change;
+	// a failing or pending verdict already says enough and is kept.
+	if enforcementUnknown && verdict == ghapi.CIPassing {
+		verdict = ghapi.CIPending
+	}
+	return verdict, nil
 }
 
 // requirementsForHead returns the required checks of every base branch a pull request
 // with this head targets, as far as pre can tell: heads recorded by LoadWith and the
 // seeded open-PR list. Enforcement reads go through the per-base memo, so a summary whose
 // pull requests share a base reads its enforcement once whether the CI column or the Merge
-// load asks first. Enforcement that is not Known contributes nothing here — the column
-// summarizes CI; the Merge gate owns the unknown-enforcement finding.
+// load asks first. unknown reports that some base's enforcement is not Known; its
+// requirements cannot be listed, and CIState keeps the column off `passing` for it.
+//
+// pre may be nil (no memo, no base to tie the head to): that yields no requirements.
 //
 // A head pre cannot tie to any base yields no requirements, and SummarizeCI then cannot
 // honour app pins for it; the Merge gate is unaffected because it always selects with the
 // requirements of the base it loaded.
 func requirementsForHead(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
-) ([]ghapi.RequiredCheck, error) {
+) (required []ghapi.RequiredCheck, unknown bool, err error) {
+	if pre == nil {
+		return nil, false, nil
+	}
 	bases := map[string]bool{}
 	for _, base := range pre.headBases[ref] {
 		bases[base] = true
@@ -229,17 +242,18 @@ func requirementsForHead(ctx context.Context, client *ghapi.Client, owner, name,
 		ordered = append(ordered, base)
 	}
 	slices.Sort(ordered)
-	var required []ghapi.RequiredCheck
 	for _, base := range ordered {
-		enforcement, err := branchEnforcement(ctx, client, owner, name, base, pre)
-		if err != nil {
-			return nil, err
+		enforcement, readErr := branchEnforcement(ctx, client, owner, name, base, pre)
+		if readErr != nil {
+			return nil, false, readErr
 		}
-		if enforcement.Known {
-			required = append(required, enforcement.RequiredChecks...)
+		if !enforcement.Known {
+			unknown = true
+			continue
 		}
+		required = append(required, enforcement.RequiredChecks...)
 	}
-	return required, nil
+	return required, unknown, nil
 }
 
 // evidenceSet assembles one commit's selection input, binding the job-URL fallback to the
@@ -289,10 +303,10 @@ func projectCheck(name string, selected ghapi.CheckEvidence) relation.CheckState
 
 // checkRuns returns one commit's check runs, reading them at most once per Prefetched.
 //
-// A 404 is recorded as an empty result rather than propagated: no check-runs resource for
-// a commit is knowledge, and both consumers already treat it as "no observed run". Caching
-// it matters as much as caching a hit — otherwise a commit GitHub 404s costs one read per
-// consumer for an answer that will never change within the command.
+// Every failure is propagated, a 404 included. The head SHA comes from a pull request
+// GitHub just served, so the commit exists; a 404 on its check runs means the evidence
+// could not be read, and recording it as "no runs" turned an unreadable surface into
+// absent evidence the CI column and the gate then judged (round 3, EV6).
 func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
 ) ([]ghapi.CheckRun, error) {
@@ -302,10 +316,7 @@ func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref strin
 		}
 	}
 	runs, err := client.ListCheckRunsForRef(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		runs = nil
-	case err != nil:
+	if err != nil {
 		return nil, err
 	}
 	if pre != nil {
@@ -320,8 +331,9 @@ func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref strin
 // workflowRuns returns the commit's Actions workflow runs when selection over runs needs
 // them (ghapi.NeedsWorkflowRuns), reading them at most once per Prefetched. It reads
 // nothing for a commit with no Actions-produced run, which keeps NFR-008's bound unchanged
-// for every repository whose CI is not GitHub Actions. A 404 (Actions disabled) is
-// knowledge — no workflow runs — exactly as for check runs.
+// for every repository whose CI is not GitHub Actions. A 404 is an operational failure like
+// any other: the read happens only when the commit already carries Actions runs, and
+// GitHub documents no 404 meaning "no workflow runs" for a readable repository (EV6).
 func workflowRuns(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	runs []ghapi.CheckRun, pre *Prefetched,
 ) ([]ghapi.WorkflowRun, error) {
@@ -334,10 +346,7 @@ func workflowRuns(ctx context.Context, client *ghapi.Client, owner, name, ref st
 		}
 	}
 	workflows, err := client.ListWorkflowRunsForSHA(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		workflows = nil
-	case err != nil:
+	if err != nil {
 		return nil, err
 	}
 	if pre != nil {
@@ -350,7 +359,8 @@ func workflowRuns(ctx context.Context, client *ghapi.Client, owner, name, ref st
 }
 
 // commitStatuses returns the latest commit status per context, read at most once per
-// Prefetched, with a 404 recorded as "no statuses".
+// Prefetched. A 404 is an operational failure, as for check runs (EV6): a commit with no
+// statuses answers 200 with an empty list.
 func commitStatuses(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
 ) ([]ghapi.CommitStatus, error) {
@@ -360,10 +370,7 @@ func commitStatuses(ctx context.Context, client *ghapi.Client, owner, name, ref 
 		}
 	}
 	statuses, err := client.ListCommitStatusesForRef(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		statuses = nil
-	case err != nil:
+	if err != nil {
 		return nil, err
 	}
 	if pre != nil {

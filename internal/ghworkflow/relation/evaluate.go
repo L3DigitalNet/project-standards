@@ -489,7 +489,8 @@ func detailSuffix(detail string) string {
 // passingConclusion reports whether a completed check run permits admission. GitHub
 // treats neutral and skipped as satisfying a required check, so treating them as
 // failures here would block admissions GitHub itself allows. Cross-file contract:
-// ghapi.passingConclusion applies the same set during selection and must stay identical.
+// ghapi.PassingConclusion applies the same set during selection and must stay identical;
+// TestPassingConclusionSetsAgree pins the two together.
 func passingConclusion(conclusion string) bool {
 	switch conclusion {
 	case "success", "neutral", "skipped":

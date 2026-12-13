@@ -23,21 +23,26 @@ const (
 func TestCheckRunsPaginateAcrossPages(t *testing.T) {
 	t.Parallel()
 
-	transport := &ghtest.Transport{}
+	// CIState also reads the commit statuses (a 404 there is an error since round 3), so
+	// the fixture answers an explicit empty list.
+	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+		"GET " + repoRoot + "/commits/abc123/status": {Status: http.StatusOK,
+			Body: `{"state":"pending","total_count":0,"statuses":[]}`},
+	}}
 	transport.RouteFunc = func(req *http.Request) (ghtest.Response, bool) {
 		if req.URL.Path != checksPath {
 			return ghtest.Response{}, false
 		}
 		if req.URL.Query().Get("page") == "2" {
 			return ghtest.Response{Status: http.StatusOK, Body: `{"total_count":3,"check_runs":[
-				{"id":3,"name":"gate","status":"completed","conclusion":"failure"}]}`}, true
+				{"id":3,"name":"gate","status":"completed","conclusion":"failure","app":{"id":4242,"slug":"external-ci"}}]}`}, true
 		}
 		next := "https://api.github.test" + checksPath + "?per_page=100&page=2"
 		return ghtest.Response{
 			Status: http.StatusOK,
 			Body: `{"total_count":3,"check_runs":[
-				{"id":1,"name":"lint","status":"completed","conclusion":"success"},
-				{"id":2,"name":"build","status":"completed","conclusion":"success"}]}`,
+				{"id":1,"name":"lint","status":"completed","conclusion":"success","app":{"id":4242,"slug":"external-ci"}},
+				{"id":2,"name":"build","status":"completed","conclusion":"success","app":{"id":4242,"slug":"external-ci"}}]}`,
 			Header: http.Header{"Link": []string{fmt.Sprintf(`<%s>; rel="next"`, next)}},
 		}, true
 	}
@@ -70,7 +75,7 @@ func TestCheckRunsRefuseAnUnexplainedShortRead(t *testing.T) {
 
 	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
 		"GET " + checksPath: {Status: http.StatusOK, Body: `{"total_count":7,"check_runs":[
-			{"id":1,"name":"lint","status":"completed","conclusion":"success"}]}`},
+			{"id":1,"name":"lint","status":"completed","conclusion":"success","app":{"id":4242,"slug":"external-ci"}}]}`},
 	}}
 
 	_, err := newClient(t, transport).ListCheckRunsForRef(

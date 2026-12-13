@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
@@ -120,12 +121,6 @@ func TestRound2EvidenceIntegrity(t *testing.T) {
 			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
 		},
 		{
-			name: "E5 Actions run whose workflow lookup 404s is not eligible",
-			f: fixture{runs: []run{newerPass}, classic: pinnedBranchPolicy,
-				routes: map[string]ghtest.Response{"GET " + workflowRoute: {Status: http.StatusNotFound, Body: `{}`}}},
-			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
-		},
-		{
 			name: "E5 workflow record with no event is not eligible",
 			f: fixture{runs: []run{newerPass}, classic: pinnedBranchPolicy,
 				workflows: []workflowRun{{200, branchPolicyWorkflow, 2, ""}}},
@@ -133,11 +128,12 @@ func TestRound2EvidenceIntegrity(t *testing.T) {
 		},
 		{
 			// workflow_id 0 is an unknown producer: it must not merge two unrelated runs
-			// into one producer where the newer one supersedes.
+			// into one producer where the newer one supersedes. Both runs are therefore
+			// unclassifiable, and since one of them failed the requirement blocks (EV1).
 			name: "E5 workflow_id zero is an unknown producer, never a shared one",
 			f: fixture{runs: []run{newerPass, olderFail}, classic: pinnedBranchPolicy,
 				workflows: []workflowRun{{200, 0, 2, "pull_request"}, {100, 0, 1, "pull_request"}}},
-			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
+			want: []string{"GHW-PR-MERGE-CHECK-AMBIGUOUS"},
 		},
 		{
 			// E6: the comparator was non-transitive; with A dated latest failing and B
@@ -256,35 +252,41 @@ func TestRound2IncompleteReadsAreOperationalErrors(t *testing.T) {
 	external := []requirement{{"Branch policy", 4242}}
 
 	for _, tc := range []struct {
-		name string
-		f    fixture
+		name  string
+		f     fixture
+		cause string
 	}{
 		{
 			// The failing status on page one once vanished when page two answered 404.
-			name: "E3 a 404 on a later status page",
+			name:  "E3 a 404 on a later status page",
+			cause: "page 2 of",
 			f: fixture{classic: external, runs: []run{{id: 5, name: "Branch policy", status: "completed",
 				conclusion: "success", started: "2026-09-30T11:00:00Z", app: 4242, slug: "external-ci", suite: 5}},
 				pages: map[string][]ghtest.Response{statusRoute: {
 					ok(failingStatus), {Status: http.StatusNotFound, Body: `{"message":"Not Found"}`}}}},
 		},
 		{
-			name: "E3 a check-runs page with no total_count",
+			name:  "E3 a check-runs page with no total_count",
+			cause: "carries no total_count",
 			f: fixture{classic: external,
 				pages: map[string][]ghtest.Response{checksRoute: {ok(runPage("", 5))}}},
 		},
 		{
-			name: "E3 a total_count that changes between pages",
+			name:  "E3 a total_count that changes between pages",
+			cause: "advertised 1 entries on its first page and 3 on a later one",
 			f: fixture{classic: external,
 				pages: map[string][]ghtest.Response{checksRoute: {
 					ok(runPage(`"total_count":1,`, 5)), ok(runPage(`"total_count":3,`, 6))}}},
 		},
 		{
-			name: "E3 a check run with no id",
+			name:  "E3 a check run with no id",
+			cause: "entry with no id",
 			f: fixture{classic: external,
 				pages: map[string][]ghtest.Response{checksRoute: {ok(runPage(`"total_count":1,`, 0))}}},
 		},
 		{
-			name: "E1 a status list answering null",
+			name:  "E1 a status list answering null",
+			cause: "is not a JSON object",
 			f: fixture{classic: external,
 				routes: map[string]ghtest.Response{"GET " + statusRoute: ok("null")}},
 		},
@@ -298,6 +300,11 @@ func TestRound2IncompleteReadsAreOperationalErrors(t *testing.T) {
 			}
 			if !errors.Is(err, ghapi.ErrPaginationTruncated) && !errors.Is(err, ghapi.ErrDecode) {
 				t.Errorf("LoadWith() error = %v, want ErrPaginationTruncated or ErrDecode", err)
+			}
+			// The specific cause is pinned, not just the class: two different defects can
+			// share a sentinel, and the assertion must fail if the wrong one fires.
+			if !strings.Contains(err.Error(), tc.cause) {
+				t.Errorf("LoadWith() error = %v, want its cause to mention %q", err, tc.cause)
 			}
 		})
 	}
@@ -343,6 +350,13 @@ func TestRound2CIColumnNeverPassesWhatMergeBlocks(t *testing.T) {
 			want: ghapi.CIPending,
 		},
 		{
+			// EV7: Merge reports ENFORCEMENT-UNKNOWN; the column must not read passing.
+			name: "unknown enforcement for the head's base",
+			f: fixture{runs: []run{newerPass}, workflows: bothPR, routes: map[string]ghtest.Response{
+				"GET " + repoPath + "/rules/branches/main": ok("null")}},
+			want: ghapi.CIPending,
+		},
+		{
 			name: "wrong-app success against a pinned requirement",
 			f: fixture{classic: pinnedBranchPolicy, runs: []run{{id: 9, name: "Branch policy", status: "completed",
 				conclusion: "success", started: "2026-09-30T12:00:00Z", app: 4242, slug: "external-ci", suite: 9}}},
@@ -378,4 +392,218 @@ func TestRound2CIColumnNeverPassesWhatMergeBlocks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRound3EvidenceIntegrity pins the round-3 findings with a domain verdict. Each case
+// cleared, or depended on response order, at d4df9aec.
+func TestRound3EvidenceIntegrity(t *testing.T) {
+	t.Parallel()
+
+	unclassifiedFail := run{id: 30, name: "Branch policy", status: "completed", conclusion: "failure",
+		started: "2026-09-30T12:00:00Z", app: actionsApp, slug: "github-actions", suite: 3}
+	actionsIDOnly := run{id: 20, name: "Branch policy", status: "completed", conclusion: "success",
+		started: "2026-09-30T11:00:00Z", app: actionsApp, suite: 2}
+	cases := []struct {
+		name string
+		f    fixture
+		want []string
+	}{
+		{
+			// EV1: an older classified success must not stand over a newer failure the tool
+			// merely could not classify.
+			name: "EV1 newer unclassifiable failure blocks an older classified success",
+			f:    fixture{runs: []run{newerPass, unclassifiedFail}, workflows: bothPR, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-AMBIGUOUS"},
+		},
+		{
+			name: "EV1 a passing status cannot stand in for unclassifiable failing runs",
+			f: fixture{runs: []run{unclassifiedFail}, classic: []requirement{{"Branch policy", 0}},
+				statuses: []map[string]any{status(1, "success", "2026-09-30T12:00:00Z")}},
+			want: []string{"GHW-PR-MERGE-CHECK-AMBIGUOUS"},
+		},
+		{
+			// EV2: the Actions app ID without a slug is still Actions, and needs a workflow.
+			name: "EV2 Actions app id without slug is classified as Actions",
+			f:    fixture{runs: []run{actionsIDOnly}, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
+		},
+		{
+			name: "EV2 a failing run with no app object blocks a pinned requirement",
+			f: fixture{runs: []run{newerPass, {id: 40, name: "Branch policy", status: "completed",
+				conclusion: "failure", started: "2026-09-30T12:00:00Z", suite: 4, noApp: true}},
+				workflows: bothPR, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-AMBIGUOUS"},
+		},
+		{
+			// EV3a: one run id read twice, tied on progress but naming two different suites
+			// (one a dispatch): no copy is trustworthy, so it cannot supersede the failure.
+			name: "EV3 one run id with two producer identities is unusable",
+			f: fixture{runs: []run{newerPass, actionsRun(20, "success", "2026-09-30T11:00:00Z", 5, 500), olderFail},
+				advertise: 2, classic: pinnedBranchPolicy, workflows: []workflowRun{
+					{200, branchPolicyWorkflow, 2, "pull_request"}, {500, branchPolicyWorkflow, 5, "workflow_dispatch"},
+					{100, branchPolicyWorkflow, 1, "pull_request"}}},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			// EV3b: workflow run 200 is claimed by two suites; the direct suite match must
+			// not rescue a run whose job URL names it.
+			name: "EV3 a conflicting workflow-run id across suites stays unusable beside a suite match",
+			f: fixture{runs: []run{newerPass, olderFail}, classic: pinnedBranchPolicy, workflows: []workflowRun{
+				{200, branchPolicyWorkflow, 2, "pull_request"}, {200, branchPolicyWorkflow, 6, "pull_request"},
+				{100, branchPolicyWorkflow, 1, "pull_request"}}},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			// EV3c: the job URL names job 999, not this run (20); the suite match alone may
+			// not vouch for a run whose own identity disagrees.
+			name: "EV3 a job URL naming another job is a contradiction",
+			f: fixture{runs: []run{{id: 20, name: "Branch policy", status: "completed", conclusion: "success",
+				started: "2026-09-30T11:00:00Z", app: actionsApp, slug: "github-actions", suite: 2,
+				url: "https://github.test/L3DigitalNet/example-repo/actions/runs/200/job/999"}, olderFail},
+				workflows: bothPR, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			name: "EV3 details and html URLs naming different workflow runs are a contradiction",
+			f: fixture{runs: []run{{id: 20, name: "Branch policy", status: "completed", conclusion: "success",
+				started: "2026-09-30T11:00:00Z", app: actionsApp, slug: "github-actions", suite: 7, wfRun: 200,
+				htmlURL: "https://github.test/L3DigitalNet/example-repo/actions/runs/201/job/20"}, olderFail},
+				classic: pinnedBranchPolicy, workflows: []workflowRun{
+					{200, branchPolicyWorkflow, 99, "pull_request"}, {100, branchPolicyWorkflow, 1, "pull_request"}}},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			name: "EV13 a passing status alone never satisfies a pinned requirement",
+			f: fixture{classic: pinnedBranchPolicy,
+				statuses: []map[string]any{status(1, "success", "2026-09-30T12:00:00Z")}},
+			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
+		},
+		{
+			name: "EV5 a required_status_checks rule with null parameters is unknown enforcement",
+			f: fixture{runs: []run{newerPass}, workflows: bothPR, routes: map[string]ghtest.Response{
+				"GET " + repoPath + "/rules/branches/main": ok(`[{"type":"required_status_checks","parameters":null}]`)}},
+			want: []string{"GHW-PR-MERGE-ENFORCEMENT-UNKNOWN"},
+		},
+		{
+			name: "EV5 a null rule entry is unknown enforcement",
+			f: fixture{runs: []run{newerPass}, workflows: bothPR, routes: map[string]ghtest.Response{
+				"GET " + repoPath + "/rules/branches/main": ok(`[null]`)}},
+			want: []string{"GHW-PR-MERGE-ENFORCEMENT-UNKNOWN"},
+		},
+		{
+			// GitHub documents `contexts` and `checks` as required members of
+			// required_status_checks, so `{}` is malformed, not "nothing required".
+			name: "EV5 classic required_status_checks with neither list is unknown enforcement",
+			f: fixture{runs: []run{newerPass}, workflows: bothPR, routes: map[string]ghtest.Response{
+				"GET " + repoPath + "/branches/main/protection": ok(`{"required_status_checks":{}}`)}},
+			want: []string{"GHW-PR-MERGE-ENFORCEMENT-UNKNOWN"},
+		},
+	}
+
+	for _, tc := range cases {
+		for order, runs := range orders(tc.f.runs) {
+			t.Run(tc.name+"/"+order, func(t *testing.T) {
+				t.Parallel()
+				f := tc.f
+				f.runs = runs
+				gate, transport, err := loadMerge(t, f, 137, nil)
+				if err != nil {
+					t.Fatalf("LoadWith() error = %v", err)
+				}
+				if got := checkFindings(gate); !slices.Equal(got, tc.want) {
+					t.Errorf("findings = %v, want %v\nrequests: %v", got, tc.want, paths(transport))
+				}
+			})
+		}
+	}
+}
+
+// EV8: two current statuses tied on time with states failure and error agree on the
+// verdict; which one is quoted must not depend on response order.
+func TestRound3TiedFailingStatusesQuoteDeterministically(t *testing.T) {
+	t.Parallel()
+
+	failure := status(1, "failure", "2026-09-30T12:00:00Z")
+	errored := status(2, "error", "2026-09-30T12:00:00Z")
+	var messages []string
+	for _, statuses := range [][]map[string]any{{failure, errored}, {errored, failure}} {
+		gate, _, err := loadMerge(t, fixture{classic: []requirement{{"Branch policy", 0}}, statuses: statuses}, 137, nil)
+		if err != nil {
+			t.Fatalf("LoadWith() error = %v", err)
+		}
+		for _, finding := range gate.Result.Findings {
+			if finding.Code == "GHW-PR-MERGE-CHECK-FAILING" {
+				messages = append(messages, finding.Message)
+			}
+		}
+	}
+	if len(messages) != 2 || messages[0] != messages[1] {
+		t.Errorf("FAILING messages across the two orders = %q, want one identical message each", messages)
+	}
+}
+
+// TestRound3IncompleteReadsAreOperationalErrors pins EV4, EV5 (comments) and EV6: each
+// read proves nothing about its collection and must return a specific error, not a verdict.
+func TestRound3IncompleteReadsAreOperationalErrors(t *testing.T) {
+	t.Parallel()
+
+	external := []requirement{{"Branch policy", 4242}}
+	passingExternal := []run{{id: 5, name: "Branch policy", status: "completed", conclusion: "success",
+		started: "2026-09-30T11:00:00Z", app: 4242, slug: "external-ci", suite: 5}}
+	for _, tc := range []struct {
+		name  string
+		f     fixture
+		want  error
+		cause string
+	}{
+		{"EV6 a first-page 404 on commit statuses", fixture{classic: external, runs: passingExternal,
+			routes: map[string]ghtest.Response{"GET " + statusRoute: {Status: http.StatusNotFound, Body: `{"message":"Not Found"}`}}},
+			nil, "404"},
+		{"EV6 a first-page 404 on check runs", fixture{classic: external,
+			pages: map[string][]ghtest.Response{checksRoute: {{Status: http.StatusNotFound, Body: `{"message":"Not Found"}`}}}},
+			nil, "404"},
+		{"EV6 a 404 on the workflow-runs read", fixture{classic: pinnedBranchPolicy, runs: []run{newerPass},
+			routes: map[string]ghtest.Response{"GET " + workflowRoute: {Status: http.StatusNotFound, Body: `{"message":"Not Found"}`}}},
+			nil, "404"},
+		{"EV4 a null statuses member", fixture{classic: external, runs: passingExternal,
+			routes: map[string]ghtest.Response{"GET " + statusRoute: ok(`{"state":"pending","total_count":0,"statuses":null}`)}},
+			ghapi.ErrPaginationTruncated, "no entry list"},
+		{"EV4 a missing check_runs member", fixture{classic: external,
+			pages: map[string][]ghtest.Response{checksRoute: {ok(`{"total_count":0}`)}}},
+			ghapi.ErrPaginationTruncated, "no entry list"},
+		{"EV4 a negative total", fixture{classic: external,
+			pages: map[string][]ghtest.Response{checksRoute: {ok(`{"total_count":-1,"check_runs":[]}`)}}},
+			ghapi.ErrPaginationTruncated, "negative total_count"},
+		{"EV4 more distinct entries than the advertised total", fixture{classic: external,
+			runs: append(slices.Clone(passingExternal), run{id: 6, name: "other", status: "completed", conclusion: "success",
+				started: "2026-09-30T11:00:00Z", app: 4242, slug: "external-ci", suite: 6}), advertise: 1},
+			ghapi.ErrPaginationTruncated, "advertised 1 entries but 2 distinct"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gate, transport, err := loadMerge(t, tc.f, 137, nil)
+			if err == nil {
+				t.Fatalf("LoadWith() returned findings %v and no error\nrequests: %v", checkFindings(gate), paths(transport))
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Errorf("error = %v, want %v", err, tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.cause) {
+				t.Errorf("error = %v, want its cause to mention %q", err, tc.cause)
+			}
+		})
+	}
+
+	t.Run("EV5 a null comment entry", func(t *testing.T) {
+		t.Parallel()
+		f := fixture{pullState: "closed", routes: map[string]ghtest.Response{
+			"GET " + repoPath + "/issues/137/comments": ok(`[null]`),
+			"GET /user": ok(`{"login":"agent"}`),
+		}}
+		_, err := topology.LoadWith(context.Background(), newTestClient(t, f.transport(t)),
+			"L3DigitalNet", "example-repo", nil, 137, relation.PhasePostMerge, nil)
+		if !errors.Is(err, ghapi.ErrDecode) || !strings.Contains(err.Error(), "null entry") {
+			t.Fatalf("LoadWith(post-merge) error = %v, want ErrDecode naming the null entry", err)
+		}
+	})
 }

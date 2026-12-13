@@ -5,7 +5,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
+
+// malformedLineBytes bounds the quoted line in GHW-PR-STRUCTURAL-RELATIONSHIP-MALFORMED.
+// A declaration line is short by construction; 256 bytes shows any plausible mistake in
+// full while staying well inside safetext.FindingBytes with the surrounding text.
+const malformedLineBytes = 256
 
 // Relationship is the canonical governing-work relationship of FR-027. Exactly one is
 // declared per PR; RelationshipNone means the body declared none, which is itself the
@@ -309,7 +316,11 @@ func parseGoverningWork(lines []string, decl *Declaration) []Finding {
 		findings = append(findings, Finding{
 			Code: "GHW-PR-STRUCTURAL-RELATIONSHIP-MALFORMED", Phase: PhaseStructural,
 			Category: CategoryNeedsDefinition, Effect: EffectBlocksReady, Kind: KindPullRequest,
-			Message:     fmt.Sprintf("%q is not a canonical governing-work declaration", line),
+			// The line is PR-authored text of unbounded length; it is bounded (and
+			// sanitized) before quoting so one pasted line cannot swamp the finding or carry
+			// terminal control bytes into it.
+			Message: fmt.Sprintf("%q is not a canonical governing-work declaration",
+				safetext.Bound(line, malformedLineBytes)),
 			Remediation: "Use exactly `Final: #N`, `Supporting: #N`, or `Standalone`; other Issue references are informational only.",
 		})
 	}

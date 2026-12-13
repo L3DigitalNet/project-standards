@@ -36,7 +36,13 @@ func TestParseDispositionRecord(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			record, ok := relation.ParseDispositionRecord(tc.body)
-			if got := map[bool]string{true: record.Value, false: ""}[ok]; got != tc.want {
+			// want "" means REJECTED, asserted through ok — not an accepted record whose
+			// value happens to be empty, which a value-only comparison cannot tell apart.
+			switch {
+			case tc.want == "" && ok:
+				t.Errorf("ParseDispositionRecord(%q) accepted a record with value %q, want rejection",
+					tc.body, record.Value)
+			case tc.want != "" && (!ok || record.Value != tc.want):
 				t.Errorf("ParseDispositionRecord(%q) = %q (ok=%v), want %q", tc.body, record.Value, ok, tc.want)
 			}
 		})

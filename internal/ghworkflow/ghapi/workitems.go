@@ -9,6 +9,7 @@ package ghapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -241,24 +241,25 @@ func (c *Client) GetPullRequest(ctx context.Context, owner, repo string, number 
 // It reads the same evidence the Merge gate selects over — check runs, the workflow runs
 // when any run comes from GitHub Actions, and the commit statuses — and collapses it with
 // SummarizeCI, unpinned because no enforcement was read. A truncated or malformed read is
-// an error, never a smaller verdict (NFR-007). A 404 on any surface is "none reported".
+// an error, never a smaller verdict (NFR-007). A 404 on any surface is an error too: the
+// commit is known to exist, so a 404 means the evidence could not be read (EV6).
 func (c *Client) CIState(ctx context.Context, owner, repo, ref string) (string, error) {
 	if err := ValidateRef(ref); err != nil {
 		return CIUnknown, err
 	}
 	runs, err := c.ListCheckRunsForRef(ctx, owner, repo, ref)
-	if err != nil && !isNotFound(err) {
+	if err != nil {
 		return CIUnknown, err
 	}
 	var workflows []WorkflowRun
 	if NeedsWorkflowRuns(runs) {
 		workflows, err = c.ListWorkflowRunsForSHA(ctx, owner, repo, ref)
-		if err != nil && !isNotFound(err) {
+		if err != nil {
 			return CIUnknown, err
 		}
 	}
 	statuses, err := c.ListCommitStatusesForRef(ctx, owner, repo, ref)
-	if err != nil && !isNotFound(err) {
+	if err != nil {
 		return CIUnknown, err
 	}
 	return SummarizeCI(CheckEvidenceSet{
@@ -316,50 +317,60 @@ func (r CheckRun) SuiteID() int64 {
 	return r.CheckSuite.ID
 }
 
-// actionsAppSlug is the slug of the GitHub Actions app on every GitHub host. Its numeric
-// ID differs between github.com and GHES, so the slug is the stable identity.
-const actionsAppSlug = "github-actions"
+// actionsAppSlug and actionsAppID identify GitHub Actions. The slug is the same on every
+// GitHub host; the numeric ID is github.com's (GHES assigns its own). Either one marks a
+// run as an Actions run: trusting the slug alone let a run carrying the Actions app ID but
+// no slug pass as a non-Actions run and satisfy a pin with no workflow classification at
+// all (round 3, EV2).
+const (
+	actionsAppSlug = "github-actions"
+	actionsAppID   = 15368
+)
 
 // fromActions reports whether a run was produced by GitHub Actions, the only producer
 // whose runs can be tied to a workflow (and so to an event) through the Actions API.
-func (r CheckRun) fromActions() bool { return r.App != nil && r.App.Slug == actionsAppSlug }
+func (r CheckRun) fromActions() bool {
+	return r.App != nil && (r.App.Slug == actionsAppSlug || r.App.ID == actionsAppID)
+}
 
 // actionsJobPath matches the path of an Actions job URL, `/{owner}/{repo}/actions/runs/
 // {run_id}/job/{job_id}`, anchored so nothing can precede or follow it.
-var actionsJobPath = regexp.MustCompile(`^/([^/]+/[^/]+)/actions/runs/(\d+)/job/\d+/?$`)
+var actionsJobPath = regexp.MustCompile(`^/([^/]+/[^/]+)/actions/runs/(\d+)/job/(\d+)/?$`)
 
-// workflowRunID returns the Actions workflow-run ID a check run belongs to, 0 when it
-// cannot be established. The check-runs payload names no workflow run directly; the job
-// URL does, and it survives a re-run attempt that may move the run into a new check suite.
+// jobRunID returns the Actions workflow-run ID a check run's job URLs name: 0 with ok true
+// when the run carries no URL, and ok false when its URLs contradict the run itself.
 //
-// It is a fallback for an unmatched check suite and is held to the evaluated repository:
-// the URL must be on webHost and name repository, and when both URLs carry a run ID they
-// must agree. Otherwise a run whose suite matched nothing could be attached to an
-// arbitrary workflow run and supersede another workflow's failure (round 2, E7).
-func (r CheckRun) workflowRunID(repository, webHost string) int64 {
-	if repository == "" || webHost == "" {
-		return 0
-	}
+// The check-runs payload names no workflow run directly; the job URL does, and it survives
+// a re-run attempt that may move the run into a new check suite. Every URL present must be
+// on webHost, name the evaluated repository, and name this run as its job (an Actions job
+// ID is its check-run ID), and two URLs must agree. Anything else is a contradiction that
+// makes the run unclassifiable — never a silent "no association", which would let the
+// suite match alone vouch for a run whose own identity disagrees (round 2 E7, round 3 EV3).
+func (r CheckRun) jobRunID(repository, webHost string) (int64, bool) {
 	var found int64
 	for _, candidate := range []string{r.DetailsURL, r.HTMLURL} {
 		if candidate == "" {
 			continue
 		}
+		if repository == "" || webHost == "" {
+			return 0, false
+		}
 		parsed, err := url.Parse(candidate)
 		if err != nil || !strings.EqualFold(parsed.Host, webHost) {
-			return 0
+			return 0, false
 		}
 		match := actionsJobPath.FindStringSubmatch(parsed.Path)
 		if match == nil || !strings.EqualFold(match[1], repository) {
-			return 0
+			return 0, false
 		}
-		id, err := strconv.ParseInt(match[2], 10, 64)
-		if err != nil || (found != 0 && found != id) {
-			return 0
+		runID, runErr := strconv.ParseInt(match[2], 10, 64)
+		jobID, jobErr := strconv.ParseInt(match[3], 10, 64)
+		if runErr != nil || jobErr != nil || jobID != r.ID || (found != 0 && found != runID) {
+			return 0, false
 		}
-		found = id
+		found = runID
 	}
-	return found
+	return found, true
 }
 
 // startTime is StartedAt with GitHub's zero time (`0001-01-01T00:00:00Z`) read as absent:
@@ -385,8 +396,8 @@ func (c *Client) WebHost() string {
 // checkRunsPage is one page of the check-runs endpoint: a JSON object wrapping the list,
 // with the collection size the truncation guard compares against.
 type checkRunsPage struct {
-	TotalCount *int       `json:"total_count"`
-	CheckRuns  []CheckRun `json:"check_runs"`
+	TotalCount *int        `json:"total_count"`
+	CheckRuns  *[]CheckRun `json:"check_runs"`
 }
 
 // total and items satisfy getPagedEnvelope's type constraint; the generic instantiations
@@ -397,7 +408,7 @@ type checkRunsPage struct {
 func (p checkRunsPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[CheckRun, checkRunsPage] constraint.
-func (p checkRunsPage) items() []CheckRun { return p.CheckRuns }
+func (p checkRunsPage) items() ([]CheckRun, bool) { return derefItems(p.CheckRuns) }
 
 // derefTotal reports an envelope's `total_count` and whether the page carried one at all;
 // an absent total is an incomplete read, not a total of zero. Its only callers are the
@@ -409,6 +420,19 @@ func derefTotal(total *int) (int, bool) {
 		return 0, false
 	}
 	return *total, true
+}
+
+// derefItems reports an envelope's collection member and whether it was present and
+// non-null. `{"total_count":0,"statuses":null}` and a page with the member missing prove
+// nothing about the collection, so they are incomplete reads, not empty ones (EV4). Its
+// only callers are the items() constraint methods, which `unused` does not follow.
+//
+//nolint:unused // reached through the getPagedEnvelope constraint methods.
+func derefItems[T any](items *[]T) ([]T, bool) {
+	if items == nil || *items == nil {
+		return nil, false
+	}
+	return *items, true
 }
 
 // CombinedStatus is the commit-status surface external CI services write.
@@ -428,15 +452,15 @@ type CommitStatus struct {
 }
 
 type commitStatusPage struct {
-	TotalCount *int           `json:"total_count"`
-	Statuses   []CommitStatus `json:"statuses"`
+	TotalCount *int            `json:"total_count"`
+	Statuses   *[]CommitStatus `json:"statuses"`
 }
 
 //nolint:unused // satisfies the getPagedEnvelope[CommitStatus, commitStatusPage] constraint.
 func (p commitStatusPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[CommitStatus, commitStatusPage] constraint.
-func (p commitStatusPage) items() []CommitStatus { return p.Statuses }
+func (p commitStatusPage) items() ([]CommitStatus, bool) { return derefItems(p.Statuses) }
 
 // WorkflowRun is one GitHub Actions workflow run, carried only for the two facts the
 // check-runs payload cannot state: which workflow produced a check suite (so a newer run
@@ -450,15 +474,15 @@ type WorkflowRun struct {
 }
 
 type workflowRunsPage struct {
-	TotalCount   *int          `json:"total_count"`
-	WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+	TotalCount   *int           `json:"total_count"`
+	WorkflowRuns *[]WorkflowRun `json:"workflow_runs"`
 }
 
 //nolint:unused // satisfies the getPagedEnvelope[WorkflowRun, workflowRunsPage] constraint.
 func (p workflowRunsPage) total() (int, bool) { return derefTotal(p.TotalCount) }
 
 //nolint:unused // satisfies the getPagedEnvelope[WorkflowRun, workflowRunsPage] constraint.
-func (p workflowRunsPage) items() []WorkflowRun { return p.WorkflowRuns }
+func (p workflowRunsPage) items() ([]WorkflowRun, bool) { return derefItems(p.WorkflowRuns) }
 
 // ListCheckRunsForRef returns every check run for a commit, across every page.
 //
@@ -560,7 +584,7 @@ func SummarizeCI(evidence CheckEvidenceSet, required []RequiredCheck) string {
 	if len(evidence.Runs) == 0 && len(evidence.Statuses) == 0 {
 		return CIUnknown
 	}
-	var states []string
+	var states []CheckResult
 	for _, requirement := range required {
 		states = append(states, SelectRequiredCheck(requirement, evidence).State)
 	}
@@ -598,13 +622,17 @@ func SummarizeCI(evidence CheckEvidenceSet, required []RequiredCheck) string {
 	return verdict
 }
 
+// CheckResult is the effective state of one required check, as SelectRequiredCheck
+// reports it.
+type CheckResult string
+
 // Effective required-check states SelectRequiredCheck reports.
 const (
-	CheckPassing   = "passing"
-	CheckPending   = "pending"
-	CheckFailing   = "failing"
-	CheckMissing   = "missing"
-	CheckAmbiguous = "ambiguous"
+	CheckPassing   CheckResult = "passing"
+	CheckPending   CheckResult = "pending"
+	CheckFailing   CheckResult = "failing"
+	CheckMissing   CheckResult = "missing"
+	CheckAmbiguous CheckResult = "ambiguous"
 )
 
 // RequiredCheck is one required-check requirement as an enforcement authority states it.
@@ -617,7 +645,7 @@ type RequiredCheck struct {
 
 // CheckEvidence is the effective result for one required check.
 type CheckEvidence struct {
-	State string
+	State CheckResult
 	// Status and Conclusion are those of the run or status that decided State, in the
 	// check-run vocabulary, so a finding can quote what GitHub reported. They are
 	// descriptive only: State is the verdict, and a consumer must derive pass/fail from
@@ -682,7 +710,10 @@ func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvid
 		if run.Name != req.Context {
 			continue
 		}
-		if req.AppID != 0 && run.AppID() != req.AppID {
+		// A run with no app object stays a candidate even for a pinned requirement: its app
+		// is unknown, not different, so it is unclassifiable evidence (EV2) — never a free
+		// pass, and never silently filtered out when it reports a failure.
+		if req.AppID != 0 && run.App != nil && run.AppID() != req.AppID {
 			continue
 		}
 		candidates = append(candidates, run)
@@ -713,10 +744,16 @@ func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvid
 	}
 }
 
-// Classification of an Actions run against the workflow-runs read.
+// runClass is how one check run stands against the workflow-runs read.
+type runClass int
+
 const (
-	runEligible = iota
+	runEligible runClass = iota
 	runDispatched
+	// runUnclassified is evidence the tool cannot place: no app object, an Actions run
+	// with no identifiable workflow run, or identity that contradicts itself. It never
+	// satisfies a requirement, and when it reports anything but success it blocks one
+	// (see selectRuns).
 	runUnclassified
 )
 
@@ -750,31 +787,40 @@ func newWorkflowIndex(evidence CheckEvidenceSet) workflowIndex {
 	return index
 }
 
-// classify returns how an Actions run stands, and its workflow run when identified.
-// Non-Actions runs are always eligible; they have no workflow to look up.
-func (w workflowIndex) classify(run CheckRun) (WorkflowRun, int) {
+// classify returns how a run stands, and its workflow run when identified.
+//
+// A run with no app object is unclassifiable: it can be neither pinned nor screened. A
+// non-Actions run is eligible; it has no workflow to look up. An Actions run is eligible
+// only when exactly one consistent workflow-run record vouches for it — a conflicting
+// suite, a conflicting workflow-run ID (even beside a direct suite match), a job URL that
+// contradicts the run or names a different workflow run than its suite does, a missing
+// event, or workflow_id 0 (an unknown producer, never a shared one) all leave it
+// unclassifiable.
+func (w workflowIndex) classify(run CheckRun) (WorkflowRun, runClass) {
+	if run.App == nil {
+		return WorkflowRun{}, runUnclassified
+	}
 	if !run.fromActions() {
 		return WorkflowRun{}, runEligible
 	}
-	var found WorkflowRun
-	var ok bool
+	urlRun, consistent := run.jobRunID(w.repository, w.webHost)
 	suite := run.SuiteID()
-	if w.conflictSuite[suite] {
-		// Two disagreeing records claim this run's suite. The job URL must not settle it:
-		// that would pick one of the two records by a route the conflict already impeaches.
+	if !consistent || w.conflictSuite[suite] || (urlRun != 0 && w.conflictRun[urlRun]) {
 		return WorkflowRun{}, runUnclassified
 	}
+	var found WorkflowRun
+	var ok bool
 	if suite != 0 {
 		found, ok = w.bySuite[suite]
 	}
-	if !ok {
-		if id := run.workflowRunID(w.repository, w.webHost); id != 0 && !w.conflictRun[id] {
-			found, ok = w.byRun[id]
-		}
+	switch {
+	case ok && urlRun != 0 && found.ID != urlRun:
+		return WorkflowRun{}, runUnclassified
+	case !ok && urlRun != 0:
+		found, ok = w.byRun[urlRun]
 	}
 	switch {
-	case !ok, found.WorkflowID == 0, found.Event == "":
-		// workflow_id 0 is an unknown producer, never a producer every such run shares.
+	case !ok, w.conflictRun[found.ID], found.WorkflowID == 0, found.Event == "":
 		return WorkflowRun{}, runUnclassified
 	case found.Event == "workflow_dispatch":
 		return found, runDispatched
@@ -797,19 +843,33 @@ func producerKey(run CheckRun, workflow WorkflowRun) string {
 }
 
 // selectRuns reduces same-name candidates to one effective result.
+//
+// Unclassifiable evidence is asymmetric by design (round 3, EV1): an unclassifiable
+// success never counts, but an unclassifiable observation reporting anything else blocks
+// the requirement as AMBIGUOUS. Dropping it — as round 2 did whenever an eligible producer
+// remained — let an older classified success stand over a newer failure the tool merely
+// could not classify. Identified workflow_dispatch runs stay excluded in both directions.
 func selectRuns(candidates []CheckRun, index workflowIndex) CheckEvidence {
-	dispatched, unclassified := 0, 0
+	dispatched, unclassified, unclassifiedBlocking := 0, 0, 0
 	groups := map[string][]CheckRun{}
 	var keys []string
-	for _, run := range distinctRuns(candidates) {
+	runs, conflicted := distinctRuns(candidates)
+	for _, run := range runs {
 		workflow, class := index.classify(run)
+		if conflicted[run.ID] {
+			class = runUnclassified
+		}
 		switch class {
 		case runDispatched:
 			dispatched++
 			continue
 		case runUnclassified:
 			unclassified++
+			if runState(run) != CheckPassing {
+				unclassifiedBlocking++
+			}
 			continue
+		case runEligible:
 		}
 		key := producerKey(run, workflow)
 		if _, seen := groups[key]; !seen {
@@ -817,18 +877,24 @@ func selectRuns(candidates []CheckRun, index workflowIndex) CheckEvidence {
 		}
 		groups[key] = append(groups[key], run)
 	}
+	if unclassifiedBlocking > 0 {
+		return ambiguous(fmt.Sprintf("%d run(s) of this check report a non-success result but cannot be "+
+			"classified (no app, no identifiable workflow run, or contradictory identity); "+
+			"such evidence can neither satisfy the check nor be ignored", unclassifiedBlocking))
+	}
 	if len(keys) == 0 {
 		missing := CheckEvidence{State: CheckMissing}
 		switch {
 		case unclassified > 0:
-			missing.Detail = fmt.Sprintf("%d GitHub Actions run(s) could not be tied to their workflow run, "+
-				"so they cannot be told apart from workflow_dispatch runs", unclassified)
+			missing.Detail = fmt.Sprintf("%d run(s) could not be classified (no app, no identifiable "+
+				"workflow run, or contradictory identity), so they cannot be told apart from "+
+				"workflow_dispatch runs", unclassified)
 		case dispatched > 0:
 			missing.Detail = "only workflow_dispatch runs reported it, and those never satisfy a required check"
 		}
 		return missing
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	results := make([]CheckEvidence, 0, len(keys))
 	for _, key := range keys {
 		results = append(results, currentInProducer(groups[key]))
@@ -836,12 +902,18 @@ func selectRuns(candidates []CheckRun, index workflowIndex) CheckEvidence {
 	return combineProducers(results)
 }
 
-// distinctRuns keeps one observation per run ID. Overlapping pages can return a run twice
-// at two points in its life; the observation that is not yet passing wins (pending before
-// failing before passing), then a fixed field order, so the outcome never depends on which
-// copy was read first. Runs with no ID cannot be matched and are all kept.
-func distinctRuns(runs []CheckRun) []CheckRun {
+// distinctRuns keeps one observation per run ID and reports which IDs are conflicted.
+//
+// Overlapping pages can return a run twice at two points in its life. When the copies
+// differ only in progress (status, conclusion, times) the observation that is not yet
+// passing wins (pending before failing before passing), then a fixed field order, so the
+// outcome never depends on which copy was read first (round 2, E4). When they disagree on
+// anything that identifies the producer — app, suite, job URLs — the run is conflicted:
+// no copy is trustworthy, so selectRuns treats it as unclassifiable (round 3, EV3).
+// Runs with no ID cannot be matched and are all kept.
+func distinctRuns(runs []CheckRun) ([]CheckRun, map[int64]bool) {
 	chosen := map[int64]CheckRun{}
+	conflicted := map[int64]bool{}
 	var order []int64
 	var out []CheckRun
 	for _, run := range runs {
@@ -855,6 +927,9 @@ func distinctRuns(runs []CheckRun) []CheckRun {
 			chosen[run.ID] = run
 			continue
 		}
+		if producerIdentity(prior) != producerIdentity(run) {
+			conflicted[run.ID] = true
+		}
 		if worseObservation(run, prior) {
 			chosen[run.ID] = run
 		}
@@ -863,10 +938,20 @@ func distinctRuns(runs []CheckRun) []CheckRun {
 	for _, id := range order {
 		out = append(out, chosen[id])
 	}
-	return out
+	return out, conflicted
 }
 
-func stateRank(state string) int {
+// producerIdentity is every field of a run that ties it to a producer.
+func producerIdentity(run CheckRun) string {
+	slug := ""
+	if run.App != nil {
+		slug = run.App.Slug
+	}
+	return fmt.Sprintf("%t\x00%d\x00%s\x00%d\x00%s\x00%s",
+		run.App != nil, run.AppID(), slug, run.SuiteID(), run.DetailsURL, run.HTMLURL)
+}
+
+func stateRank(state CheckResult) int {
 	switch state {
 	case CheckPending:
 		return 0
@@ -892,7 +977,7 @@ func observationKey(run CheckRun) string {
 	return run.Status + "\x00" + run.Conclusion + "\x00" + started
 }
 
-func runState(run CheckRun) string {
+func runState(run CheckRun) CheckResult {
 	switch {
 	case run.Status != "completed":
 		return CheckPending
@@ -937,7 +1022,7 @@ func currentInProducer(runs []CheckRun) CheckEvidence {
 	if len(current) == 0 {
 		current, unordered = unordered, nil
 	}
-	sort.Slice(current, func(i, j int) bool { return current[i].ID > current[j].ID })
+	slices.SortFunc(current, func(a, b CheckRun) int { return cmp.Compare(b.ID, a.ID) })
 	chosen := runEvidence(current[0])
 	for _, run := range current[1:] {
 		if runState(run) != chosen.State {
@@ -993,10 +1078,10 @@ func ambiguous(detail string) CheckEvidence {
 // on encounter order or on IDs (round 2, E6). The latest dated statuses are current; an
 // undated (null or zero `created_at`) status never wins over a dated one; and if any
 // current or undated status disagrees with the rest the context is ambiguous.
-func selectStatus(context string, statuses []CommitStatus) CheckEvidence {
+func selectStatus(statusContext string, statuses []CommitStatus) CheckEvidence {
 	var dated, undated []CommitStatus
 	for _, status := range statuses {
-		if status.Context != context {
+		if status.Context != statusContext {
 			continue
 		}
 		if status.CreatedAt == nil || status.CreatedAt.IsZero() {
@@ -1024,6 +1109,12 @@ func selectStatus(context string, statuses []CommitStatus) CheckEvidence {
 		}
 		current = append(current, undated...)
 	}
+	// The reported status is fixed by a final tie-break on (state, ID), so two current
+	// statuses that agree on the verdict but differ in wording — `failure` and `error` —
+	// quote the same one whatever the response order (round 3, EV8).
+	slices.SortFunc(current, func(a, b CommitStatus) int {
+		return cmp.Or(cmp.Compare(a.State, b.State), cmp.Compare(a.ID, b.ID))
+	})
 	chosen := statusEvidence(current[0])
 	for _, status := range current[1:] {
 		if statusEvidence(status).State != chosen.State {
@@ -1093,6 +1184,18 @@ func getPaged[T any](ctx context.Context, c *Client, path string, query url.Valu
 		if err := requireJSONKind(body, '[', path); err != nil {
 			return nil, 0, false, err
 		}
+		// A `null` element decodes into a zero value without error — a rule with no type, a
+		// comment with no body — and would read as a real entry that says nothing. The
+		// elements are screened as raw JSON first so any null makes the read fail (EV5).
+		var raw []json.RawMessage
+		if err := json.Unmarshal(body, &raw); err != nil {
+			return nil, 0, false, fmt.Errorf("%w: the response for %s: %w", ErrDecode, path, err)
+		}
+		for _, element := range raw {
+			if string(bytes.TrimSpace(element)) == "null" {
+				return nil, 0, false, fmt.Errorf("%w: the response for %s holds a null entry", ErrDecode, path)
+			}
+		}
 		var chunk []T
 		if err := json.Unmarshal(body, &chunk); err != nil {
 			return nil, 0, false, fmt.Errorf("%w: the response for %s: %w", ErrDecode, path, err)
@@ -1134,13 +1237,18 @@ func requireJSONKind(body []byte, kind byte, path string) error {
 //
 // These reads decide required-check admission, so anything that makes the collection's
 // completeness unprovable is an incomplete read (ErrPaginationTruncated), never a smaller
-// answer: a page with no `total_count`, a `total_count` that changes between pages, an
-// entry with no ID (it can be neither de-duplicated nor counted), and fewer distinct IDs
-// than advertised. The last check is repeated here over distinct IDs because walkPages
-// compares the raw count, which overlapping pages can inflate past a real truncation.
+// answer: a page with no `total_count` or a negative one, a `total_count` that changes
+// between pages, a missing or null collection member, an entry with no ID (it can be
+// neither de-duplicated nor counted), and a distinct-ID count that differs from the
+// advertised total in EITHER direction (EV4). Equality is safe because the total is
+// already required to be identical on every page: with the collection size fixed, fewer
+// distinct IDs is truncation and more is an entry the server's own count does not cover,
+// and GitHub documents `total_count` on check runs, the combined status and workflow runs
+// as the size of exactly the collection being paged. The comparison is over distinct IDs
+// because walkPages compares the raw count, which overlapping pages can inflate.
 func getPagedEnvelope[T any, E interface {
 	total() (int, bool)
-	items() []T
+	items() ([]T, bool)
 }](ctx context.Context, c *Client, path string, query url.Values, id func(T) int64,
 ) ([]T, error) {
 	advertised, known := 0, false
@@ -1153,20 +1261,25 @@ func getPagedEnvelope[T any, E interface {
 			return nil, 0, false, fmt.Errorf("%w: the response for %s: %w", ErrDecode, path, err)
 		}
 		total, present := page.total()
+		entries, listed := page.items()
 		switch {
 		case !present:
 			return nil, 0, false, fmt.Errorf("%w: a page of %s carries no total_count", ErrPaginationTruncated, path)
+		case total < 0:
+			return nil, 0, false, fmt.Errorf("%w: a page of %s advertises a negative total_count", ErrPaginationTruncated, path)
+		case !listed:
+			return nil, 0, false, fmt.Errorf("%w: a page of %s carries no entry list", ErrPaginationTruncated, path)
 		case known && total != advertised:
 			return nil, 0, false, fmt.Errorf("%w: %s advertised %d entries on its first page and %d on a later one",
 				ErrPaginationTruncated, path, advertised, total)
 		}
 		advertised, known = total, true
-		for _, entry := range page.items() {
+		for _, entry := range entries {
 			if id(entry) == 0 {
 				return nil, 0, false, fmt.Errorf("%w: %s returned an entry with no id", ErrPaginationTruncated, path)
 			}
 		}
-		return page.items(), total, true, nil
+		return entries, total, true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -1175,7 +1288,7 @@ func getPagedEnvelope[T any, E interface {
 	for _, entry := range all {
 		distinct[id(entry)] = struct{}{}
 	}
-	if known && len(distinct) < advertised {
+	if known && len(distinct) != advertised {
 		return nil, fmt.Errorf("%w: %s advertised %d entries but %d distinct entries were returned across every page",
 			ErrPaginationTruncated, path, advertised, len(distinct))
 	}
@@ -1205,11 +1318,17 @@ func walkPages[T any](ctx context.Context, c *Client, path string, query url.Val
 		body, meta, err := c.get(ctx, next)
 		if err != nil && page > 1 {
 			// A failure after the first page is a truncated collection, whatever status
-			// carried it. The APIError is deliberately NOT wrapped: a 404 on page two would
-			// otherwise satisfy a caller's "404 means the resource does not exist" branch,
-			// discarding page one's evidence and reading as an empty, successful answer.
-			return nil, fmt.Errorf("%w: page %d of %s failed after earlier pages were read: %s",
-				ErrPaginationTruncated, page, path, err.Error())
+			// carried it. The underlying error stays wrapped beside ErrPaginationTruncated so
+			// callers still match ErrRateLimited, ErrUnauthorized, context.Canceled and
+			// context.DeadlineExceeded (EV9) — except a 404, which is flattened to text: it
+			// would otherwise satisfy a caller's "404 means the resource does not exist"
+			// branch, discarding page one's evidence as an empty, successful answer.
+			if isNotFound(err) {
+				return nil, fmt.Errorf("%w: page %d of %s failed after earlier pages were read: %s",
+					ErrPaginationTruncated, page, path, err.Error())
+			}
+			return nil, fmt.Errorf("%w: page %d of %s failed after earlier pages were read: %w",
+				ErrPaginationTruncated, page, path, err)
 		}
 		if err != nil {
 			return nil, err

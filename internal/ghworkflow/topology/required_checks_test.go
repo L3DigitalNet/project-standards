@@ -47,14 +47,26 @@ type run struct {
 	slug       string
 	suite      int64
 	wfRun      int64
-	// url overrides the details_url derived from wfRun.
-	url string
+	// url overrides the details_url derived from wfRun; htmlURL sets html_url.
+	url     string
+	htmlURL string
+	// noApp omits the app object entirely (round 3, EV2).
+	noApp bool
 }
 
 func (r run) json() map[string]any {
 	out := map[string]any{
 		"id": r.id, "name": r.name, "status": r.status, "check_suite": map[string]any{"id": r.suite},
-		"app": map[string]any{"id": r.app, "slug": r.slug},
+	}
+	if !r.noApp {
+		app := map[string]any{"id": r.app}
+		if r.slug != "" {
+			app["slug"] = r.slug
+		}
+		out["app"] = app
+	}
+	if r.htmlURL != "" {
+		out["html_url"] = r.htmlURL
 	}
 	if r.conclusion != "" {
 		out["conclusion"] = r.conclusion
@@ -137,6 +149,16 @@ type fixture struct {
 	pullState string
 }
 
+// distinctWorkflowRuns is the total a consistent server advertises: it counts each
+// workflow run once even when a fixture repeats an id to model conflicting records.
+func distinctWorkflowRuns(workflows []workflowRun) int {
+	seen := map[int64]bool{}
+	for _, w := range workflows {
+		seen[w.id] = true
+	}
+	return len(seen)
+}
+
 func pullJSON(number int) string {
 	return fmt.Sprintf(`{"number":%d,"node_id":"PR_%d","state":"open","draft":false,"body":"Standalone",
 		"base":{"ref":"main","sha":"base"},"head":{"ref":"topic-%d","sha":%q},"mergeable":true}`,
@@ -202,7 +224,7 @@ func (f fixture) transport(t *testing.T) *ghtest.Transport {
 		"GET " + repoPath + "/commits/" + headSHA + "/status": {Status: http.StatusOK,
 			Body: mustJSON(t, map[string]any{"state": "pending", "total_count": len(statuses), "statuses": statuses})},
 		"GET " + repoPath + "/actions/runs": {Status: http.StatusOK,
-			Body: mustJSON(t, map[string]any{"total_count": len(workflowsJSON), "workflow_runs": workflowsJSON})},
+			Body: mustJSON(t, map[string]any{"total_count": distinctWorkflowRuns(f.workflows), "workflow_runs": workflowsJSON})},
 	}
 	if len(f.rulesets) > 0 {
 		routes["GET "+repoPath+"/rules/branches/main"] = ghtest.Response{Status: http.StatusOK,
@@ -566,6 +588,11 @@ func TestRequiredCheckSelectionIsOrderIndependent(t *testing.T) {
 				// A clear case must show a passing effective entry for every requirement,
 				// not merely the absence of a finding.
 				if len(tc.want) == 0 {
+					// Without this, a loader that projected no requirements at all would
+					// pass the loop below vacuously.
+					if len(gate.Topology.PullRequest.RequiredChecks) == 0 {
+						t.Fatal("no effective required checks were projected for a clear case")
+					}
 					for _, check := range gate.Topology.PullRequest.RequiredChecks {
 						if check.Missing || check.Ambiguous || check.Status != "completed" {
 							t.Errorf("requirement %q is not effectively passing: %+v", check.Name, check)
@@ -696,7 +723,15 @@ func TestCISummaryAgreesWithMergeOnRequiredEvidence(t *testing.T) {
 				client := newTestClient(t, transport)
 				var pre *topology.Prefetched
 				if shared {
+					// The shared path is seeded the way summary seeds it, so the head is
+					// tied to its base and the column applies the same requirements Merge
+					// does (round 3, EV7) rather than selecting unpinned.
 					pre = topology.NewPrefetched()
+					pull, err := client.GetPullRequest(context.Background(), "L3DigitalNet", "example-repo", 137)
+					if err != nil {
+						t.Fatalf("GetPullRequest() error = %v", err)
+					}
+					pre.SeedOpenPullRequests([]ghapi.PullRequest{*pull})
 				}
 				state, err := topology.CIState(context.Background(), client, "L3DigitalNet", "example-repo", headSHA, pre)
 				if err != nil {
@@ -712,6 +747,9 @@ func TestCISummaryAgreesWithMergeOnRequiredEvidence(t *testing.T) {
 			}
 			if got := checkFindings(gate); !slices.Equal(got, tc.mergeCode) {
 				t.Errorf("Merge required-check findings = %v, want %v", got, tc.mergeCode)
+			}
+			if len(gate.Topology.PullRequest.RequiredChecks) == 0 {
+				t.Error("Merge projected no required checks, so the agreement above is vacuous")
 			}
 		})
 	}

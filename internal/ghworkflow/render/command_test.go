@@ -157,17 +157,21 @@ func newHarness(t *testing.T) *harness {
 		// fixture pull request reports check runs and the other falls back to commit
 		// statuses. Both paths are exercised by the same run.
 		repo + "/commits/aaa111/check-runs": {Status: http.StatusOK, Body: `{"total_count":1,
-			"check_runs":[{"id":1,"name":"go-check","status":"completed","conclusion":"success"}]}`},
+			"check_runs":[{"id":1,"name":"go-check","status":"completed","conclusion":"success",
+			"app":{"id":4242,"slug":"external-ci"}}]}`},
+		repo + "/commits/aaa111/status":     {Status: http.StatusOK, Body: `{"state":"pending","total_count":0,"statuses":[]}`},
 		repo + "/commits/bbb222/check-runs": {Status: http.StatusOK, Body: `{"total_count":0,"check_runs":[]}`},
 		repo + "/commits/bbb222/status": {Status: http.StatusOK, Body: `{"state":"failure","total_count":1,
 			"statuses":[{"id":2,"context":"ci/external","state":"failure","created_at":"2026-08-01T00:00:00Z"}]}`},
 		repo + "/commits/ccc333/check-runs": {Status: http.StatusOK, Body: `{"total_count":1,
-			"check_runs":[{"id":3,"name":"go-check","status":"completed","conclusion":"success"}]}`},
-		repo + "/issues/12": {Status: http.StatusOK, Body: issue12},
-		repo + "/issues/14": {Status: http.StatusOK, Body: issue14},
-		repo + "/pulls/21":  {Status: http.StatusOK, Body: pull21},
-		repo + "/pulls/22":  {Status: http.StatusOK, Body: pull22},
-		repo + "/pulls/23":  {Status: http.StatusOK, Body: pull23},
+			"check_runs":[{"id":3,"name":"go-check","status":"completed","conclusion":"success",
+			"app":{"id":4242,"slug":"external-ci"}}]}`},
+		repo + "/commits/ccc333/status": {Status: http.StatusOK, Body: `{"state":"pending","total_count":0,"statuses":[]}`},
+		repo + "/issues/12":             {Status: http.StatusOK, Body: issue12},
+		repo + "/issues/14":             {Status: http.StatusOK, Body: issue14},
+		repo + "/pulls/21":              {Status: http.StatusOK, Body: pull21},
+		repo + "/pulls/22":              {Status: http.StatusOK, Body: pull22},
+		repo + "/pulls/23":              {Status: http.StatusOK, Body: pull23},
 		// The repository's merge settings are one read for the whole run; branch
 		// enforcement is deliberately left unrouted, so the 404 exercises the
 		// "protection exists but names nothing" path rather than an unknown-evidence one.
