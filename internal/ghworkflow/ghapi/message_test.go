@@ -190,3 +190,140 @@ func TestMergeResultMessageIsBounded(t *testing.T) {
 		t.Errorf("Message = %q, want the escape sequence encoded", result.Message)
 	}
 }
+
+// #265 B5: the untyped branch is bounded on its own path — every fixture above carries a
+// type, so removing this branch's bound would otherwise go unnoticed.
+func TestGraphQLUntypedErrorIsBounded(t *testing.T) {
+	t.Parallel()
+
+	body, err := json.Marshal(map[string]any{"data": nil, "errors": []map[string]string{
+		{"message": "\x1b[2J" + strings.Repeat("u", 5000)},
+	}})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+		"POST /graphql": {Status: http.StatusOK, Body: string(body)},
+	}}
+	err = newClient(t, transport).MarkPullRequestReady(context.Background(), "PR_kwABC")
+	var gqlErr *ghapi.GraphQLError
+	if !errors.As(err, &gqlErr) || len(gqlErr.Messages) != 1 {
+		t.Fatalf("MarkPullRequestReady() error = %v, want one GraphQL error", err)
+	}
+	if want := "�[2J" + strings.Repeat("u", messageBudget-len("�[2J")) + ellipsis; gqlErr.Messages[0] != want {
+		t.Errorf("message = %q, want the encoded prefix cut to the budget", gqlErr.Messages[0])
+	}
+}
+
+// The cap keeps the first errors GitHub reported, in its order: the first is usually the
+// cause and the rest its consequences.
+func TestGraphQLErrorKeepsTheFirstMessagesInOrder(t *testing.T) {
+	t.Parallel()
+
+	errs := make([]map[string]string, 8)
+	for i := range errs {
+		errs[i] = map[string]string{"message": fmt.Sprintf("error %d", i)}
+	}
+	body, err := json.Marshal(map[string]any{"data": nil, "errors": errs})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+		"POST /graphql": {Status: http.StatusOK, Body: string(body)},
+	}}
+	err = newClient(t, transport).MarkPullRequestReady(context.Background(), "PR_kwABC")
+	want := "the GitHub GraphQL API returned errors: error 0; error 1; error 2; error 3; error 4 (and 3 more)"
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
+// A GraphQLError assembled outside the client still renders within budget, because
+// Error() re-applies both bounds instead of trusting its fields.
+func TestGraphQLErrorRenderingIsBoundedForAnyValue(t *testing.T) {
+	t.Parallel()
+
+	messages := make([]string, 40)
+	for i := range messages {
+		messages[i] = strings.Repeat("z", 3000)
+	}
+	text := (&ghapi.GraphQLError{Messages: messages}).Error()
+	if !strings.HasSuffix(text, " (and 35 more)") {
+		t.Errorf("Error() does not report the 35 messages past the cap: %q", text[len(text)-40:])
+	}
+	if limit := 64 + 5*(messageBudget+len(ellipsis)+2) + 16; len(text) > limit {
+		t.Errorf("Error() is %d bytes, want at most %d", len(text), limit)
+	}
+}
+
+// #265 B3: a rejected login is echoed in the refusal, and the value is by definition not
+// a valid login — a hostile /user answer can be any length and carry any bytes.
+func TestRejectedLoginIsBoundedInTheRefusal(t *testing.T) {
+	t.Parallel()
+
+	transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+		"GET /user": {Status: http.StatusOK, Body: jsonLogin(t, "x\nFORGED "+strings.Repeat("l", 5000))},
+	}}
+	_, err := newClient(t, transport).AuthenticatedLogin(context.Background())
+	if !errors.Is(err, ghapi.ErrInvalidIdentity) {
+		t.Fatalf("AuthenticatedLogin() error = %v, want ErrInvalidIdentity", err)
+	}
+	if text := err.Error(); len(text) > 400 || strings.Contains(text, "\n") {
+		t.Errorf("refusal is %d bytes or carries a newline: %q", len(text), text)
+	}
+}
+
+func jsonLogin(t *testing.T, login string) string {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"login": login})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	return string(body)
+}
+
+// #265 B3: a refused or unusable pagination link is quoted in the error, and the Link
+// header is server-controlled text of any length.
+func TestPaginationLinkIsBoundedInTheRefusal(t *testing.T) {
+	t.Parallel()
+
+	for name, target := range map[string]string{
+		"off origin": "https://exfiltrate.test/" + strings.Repeat("p", 5000),
+		// url.Parse's own error quotes the whole input; only its cause may be relayed.
+		"unparsable": "https://api.github.test/%zz" + strings.Repeat("p", 5000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+				"GET " + typesPath: {Status: http.StatusOK, Body: "[]",
+					Header: http.Header{"Link": []string{"<" + target + `>; rel="next"`}}},
+			}}
+			_, err := newClient(t, transport).ListIssueTypes(context.Background(), "L3DigitalNet")
+			if err == nil {
+				t.Fatal("ListIssueTypes() = nil, want the pagination link refused")
+			}
+			if text := err.Error(); len(text) > 500 {
+				t.Errorf("error is %d bytes, want the link bounded: %q", len(text), text[:120])
+			}
+		})
+	}
+}
+
+// APIError.URL can be a server-supplied pagination link; Error() bounds it for display
+// while the field keeps the original for any caller that inspects it.
+func TestAPIErrorURLIsBoundedForDisplay(t *testing.T) {
+	t.Parallel()
+
+	long := "https://api.github.test/next?" + strings.Repeat("q", 5000)
+	apiErr := &ghapi.APIError{Status: http.StatusForbidden, URL: long, Message: "denied"}
+	if text := apiErr.Error(); len(text) > 300 {
+		t.Errorf("Error() is %d bytes, want the URL bounded", len(text))
+	}
+	if apiErr.URL != long {
+		t.Error("Error() altered the URL field, which must keep the original")
+	}
+	reqErr := &ghapi.RequestError{Method: http.MethodPatch, Status: http.StatusForbidden, URL: long, Message: "denied"}
+	if text := reqErr.Error(); len(text) > 300 {
+		t.Errorf("RequestError.Error() is %d bytes, want the URL bounded", len(text))
+	}
+}

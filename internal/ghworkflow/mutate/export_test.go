@@ -18,3 +18,7 @@ var LandingProofCommandForTest = landingProofCommand
 // RecordedDispositionsForTest exposes the write path's record reader so the shared-parser
 // table test can feed `close --pr` and the read-path gate the same comments (#264).
 var RecordedDispositionsForTest = recordedDispositions
+
+// LandingProofMessageForTest exposes the whole landing-proof step message, whose path cap
+// and refusal of unprintable refs are part of the same operator contract.
+var LandingProofMessageForTest = landingProofMessage

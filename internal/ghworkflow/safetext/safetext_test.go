@@ -23,8 +23,12 @@ func TestSanitizeText(t *testing.T) {
 		{"truncated multi-byte sequence", "cut \xe2\x82", "cut �"},
 		{"invalid byte adjoining a control joins its run", "a\xff\x1bb", "a�b"},
 		// A well-formed U+FFFD decodes to the same rune as an invalid byte; it is text,
-		// not damage, and must survive.
+		// not damage, and must survive. Alone it cannot tell preservation from
+		// replacement (both print one U+FFFD), so the second case puts it next to an
+		// invalid byte: kept, it stays a separate rune before the marker; treated as
+		// unsafe, it would merge into the marker's run and leave one.
 		{"literal replacement character is kept", "a\ufffdb", "a\ufffdb"},
+		{"literal replacement character is not merged into a run", "a\ufffd\xffb", "a\ufffd\ufffdb"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

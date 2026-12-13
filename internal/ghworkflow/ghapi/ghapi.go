@@ -24,7 +24,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
@@ -44,11 +43,6 @@ const (
 	maxPages = 50
 	// maxResponseBytes bounds a single response body for the same reason.
 	maxResponseBytes = 8 << 20
-	// maxMessageBytes bounds every remote-supplied message this package relays (see
-	// boundedMessage): a JSON `message`, a raw non-JSON body, a GraphQL error, and the
-	// message of a 2xx merge that did not merge. A cut adds the 3-byte "…", so one
-	// relayed message is at most maxMessageBytes+3 bytes; the tests pin that budget.
-	maxMessageBytes = 200
 	// requestTimeout keeps an unreachable API a precondition failure rather than a hang.
 	requestTimeout = 30 * time.Second
 )
@@ -91,7 +85,9 @@ type APIError struct {
 
 // Error renders the failed request the way the operator would reproduce it.
 func (e *APIError) Error() string {
-	return fmt.Sprintf("GET %s: %d %s", e.URL, e.Status, e.Message)
+	// URL can be a server-supplied pagination link (same-origin, but otherwise
+	// unconstrained), so it is bounded for display; the field keeps the original.
+	return fmt.Sprintf("GET %s: %d %s", safetext.Bound(e.URL, safetext.FragmentBytes), e.Status, e.Message)
 }
 
 // Unwrap classifies credential rejections so callers can report an authentication
@@ -282,7 +278,15 @@ func (c *Client) nextPageURL(header string) (string, error) {
 	}
 	next, err := url.Parse(target)
 	if err != nil {
-		return "", fmt.Errorf("the pagination link %q is not a usable URL: %w", target, err)
+		// url.Parse's own error quotes the whole input, so only its cause is relayed —
+		// wrapping err would print the unbounded link a second time.
+		cause := err
+		var parseErr *url.Error
+		if errors.As(err, &parseErr) {
+			cause = parseErr.Err
+		}
+		return "", fmt.Errorf("the pagination link %q is not a usable URL: %w",
+			safetext.Bound(target, safetext.FragmentBytes), cause)
 	}
 	base, err := url.Parse(c.baseURL)
 	if err != nil {
@@ -291,7 +295,8 @@ func (c *Client) nextPageURL(header string) (string, error) {
 	resolved := base.ResolveReference(next)
 	if !strings.EqualFold(resolved.Scheme, base.Scheme) || originHost(resolved) != originHost(base) {
 		return "", fmt.Errorf("%w: refusing the pagination link %q: it leaves the API origin %s://%s, "+
-			"where the request's credentials belong", ErrPaginationRefused, target, base.Scheme, base.Host)
+			"where the request's credentials belong", ErrPaginationRefused,
+			safetext.Bound(target, safetext.FragmentBytes), base.Scheme, base.Host)
 	}
 	return resolved.String(), nil
 }
@@ -314,31 +319,12 @@ func originHost(u *url.URL) string {
 	return net.JoinHostPort(host, port)
 }
 
-// boundedMessage is the single encode-and-bound step every remote-supplied error string
-// passes through: sanitized so a hostile body cannot repaint a terminal or an envelope,
-// and truncated so an unbounded response cannot fill the operator's screen or a log with
-// text the tool merely relayed. Both properties are required of every such string, so
-// callers use this rather than the sanitizer alone.
-//
-// It stays unexported on purpose: the bound is applied where a response is decoded, in
-// this package, so no caller outside it holds remote text that has not been through it.
-// The result is always valid UTF-8, because SanitizeText replaces invalid bytes; the
-// rune-boundary cut below depends on that, since it only avoids splitting a sequence
-// and cannot repair one that was already broken.
-func boundedMessage(text string) string {
-	text = safetext.SanitizeText(text)
-	if len(text) <= maxMessageBytes {
-		return text
-	}
-	// Cutting at a fixed byte offset can land inside a multi-byte rune, and the half rune
-	// prints as U+FFFD: the operator reads corruption where the tool meant to show a
-	// truncated message. Back up to a rune boundary first.
-	cut := maxMessageBytes
-	for cut > 0 && !utf8.RuneStart(text[cut]) {
-		cut--
-	}
-	return text[:cut] + "…"
-}
+// boundedMessage is the encode-and-bound step every remote-supplied message passes
+// through: safetext.Bound at safetext.MessageBytes (see safetext/bound.go for the
+// budget table and why sanitizing precedes the cut). It is applied where a response is
+// decoded, in this package, so no caller outside it holds remote message text that has
+// not been through it.
+func boundedMessage(text string) string { return safetext.Bound(text, safetext.MessageBytes) }
 
 // apiMessage extracts GitHub's own error text, falling back to a bounded excerpt so a
 // stray HTML error page cannot flood the operator's terminal.

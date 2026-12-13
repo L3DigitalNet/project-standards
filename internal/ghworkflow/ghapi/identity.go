@@ -25,6 +25,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // ErrInvalidIdentity marks every value refused by this file, so a caller can classify an
@@ -52,20 +54,26 @@ func ValidateLogin(login string) error {
 	}
 	if len(login) > maxLoginLength {
 		return fmt.Errorf("%w: the GitHub login %q is longer than %d characters",
-			ErrInvalidIdentity, login, maxLoginLength)
+			ErrInvalidIdentity, rejected(login), maxLoginLength)
 	}
 	if strings.HasPrefix(login, "-") || strings.HasSuffix(login, "-") || strings.Contains(login, "--") {
 		return fmt.Errorf("%w: the GitHub login %q must not begin, end, or run two hyphens together",
-			ErrInvalidIdentity, login)
+			ErrInvalidIdentity, rejected(login))
 	}
 	for _, r := range login {
 		if !isLoginRune(r) {
 			return fmt.Errorf("%w: the GitHub login %q may contain only letters, digits, and hyphens",
-				ErrInvalidIdentity, login)
+				ErrInvalidIdentity, rejected(login))
 		}
 	}
 	return nil
 }
+
+// rejected bounds a rejected identity value for its refusal message, which quotes it with
+// %q. The value is by definition invalid — a login may be a 5 KB /user answer, a ref a
+// remote branch name — so it passes safetext.Bound at the fragment budget rather than
+// being echoed whole; %q alone escapes controls but bounds nothing.
+func rejected(value string) string { return safetext.Bound(value, safetext.FragmentBytes) }
 
 // ValidateRepositoryName accepts a GitHub repository name and rejects everything else.
 //
@@ -79,15 +87,15 @@ func ValidateRepositoryName(name string) error {
 	}
 	if len(name) > maxRepositoryNameLength {
 		return fmt.Errorf("%w: the repository name %q is longer than %d characters",
-			ErrInvalidIdentity, name, maxRepositoryNameLength)
+			ErrInvalidIdentity, rejected(name), maxRepositoryNameLength)
 	}
 	if name == "." || name == ".." {
-		return fmt.Errorf("%w: %q is a path segment, not a repository name", ErrInvalidIdentity, name)
+		return fmt.Errorf("%w: %q is a path segment, not a repository name", ErrInvalidIdentity, rejected(name))
 	}
 	for _, r := range name {
 		if !isLoginRune(r) && r != '_' && r != '.' {
 			return fmt.Errorf("%w: the repository name %q may contain only letters, digits, "+
-				"hyphens, underscores, and dots", ErrInvalidIdentity, name)
+				"hyphens, underscores, and dots", ErrInvalidIdentity, rejected(name))
 		}
 	}
 	return nil
@@ -106,18 +114,18 @@ func ValidateHost(host string) error {
 		return fmt.Errorf("%w: an empty host", ErrInvalidIdentity)
 	}
 	if strings.ContainsAny(host, "@/\\ \t?#") {
-		return fmt.Errorf("%w: the host %q is not a bare hostname", ErrInvalidIdentity, host)
+		return fmt.Errorf("%w: the host %q is not a bare hostname", ErrInvalidIdentity, rejected(host))
 	}
 	for _, label := range strings.Split(host, ".") {
 		if label == "" {
-			return fmt.Errorf("%w: the host %q has an empty label", ErrInvalidIdentity, host)
+			return fmt.Errorf("%w: the host %q has an empty label", ErrInvalidIdentity, rejected(host))
 		}
 		if strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
-			return fmt.Errorf("%w: the host %q has a label bounded by a hyphen", ErrInvalidIdentity, host)
+			return fmt.Errorf("%w: the host %q has a label bounded by a hyphen", ErrInvalidIdentity, rejected(host))
 		}
 		for _, r := range label {
 			if !isLoginRune(r) {
-				return fmt.Errorf("%w: the host %q contains %q", ErrInvalidIdentity, host, r)
+				return fmt.Errorf("%w: the host %q contains %q", ErrInvalidIdentity, rejected(host), r)
 			}
 		}
 	}
@@ -138,25 +146,25 @@ func ValidateRef(ref string) error {
 		return fmt.Errorf("%w: an empty ref", ErrInvalidIdentity)
 	}
 	if strings.HasSuffix(ref, "/") {
-		return fmt.Errorf("%w: the ref %q must not end in a slash", ErrInvalidIdentity, ref)
+		return fmt.Errorf("%w: the ref %q must not end in a slash", ErrInvalidIdentity, rejected(ref))
 	}
 	if strings.HasSuffix(ref, ".lock") {
-		return fmt.Errorf("%w: the ref %q must not end in .lock", ErrInvalidIdentity, ref)
+		return fmt.Errorf("%w: the ref %q must not end in .lock", ErrInvalidIdentity, rejected(ref))
 	}
 	if strings.Contains(ref, "..") {
-		return fmt.Errorf("%w: the ref %q must not contain a .. sequence", ErrInvalidIdentity, ref)
+		return fmt.Errorf("%w: the ref %q must not contain a .. sequence", ErrInvalidIdentity, rejected(ref))
 	}
 	if strings.Contains(ref, "@{") {
-		return fmt.Errorf("%w: the ref %q must not contain @{", ErrInvalidIdentity, ref)
+		return fmt.Errorf("%w: the ref %q must not contain @{", ErrInvalidIdentity, rejected(ref))
 	}
 	for _, segment := range strings.Split(ref, "/") {
 		if segment == "." || segment == ".." {
-			return fmt.Errorf("%w: the ref %q has a %q path segment", ErrInvalidIdentity, ref, segment)
+			return fmt.Errorf("%w: the ref %q has a %q path segment", ErrInvalidIdentity, rejected(ref), segment)
 		}
 	}
 	for _, r := range ref {
 		if r < 0x20 || r == 0x7f || strings.ContainsRune(" ~^:?*[\\", r) {
-			return fmt.Errorf("%w: the ref %q contains %q", ErrInvalidIdentity, ref, r)
+			return fmt.Errorf("%w: the ref %q contains %q", ErrInvalidIdentity, rejected(ref), r)
 		}
 	}
 	return nil

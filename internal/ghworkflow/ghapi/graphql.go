@@ -29,6 +29,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // graphqlPath is the endpoint every query and mutation below posts to.
@@ -39,8 +41,9 @@ const graphqlPath = "/graphql"
 // response near the 8 MiB read cap can carry tens of thousands of them; the cap is what
 // makes the joined Error() text bounded in total (#265). Every request this tool sends
 // is a single operation, so five leaves room for its real errors; the count of any
-// beyond the cap is still reported through GraphQLError.Omitted.
-const maxGraphQLErrors = 5
+// beyond the cap is still reported through GraphQLError.Omitted. The value lives in the
+// safetext budget table with the other relay budgets.
+const maxGraphQLErrors = safetext.RelayedErrors
 
 // Merge methods, in the spelling each API surface demands: REST takes the lowercase form
 // in its request body, GraphQL takes the uppercase enum. Callers use the REST spelling and
@@ -113,10 +116,18 @@ type GraphQLError struct {
 	Omitted  int
 }
 
+// Error re-applies both bounds rather than trusting the fields, so a GraphQLError built
+// or extended outside graphql() still renders within budget; for one built there, both
+// steps are no-ops (the encoder is idempotent).
 func (e *GraphQLError) Error() string {
-	text := "the GitHub GraphQL API returned errors: " + strings.Join(e.Messages, "; ")
-	if e.Omitted > 0 {
-		text += fmt.Sprintf(" (and %d more)", e.Omitted)
+	shown := e.Messages[:min(len(e.Messages), maxGraphQLErrors)]
+	bounded := make([]string, len(shown))
+	for i, message := range shown {
+		bounded[i] = boundedMessage(message)
+	}
+	text := "the GitHub GraphQL API returned errors: " + strings.Join(bounded, "; ")
+	if omitted := e.Omitted + len(e.Messages) - len(shown); omitted > 0 {
+		text += fmt.Sprintf(" (and %d more)", omitted)
 	}
 	return text
 }

@@ -167,7 +167,7 @@ func WriteEnvelope(env Envelope, mode OutputMode, e *Env) error {
 	if env.Steps == nil {
 		env.Steps = []Step{}
 	}
-	env = sanitizeEnvelope(env)
+	env = SanitizeEnvelope(env)
 	if mode == OutputJSON {
 		encoded, err := MarshalJSON(env)
 		if err != nil {
@@ -179,7 +179,10 @@ func WriteEnvelope(env Envelope, mode OutputMode, e *Env) error {
 	return writeHumanEnvelope(env, e.Stdout)
 }
 
-// sanitizeEnvelope encodes every free-text member of the envelope through safetext.
+// SanitizeEnvelope encodes and bounds every free-text member of the envelope through
+// safetext. WriteEnvelope applies it; a composite JSON document that embeds an Envelope
+// and is marshaled directly (render.ReceiptDocument, render.SummaryDocument) must apply
+// it itself, or its findings and steps reach JSON consumers unencoded.
 //
 // This is the envelope's own boundary against untrusted GitHub text, and it is the last
 // one: a finding message may quote an issue title, a PR body, or — through a step message
@@ -191,25 +194,30 @@ func WriteEnvelope(env Envelope, mode OutputMode, e *Env) error {
 // Both output modes are covered, and JSON deliberately so: a consumer piping the envelope
 // through `jq` into a terminal is exactly as exposed as the human view.
 //
+// Each member is also bounded, at the budgets in safetext/bound.go: a finding can quote
+// pull-request text no upstream layer bounds (a malformed governing declaration), and a
+// step can carry remote file names. The budgets sit far above any tool-authored text, so
+// ordinary output is unchanged; a cut means a remote value was hostile or broken.
+//
 // The copy is not optional. Findings and Steps are slices the caller still owns, so
 // writing sanitized values in place would mutate the caller's findings — the ones a
 // command may go on to test or re-render. Codes, categories, kinds, and numbers are left
 // alone: they come from this tool's own closed vocabularies, never from GitHub.
-func sanitizeEnvelope(env Envelope) Envelope {
-	env.Target.Repository = safetext.SanitizeText(env.Target.Repository)
-	env.Target.URL = safetext.SanitizeText(env.Target.URL)
+func SanitizeEnvelope(env Envelope) Envelope {
+	env.Target.Repository = safetext.Bound(env.Target.Repository, safetext.FragmentBytes)
+	env.Target.URL = safetext.Bound(env.Target.URL, safetext.FragmentBytes)
 
 	findings := make([]Finding, len(env.Findings))
 	for i, finding := range env.Findings {
-		finding.Message = safetext.SanitizeText(finding.Message)
-		finding.Remediation = safetext.SanitizeText(finding.Remediation)
+		finding.Message = safetext.Bound(finding.Message, safetext.FindingBytes)
+		finding.Remediation = safetext.Bound(finding.Remediation, safetext.FindingBytes)
 		findings[i] = finding
 	}
 	env.Findings = findings
 
 	steps := make([]Step, len(env.Steps))
 	for i, step := range env.Steps {
-		step.Message = safetext.SanitizeText(step.Message)
+		step.Message = safetext.Bound(step.Message, safetext.StepBytes)
 		steps[i] = step
 	}
 	env.Steps = steps

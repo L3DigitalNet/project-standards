@@ -8,6 +8,7 @@ import (
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/topology"
 )
 
@@ -94,23 +95,29 @@ func IssueItem(issue ghapi.Issue) WorkItem { return issueItem(issue) }
 
 // issueItem projects one API issue onto the render model.
 //
-// Every string that originates with a GitHub author — title, Issue Type name, and each
-// Issue Field name and value — is passed through SanitizeText here, at the single point
-// where untrusted text enters the model. Sanitizing on ingestion rather than in each
-// renderer is what makes the human view and the JSON envelope carry identical bytes;
-// see safetext.go for what the encoding removes and why.
+// Every display string that originates with GitHub — title, Issue Type name, each Issue
+// Field name and value, the html_url, and the native state and reason — is passed
+// through safetext.Bound here, at the single point where remote text enters the model.
+// Sanitizing on ingestion rather than in each renderer is what makes the human receipt
+// and the JSON document carry identical bytes; see safetext for what the encoding
+// removes and the budget each value spends.
+//
+// Bounding the state is safe for the decisions made on it (render/findings.go and the
+// gates compare it with "open" and "closed"): the encoding only ever replaces or cuts,
+// so it cannot turn a value that is not one of those into one that is, and a genuine
+// value is unchanged.
 func issueItem(issue ghapi.Issue) WorkItem {
 	item := WorkItem{
 		Kind:                  KindIssue,
 		Number:                issue.Number,
-		Title:                 SanitizeText(issue.Title),
-		URL:                   issue.HTMLURL,
-		State:                 issue.State,
-		StateReason:           issue.StateReason,
+		Title:                 safetext.Bound(issue.Title, safetext.FieldBytes),
+		URL:                   safetext.Bound(issue.HTMLURL, safetext.FragmentBytes),
+		State:                 safetext.Bound(issue.State, safetext.FragmentBytes),
+		StateReason:           safetext.Bound(issue.StateReason, safetext.FragmentBytes),
 		HasAcceptanceCriteria: hasAcceptanceCriteria(issue.Body),
 	}
 	if issue.Type != nil {
-		item.Type = SanitizeText(issue.Type.Name)
+		item.Type = safetext.Bound(issue.Type.Name, safetext.FieldBytes)
 	}
 	for _, value := range issue.FieldValues {
 		display := value.Display()
@@ -120,7 +127,7 @@ func issueItem(issue ghapi.Issue) WorkItem {
 		if item.Fields == nil {
 			item.Fields = map[string]string{}
 		}
-		item.Fields[SanitizeText(value.Name)] = SanitizeText(display)
+		item.Fields[safetext.Bound(value.Name, safetext.FieldBytes)] = safetext.Bound(display, safetext.FieldBytes)
 	}
 	return item
 }
@@ -143,9 +150,9 @@ func pullItem(ctx context.Context, client *ghapi.Client, repo Repository, pull g
 	item := WorkItem{
 		Kind:   KindPullRequest,
 		Number: pull.Number,
-		Title:  SanitizeText(pull.Title),
-		URL:    pull.HTMLURL,
-		State:  pull.State,
+		Title:  safetext.Bound(pull.Title, safetext.FieldBytes),
+		URL:    safetext.Bound(pull.HTMLURL, safetext.FragmentBytes),
+		State:  safetext.Bound(pull.State, safetext.FragmentBytes),
 		Draft:  pull.Draft,
 		Merged: pull.IsMerged(),
 		CI:     ci,

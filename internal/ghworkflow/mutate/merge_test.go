@@ -57,9 +57,16 @@ func TestMergeBoundsAnUnmergedResponseMessage(t *testing.T) {
 			len(mergeStep.Message), mergeStep.Message)
 	}
 
+	// The remote reason must survive in bounded form, not be dropped: an empty or
+	// generic message would satisfy the size check while telling the operator nothing.
 	stderr := f.h.stderr.String()
 	if len(stderr) > bound || !strings.Contains(stderr, "did not merge") {
 		t.Errorf("stderr is %d bytes, want the bounded refusal: %q", len(stderr), stderr)
+	}
+	relayed := "\ufffd[2J" + strings.Repeat("m", 200-len("\ufffd[2J")) + "…"
+	if !strings.Contains(stderr, relayed) || !strings.Contains(mergeStep.Message, relayed) {
+		t.Errorf("the bounded reason %q is missing from stderr %q or the step %q",
+			relayed, stderr, mergeStep.Message)
 	}
 	if strings.Contains(stderr, "\x1b") || !utf8.ValidString(stderr) {
 		t.Errorf("stderr = %q, want the relayed message encoded and valid UTF-8", stderr)

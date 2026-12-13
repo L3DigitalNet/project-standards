@@ -252,17 +252,18 @@ func Run(ctx context.Context, env *Env, args []string) int {
 }
 
 // sanitizeErrorText is stderr's boundary against untrusted text, the counterpart of
-// sanitizeEnvelope for the error line. A returned error can wrap remote text — an API
+// SanitizeEnvelope for the error line. A returned error can wrap remote text — an API
 // error body, a GraphQL error, a merge refusal message — and the error line is written outside the envelope, so without this an ESC or bidi payload in
 // that text reaches the terminal unencoded (#265).
 //
 // Lines are sanitized one at a time, keeping the newlines between them: some errors this
 // tool composes are deliberately multi-line (terminal.go's convergence failure), and
-// sanitizing the whole string would fold them into one line joined by markers. That
-// leaves a newline inside remote text unencoded only if it reached here unsanitized,
-// which every ghapi path prevents by bounding and sanitizing at decode time. Length is
-// not bounded here: the remote parts are bounded where they are decoded, and the rest
-// is tool-authored.
+// sanitizing the whole string would fold them into one line joined by markers. This
+// boundary therefore cannot tell a tool newline from a remote one, and that is the
+// contract it relies on: every remote fragment composed into an error passes
+// safetext.Bound first, which encodes newlines, so the only newlines left are the
+// tool's. Length is not bounded here for the same reason — each remote part carries its
+// own budget, and the rest is tool-authored.
 func sanitizeErrorText(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {

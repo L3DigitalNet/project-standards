@@ -29,6 +29,7 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/orgschema"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // The two boundaries `land` adds to the ready and merge step plans it composes.
@@ -266,39 +267,111 @@ func recordLandingProof(ctx context.Context, client *ghapi.Client, repo render.R
 		commit = "(GitHub reported no merge commit)"
 	}
 	files, err := client.ListPullRequestFiles(ctx, repo.Owner, repo.Name, after.Number)
-	if err != nil {
-		rec.complete(stepLandingProof, fmt.Sprintf(
-			"merged as %s; the changed paths could not be read (%v), so verify with "+
-				"`git diff origin/%s %s`", commit, err, gate.PR.Base.Ref, gate.PR.Head.SHA))
-		return nil
-	}
-	rec.complete(stepLandingProof, fmt.Sprintf("merged as %s; verify with `%s` (empty output is the proof)",
-		commit, landingProofCommand(gate.PR.Base.Ref, gate.PR.Head.SHA, files)))
+	// The commit OID is remote text like the rest; a genuine OID is unchanged by the bound.
+	commit = safetext.Bound(commit, safetext.FragmentBytes)
+	rec.complete(stepLandingProof, landingProofMessage(commit, gate.PR.Base.Ref, gate.PR.Head.SHA, files, err))
 	return nil
 }
 
-// landingProofCommand renders the diff that proves the head landed.
+// landingProofMessage renders the step message that carries the landing proof: the diff
+// whose empty output proves the head landed, or, when the refs themselves cannot be
+// printed safely, a statement that the proof must be done by hand.
+//
+// The command is a suggestion an operator or agent may paste into a shell, built from
+// remote text — the base branch name and every changed path are author-controlled — so
+// each argument is shell-quoted rather than sanitized: a sanitized path would name a
+// different file and prove nothing. A value that cannot be quoted faithfully for a
+// terminal (a control byte, a bidi override, invalid UTF-8, or a length over
+// safetext.FragmentBytes) is refused rather than printed altered. A base ref beginning
+// with `-` is refused too, because `git fetch origin <ref>` would read it as an option.
+//
+// At most safetext.ListedPaths paths are named, which is what keeps the step bounded;
+// the message states how many more exist, because a proof over a partial path list
+// proves only the listed paths.
+//
+// filesErr is the failure to read the changed paths, if any; the message then suggests
+// the path-less diff, as it always has.
+func landingProofMessage(commit, baseRef, headSHA string, files []ghapi.PullRequestFile, filesErr error) string {
+	if !shellPrintable(baseRef) || strings.HasPrefix(baseRef, "-") || !shellPrintable(headSHA) {
+		return fmt.Sprintf("merged as %s; the base branch or head reported by GitHub cannot be printed "+
+			"safely, so verify the landing by hand", commit)
+	}
+	if filesErr != nil {
+		return fmt.Sprintf("merged as %s; the changed paths could not be read (%v), so verify with "+
+			"`git diff %s %s`", commit, filesErr, shellQuote("origin/"+baseRef), shellQuote(headSHA))
+	}
+	_, unlisted := landingProofPaths(files)
+	message := fmt.Sprintf("merged as %s; verify with `%s` (empty output is the proof",
+		commit, landingProofCommand(baseRef, headSHA, files))
+	if unlisted > 0 {
+		message += fmt.Sprintf(" for the listed paths; %d more changed paths are not listed and "+
+			"need checking separately", unlisted)
+	}
+	return message + ")"
+}
+
+// landingProofPaths selects the paths the proof command names.
 //
 // Paths are the pull request's own changed files, both names of a rename, deduplicated and
-// left in GitHub's order; the head SHA is the commit that was admitted, which survives the
-// merge even under a squash, where the merge commit is a different object with the same
-// content. `--` separates paths from revisions so a branch and a file sharing a name
-// cannot make Git read the argument as the wrong one.
-func landingProofCommand(baseRef, headSHA string, files []ghapi.PullRequestFile) string {
+// left in GitHub's order. Names that cannot be printed faithfully and names past the
+// safetext.ListedPaths cap are counted rather than listed.
+func landingProofPaths(files []ghapi.PullRequestFile) (listed []string, unlisted int) {
 	seen := map[string]bool{}
-	paths := make([]string, 0, len(files))
 	for _, file := range files {
 		for _, name := range []string{file.Filename, file.PreviousFilename} {
 			if name == "" || seen[name] {
 				continue
 			}
 			seen[name] = true
-			paths = append(paths, name)
+			if !shellPrintable(name) || len(listed) == safetext.ListedPaths {
+				unlisted++
+				continue
+			}
+			listed = append(listed, name)
 		}
 	}
-	command := fmt.Sprintf("git fetch origin %s && git diff origin/%s %s", baseRef, baseRef, headSHA)
-	if len(paths) > 0 {
-		command += " -- " + strings.Join(paths, " ")
+	return listed, unlisted
+}
+
+// landingProofCommand renders the diff that proves the head landed.
+//
+// The head SHA is the commit that was admitted, which survives the merge even under a
+// squash, where the merge commit is a different object with the same content. `--`
+// separates paths from revisions so a branch and a file sharing a name cannot make Git
+// read the argument as the wrong one, and makes a path beginning with `-` a path.
+//
+// Only the paths landingProofPaths lists are named; landingProofMessage reports the rest.
+// The refs are assumed already checked by landingProofMessage.
+func landingProofCommand(baseRef, headSHA string, files []ghapi.PullRequestFile) string {
+	command := fmt.Sprintf("git fetch origin %s && git diff %s %s",
+		shellQuote(baseRef), shellQuote("origin/"+baseRef), shellQuote(headSHA))
+	if paths, _ := landingProofPaths(files); len(paths) > 0 {
+		quoted := make([]string, len(paths))
+		for i, path := range paths {
+			quoted[i] = shellQuote(path)
+		}
+		command += " -- " + strings.Join(quoted, " ")
 	}
 	return command
 }
+
+// shellPrintable reports whether value can appear in the suggested command unaltered:
+// nothing the terminal would interpret and nothing over the fragment budget.
+func shellPrintable(value string) bool {
+	return value != "" && len(value) <= safetext.FragmentBytes && safetext.Printable(value)
+}
+
+// shellQuote renders value as one POSIX shell word. Values made only of characters no
+// POSIX shell treats specially are left bare, so the ordinary command reads exactly as it
+// did before quoting existed; anything else is single-quoted. A single-quoted word cannot
+// contain a single quote at all, so each embedded one is written as four characters:
+// close the quote, a backslash-escaped quote, reopen.
+func shellQuote(value string) string {
+	if value != "" && strings.Trim(value, shellBareChars) == "" {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// shellBareChars is the set no POSIX shell expands, splits on, or quotes on.
+const shellBareChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-"
