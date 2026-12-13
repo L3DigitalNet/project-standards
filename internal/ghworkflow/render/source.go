@@ -2,12 +2,14 @@ package render
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/topology"
 )
 
@@ -94,24 +96,47 @@ func IssueItem(issue ghapi.Issue) WorkItem { return issueItem(issue) }
 
 // issueItem projects one API issue onto the render model.
 //
-// Every string that originates with a GitHub author — title, Issue Type name, and each
-// Issue Field name and value — is passed through SanitizeText here, at the single point
-// where untrusted text enters the model. Sanitizing on ingestion rather than in each
-// renderer is what makes the human view and the JSON envelope carry identical bytes;
-// see safetext.go for what the encoding removes and why.
+// Every display string that originates with GitHub — title, Issue Type name, each Issue
+// Field name and value, the html_url, and the native state and reason — is passed
+// through safetext.Bound here, at the single point where remote text enters the model.
+// Sanitizing on ingestion rather than in each renderer is what makes the human receipt
+// and the JSON document carry identical bytes; see safetext for what the encoding
+// removes and the budget each value spends.
+//
+// The model is a display projection, and the encoding is many-to-one: `A` ESC `B` and
+// a literal `A` U+FFFD `B` both become `A` U+FFFD `B`, and two long values sharing a
+// prefix cut to the same text. Commands also decide on this model (check's readiness,
+// converge's write suppression), so a decision on an altered value could treat two
+// different remote values as equal. issueItem therefore records in Altered every
+// decision-relevant value — state, state reason, Issue Type, each field name and value —
+// that the encoding changed, and every decision site refuses an item with any
+// (WorkItem.Undecidable). A genuine value is never altered, so ordinary behavior is the
+// original values' behavior exactly. Title and URL are display-only and not recorded.
 func issueItem(issue ghapi.Issue) WorkItem {
+	var altered []string
+	decided := func(label, value string, budget int) string {
+		shown := safetext.Bound(value, budget)
+		if shown != value {
+			altered = append(altered, label)
+		}
+		return shown
+	}
 	item := WorkItem{
 		Kind:                  KindIssue,
 		Number:                issue.Number,
-		Title:                 SanitizeText(issue.Title),
-		URL:                   issue.HTMLURL,
-		State:                 issue.State,
-		StateReason:           issue.StateReason,
+		Title:                 safetext.Bound(issue.Title, safetext.FieldBytes),
+		URL:                   safetext.Bound(issue.HTMLURL, safetext.FragmentBytes),
+		State:                 decided("the native state", issue.State, safetext.FragmentBytes),
+		StateReason:           decided("the state reason", issue.StateReason, safetext.FragmentBytes),
 		HasAcceptanceCriteria: hasAcceptanceCriteria(issue.Body),
 	}
 	if issue.Type != nil {
-		item.Type = SanitizeText(issue.Type.Name)
+		item.Type = decided("the Issue Type", issue.Type.Name, safetext.FieldBytes)
 	}
+	// rawName remembers which remote name produced each key, so two distinct names that
+	// encode to the same key are caught rather than the second silently replacing the
+	// first: a decision would otherwise read one field's value under another's name.
+	rawName := map[string]string{}
 	for _, value := range issue.FieldValues {
 		display := value.Display()
 		if value.Name == "" || display == "" {
@@ -120,8 +145,22 @@ func issueItem(issue ghapi.Issue) WorkItem {
 		if item.Fields == nil {
 			item.Fields = map[string]string{}
 		}
-		item.Fields[SanitizeText(value.Name)] = SanitizeText(display)
+		key := safetext.Bound(value.Name, safetext.FieldBytes)
+		// The label names the field at the fragment budget: an error listing several
+		// 1 KB keys would otherwise be dominated by them.
+		named := safetext.Truncate(key, safetext.FragmentBytes)
+		label := fmt.Sprintf("the Issue Field name %q", named)
+		if key != value.Name {
+			altered = append(altered, label)
+		}
+		if previous, seen := rawName[key]; seen && previous != value.Name {
+			altered = append(altered, label+" (two different fields encode to it)")
+			continue
+		}
+		rawName[key] = value.Name
+		item.Fields[key] = decided(fmt.Sprintf("the value of Issue Field %q", named), display, safetext.FieldBytes)
 	}
+	item.Altered = altered
 	return item
 }
 
@@ -143,9 +182,9 @@ func pullItem(ctx context.Context, client *ghapi.Client, repo Repository, pull g
 	item := WorkItem{
 		Kind:   KindPullRequest,
 		Number: pull.Number,
-		Title:  SanitizeText(pull.Title),
-		URL:    pull.HTMLURL,
-		State:  pull.State,
+		Title:  safetext.Bound(pull.Title, safetext.FieldBytes),
+		URL:    safetext.Bound(pull.HTMLURL, safetext.FragmentBytes),
+		State:  safetext.Bound(pull.State, safetext.FragmentBytes),
 		Draft:  pull.Draft,
 		Merged: pull.IsMerged(),
 		CI:     ci,

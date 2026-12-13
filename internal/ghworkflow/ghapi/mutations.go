@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // IssueFieldIdentity pairs an organization Issue Field's API id with its name. It is the
@@ -62,7 +64,7 @@ type RequestError struct {
 }
 
 func (e *RequestError) Error() string {
-	return fmt.Sprintf("%s %s: %d %s", e.Method, e.URL, e.Status, e.Message)
+	return fmt.Sprintf("%s %s: %d %s", e.Method, safetext.Bound(e.URL, safetext.FragmentBytes), e.Status, e.Message)
 }
 
 // Unwrap classifies credential rejections, matching APIError — including the rate-limit

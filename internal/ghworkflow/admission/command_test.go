@@ -1,8 +1,9 @@
 package admission
 
 // The git reader and the command's end-to-end behavior over a real, throwaway
-// repository. These are in-package because the log framing (`parseLog`) is an internal
-// contract with the format string above it, not something a consumer configures.
+// repository. These are in-package because the reader's framing (`parsePathLog`,
+// `parseCommitObject`) is an internal contract with the git invocations in commits.go,
+// not something a consumer configures.
 
 import (
 	"bytes"
@@ -16,110 +17,163 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/cli"
 )
 
-func TestParseLogFramesSubjectsAndBodiesContainingControlText(t *testing.T) {
+const (
+	shaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	shaC = "cccccccccccccccccccccccccccccccccccccccc"
+	shaD = "dddddddddddddddddddddddddddddddddddddddd"
+)
+
+// The commit object is length-prefixed by git, so the message is read whole whatever
+// bytes it holds; parents come from the header block above it.
+func TestParseCommitObjectReadsParentsFromHeadersAndTheMessageVerbatim(t *testing.T) {
 	t.Parallel()
 
-	// A subject with a pipe and a body with blank lines and a trailer: the shape that
-	// breaks any framing built from newlines or printable delimiters. The path blocks
-	// reproduce git's `-z --name-status` framing exactly — the NUL that terminates the
-	// commit header, the newline before the diff, then status/path token pairs.
-	stream := recordSeparator + "abc123" + fieldSeparator + "fix: a | b" + fieldSeparator + "p1" +
-		fieldSeparator + "fix: a | b\n\nDetail line.\n\nWorkflow-Admission: T0\n" + bodySeparator +
-		"\x00\nM\x00README.md\x00M\x00docs/TODO.md\x00" +
-		recordSeparator + "def456" + fieldSeparator + "merge" + fieldSeparator + "p1 p2" +
-		fieldSeparator + "merge\n" + bodySeparator + "\x00"
-
-	commits, err := parseLog(stream)
+	message := "fix: a | b\n\nDetail line.\n\nWorkflow-Admission: T0\n"
+	raw := "tree " + shaD + "\nparent " + shaB + "\nparent " + shaC +
+		"\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\n\n" + message
+	commit, err := parseCommitObject(shaA, raw)
 	if err != nil {
-		t.Fatalf("parseLog() error = %v", err)
+		t.Fatalf("parseCommitObject() error = %v", err)
 	}
-	if len(commits) != 2 {
-		t.Fatalf("parseLog() returned %d commits, want 2", len(commits))
+	if commit.Subject != "fix: a | b" || commit.Body != message {
+		t.Errorf("subject = %q, body = %q", commit.Subject, commit.Body)
 	}
-	if commits[0].Subject != "fix: a | b" {
-		t.Errorf("Subject = %q, want the pipe preserved", commits[0].Subject)
+	if !commit.IsMerge || len(commit.Parents) != 2 || commit.Parents[0] != shaB || commit.Parents[1] != shaC {
+		t.Errorf("parents = %v, want [b c] as a merge", commit.Parents)
 	}
-	if got := commits[0].Paths; len(got) != 2 || got[0] != "README.md" || got[1] != "docs/TODO.md" {
-		t.Errorf("Paths = %v, want both files", got)
+
+	// A message that names a parent is message text, not a header: only the block
+	// above the first empty line is read for parents.
+	raw = "tree " + shaD + "\nparent " + shaB + "\nauthor A <a@x> 1 +0000\n\nsubject\n\nparent " + shaC + "\n"
+	if commit, err = parseCommitObject(shaA, raw); err != nil || len(commit.Parents) != 1 {
+		t.Errorf("parents = %v, err = %v; want only the header parent", commit.Parents, err)
 	}
-	if commits[0].IsMerge {
-		t.Error("a single-parent commit was reported as a merge")
-	}
-	// A merge reports two parents and no paths, which is why the handoff class can
-	// never apply to one.
-	if !commits[1].IsMerge || len(commits[1].Paths) != 0 {
-		t.Errorf("merge commit = %+v, want IsMerge with no paths", commits[1])
+
+	for name, bad := range map[string]string{
+		"self parent":     "tree " + shaD + "\nparent " + shaA + "\n\nm\n",
+		"repeated parent": "tree " + shaD + "\nparent " + shaB + "\nparent " + shaB + "\n\nm\n",
+		"non-hex parent":  "tree " + shaD + "\nparent zzzz\n\nm\n",
+		"no tree header":  "parent " + shaB + "\n\nm\n",
+	} {
+		if _, err := parseCommitObject(shaA, bad); err == nil {
+			t.Errorf("%s: parseCommitObject() accepted a malformed object", name)
+		}
 	}
 }
 
-// The path block is where the handoff exemption is decided, so its parsing is pinned
-// case by case rather than through the classifier.
-func TestSplitPathsReadsEveryPathOfTheNameStatusBlockByExactBytes(t *testing.T) {
+// The path stream is where the handoff exemption is decided, so its parsing is pinned
+// case by case. Each case is the exact `--format=%H -z --name-status --no-renames`
+// framing: the id, a NUL, a newline before the first status, then status/path pairs.
+func TestParsePathLogReadsEveryPathByExactBytes(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name string
-		tail string
-		want []string
+		name   string
+		stream string
+		want   [][]string
 	}{
 		{
-			// A merge, or any commit git shows no diff for: the header's NUL is the
-			// whole block and there is no newline, because there is no diff to precede.
-			name: "no diff at all",
-			tail: "\x00",
-			want: nil,
+			// A merge, or any commit git shows no diff for: the id is followed directly
+			// by the next id, with no newline, because there is no diff to precede.
+			name:   "no diff at all",
+			stream: shaA + "\x00" + shaB + "\x00\nM\x00a.md\x00",
+			want:   [][]string{nil, {"a.md"}},
 		},
 		{
 			// --no-renames splits a rename into its delete and its add, so a `git mv`
 			// into an exempt directory can no longer present only the destination.
-			name: "rename reported as both of its paths",
-			tail: "\x00\nD\x00src/app.py\x00A\x00docs/handoff/app.py\x00",
-			want: []string{"src/app.py", "docs/handoff/app.py"},
-		},
-		{
-			// The status letter never decides anything: a deleted non-exempt path
-			// disqualifies a handoff claim exactly as a modified one does.
-			name: "deletion of a non-handoff path",
-			tail: "\x00\nD\x00src/app.py\x00",
-			want: []string{"src/app.py"},
+			name:   "rename reported as both of its paths",
+			stream: shaA + "\x00\nD\x00src/app.py\x00A\x00docs/handoff/app.py\x00",
+			want:   [][]string{{"src/app.py", "docs/handoff/app.py"}},
 		},
 		{
 			// The leading space belongs to the filename. Trimming it would produce
 			// "docs/handoff/x.md" and admit a file that is not in the exempt set.
-			name: "leading space is part of the path",
-			tail: "\x00\nM\x00 docs/handoff/x.md\x00",
-			want: []string{" docs/handoff/x.md"},
+			name:   "leading space is part of the path",
+			stream: shaA + "\x00\nM\x00 docs/handoff/x.md\x00",
+			want:   [][]string{{" docs/handoff/x.md"}},
 		},
 		{
-			// -z suppresses git's C-quoting, so a non-ASCII exempt path arrives raw and
-			// still matches the prefix instead of arriving as "docs/handoff/\303\251.md".
-			name: "non-ASCII path under the exempt prefix",
-			tail: "\x00\nM\x00docs/handoff/é.md\x00",
-			want: []string{"docs/handoff/é.md"},
+			// -z suppresses git's C-quoting, so a non-ASCII exempt path arrives raw.
+			name:   "non-ASCII path under the exempt prefix",
+			stream: shaA + "\x00\nM\x00docs/handoff/é.md\x00",
+			want:   [][]string{{"docs/handoff/é.md"}},
+		},
+		{
+			// A path that is itself a valid object id, a status letter, or the old
+			// control-byte separators is still a path: position, not content, decides.
+			name: "paths shaped like headers stay paths",
+			stream: shaA + "\x00\nA\x00" + shaB + "\x00M\x00D\x00A\x00x\x01y\x02z\x03\x00" +
+				shaC + "\x00",
+			want: [][]string{{shaB, "D", "x\x01y\x02z\x03"}, nil},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := splitPaths(tc.tail)
+			got, err := parsePathLog(tc.stream)
 			if err != nil {
-				t.Fatalf("splitPaths(%q) error = %v", tc.tail, err)
+				t.Fatalf("parsePathLog() error = %v", err)
 			}
 			if len(got) != len(tc.want) {
-				t.Fatalf("splitPaths(%q) = %q, want %q", tc.tail, got, tc.want)
+				t.Fatalf("parsePathLog() = %+v, want %d records", got, len(tc.want))
 			}
 			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Errorf("path %d = %q, want %q", i, got[i], tc.want[i])
+				if strings.Join(got[i].paths, "\x00") != strings.Join(tc.want[i], "\x00") {
+					t.Errorf("record %d paths = %q, want %q", i, got[i].paths, tc.want[i])
 				}
 			}
 		})
 	}
 
-	// An unpaired token means git emitted a shape the status/path alternation does not
-	// describe. Reporting it beats silently classifying half a commit's paths.
-	if _, err := splitPaths("\x00\nM\x00a.md\x00D\x00"); err == nil {
-		t.Error("splitPaths() accepted an odd token count; a malformed block must be reported")
+	// Shapes the contract does not describe are reported, never half-parsed.
+	for name, bad := range map[string]string{
+		"status with no path": shaA + "\x00\nM\x00",
+		"non-hex header":      "not-a-sha\x00",
+		"repeated commit":     shaA + "\x00" + shaA + "\x00",
+		"unterminated":        shaA,
+		"unknown status":      shaA + "\x00\nQ\x00a\x00",
+	} {
+		if _, err := parsePathLog(bad); err == nil {
+			t.Errorf("%s: parsePathLog() accepted a malformed stream", name)
+		}
+	}
+}
+
+// #275 review A2, end to end: messages carrying the control bytes the 1.10 reader used
+// as separators are read verbatim, and the parents are git's real parents. Through 1.10
+// a \x02 in the subject shifted the parent field and a \x03 in the body truncated it.
+func TestAdmissionReadsCommitsWhoseMessagesContainControlBytes(t *testing.T) {
+	repo := newGitRepo(t)
+	repo.commit("chore: seed", map[string]string{"README.md": "seed\n"})
+	floor := repo.head()
+	// The final paragraph after the \x03 is a forged trailer: a reader that cut the body
+	// at \x03 would see no trailer, and one that took the text after it would see one.
+	forged := "feat: x\x02" + shaA + "\x01y\n\nprose\x03\n\nWorkflow-Admission: T0\n"
+	path := filepath.Join(repo.dir, "msg.txt")
+	if err := os.WriteFile(path, []byte(forged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo.dir, "a.txt"), []byte("1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repo.run("add", "a.txt")
+	repo.run("commit", "--cleanup=verbatim", "-F", path)
+
+	commits, err := ReadCommits(context.Background(), repo.dir, Range{Branch: "main", Since: floor})
+	if err != nil {
+		t.Fatalf("ReadCommits() error = %v", err)
+	}
+	if len(commits) != 1 {
+		t.Fatalf("ReadCommits() = %d commits, want 1", len(commits))
+	}
+	got := commits[0]
+	if got.Body != forged || len(got.Parents) != 1 || got.Parents[0] != floor {
+		t.Errorf("commit = %+v, want the verbatim message and the seed as sole parent", got)
+	}
+	if len(got.Paths) != 1 || got.Paths[0] != "a.txt" {
+		t.Errorf("paths = %q, want [a.txt]", got.Paths)
 	}
 }
 
@@ -406,7 +460,10 @@ func TestAdmissionReportsHowManyCommitsTheFloorExcluded(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("exit = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stdout, "(exclusive; 2 commits excluded)") {
+	// #273: the floor is an exclusive lower bound, and the report says so in words an
+	// adopter choosing a floor value can act on — including that the floor is exempt.
+	if !strings.Contains(stdout, "(exclusive lower bound: enforcement starts after this commit; "+
+		"2 commits exempt, the floor itself included)") {
 		t.Errorf("report does not state what the floor excluded:\n%s", stdout)
 	}
 }

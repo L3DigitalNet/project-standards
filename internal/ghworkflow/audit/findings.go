@@ -104,16 +104,35 @@ func (r *Report) HasDrift() bool {
 func Compare(schema *orgschema.Schema, liveTypes []ghapi.IssueType, liveFields []ghapi.IssueField) []Finding {
 	findings := compareIssueTypes(schema.IssueTypes, liveTypes)
 	findings = append(findings, compareIssueFields(schema.IssueFields, liveFields)...)
-	// Every name and detail below carries live organization text — an Issue Type name, a
-	// field name, a single_select option — that an organization owner authored and this
-	// tool prints straight to a terminal. Sanitizing once here rather than per renderer
-	// covers the human report and the JSON alike; the encoder is idempotent, so baseline
-	// names passing through a second time are unchanged.
+	// Every name, detail, live type, and option value below can carry live organization
+	// text — an Issue Type name, a field name or data type, a single_select option — that
+	// an organization owner authored and this tool prints straight to a terminal and into
+	// JSON. Encoding and bounding once here, after classification, covers the human report
+	// and the JSON alike without touching the comparisons above, which ran on the original
+	// values; the encoder is idempotent, so baseline names passing through a second time
+	// are unchanged.
 	for i := range findings {
-		findings[i].Name = safetext.SanitizeText(findings[i].Name)
-		findings[i].Detail = safetext.SanitizeText(findings[i].Detail)
+		f := &findings[i]
+		f.Name = safetext.Bound(f.Name, safetext.FieldBytes)
+		f.Detail = safetext.Bound(f.Detail, safetext.FindingBytes)
+		f.ActualType = safetext.Bound(f.ActualType, safetext.FieldBytes)
+		f.MissingValues = boundAll(f.MissingValues)
+		f.ExtraValues = boundAll(f.ExtraValues)
 	}
 	return findings
+}
+
+// boundAll returns values with each one encoded and bounded, preserving nil so an absent
+// list still marshals the way it did before.
+func boundAll(values []string) []string {
+	if values == nil {
+		return nil
+	}
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = safetext.Bound(value, safetext.FieldBytes)
+	}
+	return out
 }
 
 func compareIssueTypes(baseline []string, live []ghapi.IssueType) []Finding {

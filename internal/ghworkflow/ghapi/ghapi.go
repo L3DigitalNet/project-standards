@@ -24,7 +24,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
@@ -44,9 +43,6 @@ const (
 	maxPages = 50
 	// maxResponseBytes bounds a single response body for the same reason.
 	maxResponseBytes = 8 << 20
-	// maxMessageBytes bounds the error excerpt shown when a response carries no JSON
-	// message of its own, so a stray HTML error page cannot flood the terminal.
-	maxMessageBytes = 200
 	// requestTimeout keeps an unreachable API a precondition failure rather than a hang.
 	requestTimeout = 30 * time.Second
 )
@@ -89,7 +85,9 @@ type APIError struct {
 
 // Error renders the failed request the way the operator would reproduce it.
 func (e *APIError) Error() string {
-	return fmt.Sprintf("GET %s: %d %s", e.URL, e.Status, e.Message)
+	// URL can be a server-supplied pagination link (same-origin, but otherwise
+	// unconstrained), so it is bounded for display; the field keeps the original.
+	return fmt.Sprintf("GET %s: %d %s", safetext.Bound(e.URL, safetext.FragmentBytes), e.Status, e.Message)
 }
 
 // Unwrap classifies credential rejections so callers can report an authentication
@@ -161,7 +159,8 @@ func redirectPolicy(base *url.URL) func(req *http.Request, via []*http.Request) 
 	return func(req *http.Request, via []*http.Request) error {
 		if !strings.EqualFold(req.URL.Scheme, base.Scheme) || originHost(req.URL) != originHost(base) {
 			return fmt.Errorf("%w: refusing the redirect to %q: it leaves the API origin %s://%s, "+
-				"where the request's credentials belong", ErrRedirectRefused, req.URL.String(), base.Scheme, base.Host)
+				"where the request's credentials belong", ErrRedirectRefused,
+				safetext.Bound(req.URL.String(), safetext.FragmentBytes), base.Scheme, base.Host)
 		}
 		if len(via) >= 10 {
 			return fmt.Errorf("stopped after %d redirects", len(via))
@@ -280,7 +279,15 @@ func (c *Client) nextPageURL(header string) (string, error) {
 	}
 	next, err := url.Parse(target)
 	if err != nil {
-		return "", fmt.Errorf("the pagination link %q is not a usable URL: %w", target, err)
+		// url.Parse's own error quotes the whole input, so only its cause is relayed —
+		// wrapping err would print the unbounded link a second time.
+		cause := err
+		var parseErr *url.Error
+		if errors.As(err, &parseErr) {
+			cause = parseErr.Err
+		}
+		return "", fmt.Errorf("the pagination link %q is not a usable URL: %w",
+			safetext.Bound(target, safetext.FragmentBytes), cause)
 	}
 	base, err := url.Parse(c.baseURL)
 	if err != nil {
@@ -289,7 +296,8 @@ func (c *Client) nextPageURL(header string) (string, error) {
 	resolved := base.ResolveReference(next)
 	if !strings.EqualFold(resolved.Scheme, base.Scheme) || originHost(resolved) != originHost(base) {
 		return "", fmt.Errorf("%w: refusing the pagination link %q: it leaves the API origin %s://%s, "+
-			"where the request's credentials belong", ErrPaginationRefused, target, base.Scheme, base.Host)
+			"where the request's credentials belong", ErrPaginationRefused,
+			safetext.Bound(target, safetext.FragmentBytes), base.Scheme, base.Host)
 	}
 	return resolved.String(), nil
 }
@@ -312,35 +320,22 @@ func originHost(u *url.URL) string {
 	return net.JoinHostPort(host, port)
 }
 
+// boundedMessage is the encode-and-bound step every remote-supplied message passes
+// through: safetext.Bound at safetext.MessageBytes (see safetext/bound.go for the
+// budget table and why sanitizing precedes the cut). It is applied where a response is
+// decoded, in this package, so no caller outside it holds remote message text that has
+// not been through it.
+func boundedMessage(text string) string { return safetext.Bound(text, safetext.MessageBytes) }
+
 // apiMessage extracts GitHub's own error text, falling back to a bounded excerpt so a
 // stray HTML error page cannot flood the operator's terminal.
 //
-// Every path out of here is sanitized, because this text is attacker-reachable: the body
-// of a non-2xx response is not necessarily GitHub's own JSON — it may come from a proxy,
-// or from a repository-scoped endpoint echoing content — and it is carried in an error
-// that surfaces on the terminal and inside envelope step messages. cli.WriteEnvelope
-// sanitizes again at its own boundary; the encoder is idempotent, and neither layer may
-// assume the other ran.
-// boundedMessage is the single encode-and-bound step every remote-supplied error string
-// passes through: sanitized so a hostile body cannot repaint a terminal or an envelope,
-// and truncated so an unbounded response cannot fill the operator's screen or a log with
-// text the tool merely relayed. Both properties are required of every such string, so
-// callers use this rather than the sanitizer alone.
-func boundedMessage(text string) string {
-	text = safetext.SanitizeText(text)
-	if len(text) <= maxMessageBytes {
-		return text
-	}
-	// Cutting at a fixed byte offset can land inside a multi-byte rune, and the half rune
-	// prints as U+FFFD: the operator reads corruption where the tool meant to show a
-	// truncated message. Back up to a rune boundary first.
-	cut := maxMessageBytes
-	for cut > 0 && !utf8.RuneStart(text[cut]) {
-		cut--
-	}
-	return text[:cut] + "…"
-}
-
+// Every path out of here is sanitized and bounded, because this text is
+// attacker-reachable: the body of a non-2xx response is not necessarily GitHub's own
+// JSON — it may come from a proxy, or from a repository-scoped endpoint echoing content —
+// and it is carried in an error that surfaces on the terminal and inside envelope step
+// messages. cli sanitizes again at its own boundaries; the encoder is idempotent, and
+// neither layer may assume the other ran.
 func apiMessage(body []byte) string {
 	var payload struct {
 		Message string `json:"message"`

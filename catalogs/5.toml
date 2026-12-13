@@ -251,6 +251,12 @@ role = "retained"
 id = "github-workflow"
 version = "1.10"
 digest = "sha256:93c2d40b83875ea82f98cec17567c667eca5327e68b81006a661e3cfa4ad2b99"
+role = "retained"
+
+[[packages]]
+id = "github-workflow"
+version = "1.11"
+digest = "sha256:b613f6c9280b79fee9e996934c45dcf24ce7afe3ed83a318a79b8eee9da1e3d3"
 role = "default"
 
 [[packages]]

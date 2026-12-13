@@ -349,3 +349,25 @@ func TestRiskFindingMessagesNameEveryAcceptedValue(t *testing.T) {
 		})
 	}
 }
+
+// The malformed-declaration finding quotes PR-authored text; it must be bounded so one
+// pasted line cannot swamp the finding (round 3, EV12).
+func TestMalformedDeclarationLineIsBounded(t *testing.T) {
+	t.Parallel()
+
+	long := "Final: #12 " + strings.Repeat("x", 10_000)
+	_, findings := relation.ParseBody("## Governing work\n\n" + long + "\n")
+	found := false
+	for _, finding := range findings {
+		if finding.Code != "GHW-PR-STRUCTURAL-RELATIONSHIP-MALFORMED" {
+			continue
+		}
+		found = true
+		if len(finding.Message) > 512 {
+			t.Errorf("message is %d bytes, want a bounded quote (<= 512)", len(finding.Message))
+		}
+	}
+	if !found {
+		t.Fatal("the long declaration-like line produced no MALFORMED finding")
+	}
+}

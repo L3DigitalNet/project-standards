@@ -124,7 +124,9 @@ func newReceiptDocument(envelope cli.Envelope, item WorkItem) *ReceiptDocument {
 	if gaps == nil {
 		gaps = []string{}
 	}
-	return &ReceiptDocument{Envelope: envelope, Item: item, Gaps: gaps}
+	// Marshaled directly rather than through cli.WriteEnvelope, so the envelope's own
+	// encode-and-bound boundary is applied here; the item was sanitized on ingestion.
+	return &ReceiptDocument{Envelope: cli.SanitizeEnvelope(envelope), Item: item, Gaps: gaps}
 }
 
 // SummaryDocument is the JSON form of the operator summary: the DR-004 envelope, whose
@@ -161,7 +163,8 @@ func NewSummaryDocument(envelope cli.Envelope, s *Snapshot) *SummaryDocument {
 		items.PullRequests = []WorkItem{}
 	}
 	return &SummaryDocument{
-		Envelope: envelope,
+		// See newReceiptDocument: marshaled directly, so sanitized here.
+		Envelope: cli.SanitizeEnvelope(envelope),
 		Items:    items,
 		Counts: Counts{
 			OpenIssues:       len(s.Issues),
