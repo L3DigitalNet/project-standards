@@ -457,11 +457,11 @@ Options:
 - **`--from <version>`** — Predecessor to copy. Default: the family's highest indexed version.
 - **`--scaffold-test`** — Write `tests/package_contract/test_<standard-id>_<version>.py` carrying the cut's mechanical assertions and a TODO block listing the predecessor test's behavior cases.
 - **`--dry-run`** — Print the resolved plan and write nothing.
-- **`--json`** — Emit the plan, the aggregate digest, and the review list as JSON.
+- **`--json`** — Emit the plan, the aggregate digest, and the review list as exactly one JSON document on stdout. The follow-on writers' own status lines go to stderr; their combined exit status and any escaped error are folded into the document's `follow_on` object (`status`, `error`). A refused or failed cut emits a single error document instead.
 
-Every line inside the new payload tree that still names the predecessor version is **reported, never rewritten**: a migration endpoint or a permalink into the predecessor's published documentation is correct history, and only the author can tell those from the references the cut must move. Family landing pages (`README.md`, `agent-summary.md`, `adopt.md` at the family root) are likewise left to the author. The command refuses to run when the successor directory already exists, so it can never overwrite work in progress or mutate released bytes.
+Every line inside the new payload tree that still names the predecessor version is **reported, never rewritten**: a migration endpoint or a permalink into the predecessor's published documentation is correct history, and only the author can tell those from the references the cut must move. Family landing pages (`README.md`, `agent-summary.md`, `adopt.md` at the family root) are likewise left to the author. The command refuses to run when the successor directory or the scaffold path already exists (a dangling symlink included), so it can never overwrite work in progress or mutate released bytes. A cut that fails part-way is rolled back on a best-effort basis: the copied tree and scaffold module are removed, `standard.toml` and the catalog major are restored byte for byte, and a rerun is accepted; any rollback step that itself failed is listed in the error. The rollback does not survive a crash or kill mid-write, and it ends before the follow-on writers run — when they fail, the cut's payload, index, and catalog edits stay in place.
 
-Exit status: `0` cut written and generated artifacts refreshed · `1` the follow-on projection or catalog writer reported findings · `2` invalid invocation, an existing successor, or a payload/catalog load or write error.
+Exit status: `0` cut written and generated artifacts refreshed · `1` the follow-on projection or catalog writer reported findings · `2` invalid invocation, an existing successor, a payload/catalog load or write error, or a follow-on writer's load or write failure.
 
 ### `standards validate-packages`
 
