@@ -12,9 +12,16 @@
 # form in this repository; a new form needs its own line, not a widened grant.
 # Never grant a form that writes: `--fix`, `render-catalog` or
 # `sync-payload-projection` without `--check`, `reconcile --apply`.
+#
+# "Read-only" means the granted program writes nothing. Launcher side effects
+# are accepted as for every earlier grant: `uv run` may sync `.venv` and
+# Python writes `__pycache__`, and `npx` may fetch a tool missing from
+# `node_modules`. `git show` lazily fetching objects is a partial-clone
+# behaviour; this repository is never cloned partially, so it is out of scope.
 
-# Agent Handoff validators. The Makefile also refuses co-invoked goals and
-# command-line overrides of its guard (Makefile, handoff targets region).
+# Agent Handoff validators. The Makefile's handoff-target guard (its first
+# block) also refuses co-invoked goals, injected prerequisites and every
+# command-line variable but a literal SINCE.
 # `make handoff-validate SINCE=<oid>` cannot be granted (a `NAME=value` word),
 # so read-only roles validate the whole handoff tree and do not run the
 # SINCE-scoped form; that is a closeout step for a mutation role, whose worker
@@ -26,20 +33,26 @@ make handoff-drift-check
 # stays exact.
 uv run project-standards validate
 
-# The five standards validators, in the forms documented in docs/usage.md and
-# scripts/verify.sh. Exact, so a reordered or extra flag (an `--output` aimed
-# elsewhere, a dropped `--check`) is denied rather than reinterpreted.
+# The five standards validators, in every form AGENTS.md, README.md
+# "Developing this repository" and docs/usage.md spell out, plus the bare and
+# `--root .` forms agents type. Exact, so a reordered or extra flag (an
+# `--output` aimed elsewhere, a dropped `--check`) is denied rather than
+# reinterpreted; `--json` only changes the output format.
 uv run project-standards standards validate-packages
 uv run project-standards standards validate-packages --root .
+uv run project-standards standards validate-packages --root . --json
 uv run project-standards standards validate-graph
 uv run project-standards standards validate-graph --root .
 uv run project-standards standards validate-graph --root . --require-all-manifests
+uv run project-standards standards validate-graph --root . --require-all-manifests --json
 uv run project-standards standards render-catalog --check
 uv run project-standards standards render-catalog --root . --check
 uv run project-standards standards sync-payload-projection --check
 uv run project-standards standards sync-payload-projection --root . --check
+uv run project-standards standards sync-payload-projection --root . --check --json
 uv run project-standards standards generate-package-schemas --check
 uv run project-standards standards generate-package-schemas --root . --check
+uv run project-standards standards generate-package-schemas --root . --check --json
 
 # Prefix, because `--baseline <tag>` is required and the tag varies per
 # release. Every option check-release accepts is read-only:
