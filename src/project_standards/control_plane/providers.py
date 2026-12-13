@@ -35,6 +35,9 @@ from project_standards.control_plane.provider_subprocess import (
     PROVIDER_TIMEOUT_SECONDS as _DEFAULT_PROVIDER_TIMEOUT_SECONDS,
 )
 from project_standards.control_plane.provider_subprocess import (
+    RESULT_LIMIT_BYTES,
+    RESULT_TOO_LARGE_CODE,
+    ProviderResultTooLargeError,
     ProviderSubprocessError,
     ProviderSubprocessOutcome,
     compose_provider_diagnostics,
@@ -74,6 +77,64 @@ PROVIDER_TIMEOUT_SECONDS: float = _DEFAULT_PROVIDER_TIMEOUT_SECONDS
 # second attacker-selected constructor in the trusted parent.
 _SAFE_PROVIDER_CAUSE_TYPES: dict[str, type[Exception]] = {"ValueError": ValueError}
 _UNKNOWN_PROVIDER_CAUSE = "provider raised an unrecognized exception"
+
+
+class ProviderResultTooLarge(ControlPlaneError):
+    """Report a provider result refused at the bounded transport, as one type.
+
+    Raised for both size checks, always `from` the `ProviderResultTooLargeError`
+    that measured it. It stays a `ControlPlaneError`, so every caller that does
+    not recover keeps its existing failure handling. ``observed``/``limit`` are
+    the measured byte counts and ``exact`` says whether ``observed`` is exact.
+
+    ``recoverable`` is the only signal a caller may split its input on (the
+    project-spec CLI does). It is true solely for the worker's own refusal of a
+    SUCCESSFUL result with well-formed measurements. The parent's own check is
+    never recoverable: the worker bounds every frame it writes, so a frame the
+    parent has to refuse did not come through that path and its validity is
+    unknown. Retrying on it could turn a broken provider into a clean run.
+    """
+
+    def __init__(self, cause: ProviderResultTooLargeError, *, recoverable: bool) -> None:
+        super().__init__(
+            cause.message,
+            code=RESULT_TOO_LARGE_CODE,
+            observed=cause.observed,
+            limit=cause.limit,
+        )
+        self.exact = cause.exact
+        self.recoverable = recoverable
+
+
+def _transport_failure(exc: ProviderSubprocessError) -> ControlPlaneError:
+    if isinstance(exc, ProviderResultTooLargeError):
+        return ProviderResultTooLarge(exc, recoverable=False)
+    return ControlPlaneError(exc.message)
+
+
+def _worker_overflow(
+    frame: JsonObject,
+) -> tuple[ProviderResultTooLarge, ProviderResultTooLargeError]:
+    """Rebuild the worker's typed overflow from its frame, trusting nothing.
+
+    Provider bytes share the worker's result descriptor, so a forged frame may
+    carry any measurement. Only the exact shape `provider_worker._overflow_frame`
+    writes — its kind, the same limit, an integer size above it — is
+    recoverable. Anything else still fails closed with the typed code, but as a
+    lower bound that no caller retries on.
+    """
+    observed = frame.get("observed")
+    if (
+        frame.get("kind") == "ResultTooLarge"
+        and frame.get("limit") == RESULT_LIMIT_BYTES
+        and isinstance(observed, int)
+        and not isinstance(observed, bool)
+        and observed > RESULT_LIMIT_BYTES
+    ):
+        measured = ProviderResultTooLargeError(observed, exact=True)
+        return ProviderResultTooLarge(measured, recoverable=True), measured
+    bound = ProviderResultTooLargeError(RESULT_LIMIT_BYTES + 1, exact=False)
+    return ProviderResultTooLarge(bound, recoverable=False), bound
 
 
 def _safe_repo(repo: Path) -> Path:
@@ -1047,7 +1108,7 @@ def _invoke_command_provider(
             failure = ControlPlaneError("command provider could not be materialized")
             cause = exc
         except ProviderSubprocessError as exc:
-            failure = ControlPlaneError(exc.message)
+            failure = _transport_failure(exc)
             cause = exc
     try:
         _assert_declared_paths_unchanged(before)
@@ -1205,14 +1266,11 @@ def invoke_provider(invocation: ProviderInvocation) -> ProviderResult:
             environment=python_worker_environment(),
         )
     except ProviderSubprocessError as exc:
-        failure = ControlPlaneError(exc.message)
+        failure = _transport_failure(exc)
         cause = exc
     if outcome is not None and outcome.frame.get("status") != "ok":
-        if outcome.frame.get("code") == "provider-result-too-large":
-            failure = ControlPlaneError(
-                "the bounded provider worker returned a result above the transport limit"
-            )
-            cause = RuntimeError("provider result exceeded the transport limit")
+        if outcome.frame.get("code") == RESULT_TOO_LARGE_CODE:
+            failure, cause = _worker_overflow(outcome.frame)
         else:
             raw_kind = outcome.frame.get("kind")
             raw_detail = outcome.frame.get("detail")

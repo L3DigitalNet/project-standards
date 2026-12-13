@@ -12,19 +12,22 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import io
 import json
 import os
 import sys
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, cast
 
 from project_standards.control_plane.provider_subprocess import (
     RESULT_LIMIT_BYTES,
+    RESULT_TOO_LARGE_CODE,
+    result_too_large_message,
     safe_failure_detail,
 )
 
@@ -44,6 +47,112 @@ if TYPE_CHECKING:  # pragma: no cover - annotations only; see the import note be
 # pipe rather than in the parent.
 INPUT_AUTHORITY_FIELD = "input_authority"
 SEAM_AUTHORITY = "seam"
+
+# Overflow recovery for seam-built inputs (issue #267). The parent cannot build
+# or ship a corpus slice itself — seam inputs exceed ADR 0025's request bound,
+# which is why they are built here — so it names a half-open `[start, stop)`
+# range of the built `documents` array instead, plus the digest this worker
+# reported when the unwindowed call overflowed. The digest covers the built
+# input AND the effective configuration the provider receives, so a corpus or
+# option change between calls fails the window instead of merging results no
+# single call could produce. Only `mcp_services.providers` sends this field.
+DOCUMENT_WINDOW_FIELD = "document_window"
+# Facts every eligible frame carries so the parent can divide the next request
+# and check that the windows it ran agree: the built document count, the
+# whole-input digest, the echoed window, and — for a one-document call — that
+# document's path, which the parent names in its bounded failure.
+OVERFLOW_DOCUMENT_COUNT_FIELD = "document_count"
+OVERFLOW_CORPUS_DIGEST_FIELD = "corpus_digest"
+OVERFLOW_DOCUMENT_PATH_FIELD = "document_path"
+WINDOW_ECHO_FIELD = "document_window_echo"
+# SCOPE: the only providers whose documents are judged independently of each
+# other, so a slice's findings are exactly its share of the whole. The
+# frontmatter families compare documents (identifier uniqueness); slicing their
+# corpus would silently drop findings, so the worker refuses a window for them
+# even if a parent asks. `mcp_services.providers` imports this set as its own
+# recovery gate, so the two ends cannot disagree.
+WINDOW_ELIGIBLE_PROVIDERS = frozenset({("project-spec", "lint"), ("project-spec", "validate")})
+# Distinguishes an absent window from an explicit JSON null. The parent never
+# sends null, so a null is refused rather than silently read as "whole corpus".
+_ABSENT = object()
+
+
+@dataclass(frozen=True, slots=True)
+class _DocumentContext:
+    """The seam-built document facts an eligible frame publishes."""
+
+    count: int
+    digest: str
+    single_path: str | None
+    window: tuple[int, int] | None = None
+
+
+def _corpus_digest(built: dict[str, Any], config: object) -> str:
+    canonical = json.dumps(
+        {"config": config, "input": built},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+
+def _windowed_input(
+    built: dict[str, Any],
+    window: object,
+    *,
+    eligible: bool,
+    config: object = None,
+) -> tuple[dict[str, Any], _DocumentContext | None]:
+    """Return the input to dispatch and the document facts its frame may report.
+
+    ``window`` is ``_ABSENT`` when the request carried no window field. With no
+    window the built input is dispatched unchanged; its facts are still returned
+    so the first, whole-corpus overflow tells the parent how to divide.
+    """
+    if window is not _ABSENT and not eligible:
+        raise ValueError("a document window is refused for this provider")
+    if window is None:
+        raise ValueError("a document window must be a JSON object, not null")
+    documents = built.get("documents")
+    if not eligible or not isinstance(documents, list):
+        if window is not _ABSENT:
+            raise ValueError("a document window requires a documents array")
+        return built, None
+    items = cast(list[object], documents)
+    digest = _corpus_digest(built, config)
+    if window is _ABSENT:
+        single = _document_path(items[0]) if len(items) == 1 else None
+        return built, _DocumentContext(len(items), digest, single)
+    if not isinstance(window, dict):
+        raise ValueError("a document window must be a JSON object")
+    table = cast(dict[str, object], window)
+    start = table.get("start")
+    stop = table.get("stop")
+    if (
+        not isinstance(start, int)
+        or not isinstance(stop, int)
+        or isinstance(start, bool)
+        or isinstance(stop, bool)
+        or not 0 <= start < stop <= len(items)
+    ):
+        raise ValueError("the document window is outside the built corpus")
+    if table.get("corpus_digest") != digest:
+        raise ValueError("the authoritative corpus changed between windowed provider calls")
+    selected = items[start:stop]
+    single = _document_path(selected[0]) if len(selected) == 1 else None
+    return {**built, "documents": selected}, _DocumentContext(
+        len(items), digest, single, (start, stop)
+    )
+
+
+def _document_path(document: object) -> str | None:
+    if isinstance(document, dict):
+        path = cast(dict[str, object], document).get("path")
+        if isinstance(path, str):
+            return path
+    return None
 
 
 def _jsonable(value: object) -> Any:
@@ -247,8 +356,14 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
     Imports are function-local so a parent that spawns this module pays for the
     control-plane import graph only inside the child.
     """
+    return _run_request_with_context(request)[0]
+
+
+def _run_request_with_context(
+    request: dict[str, Any],
+) -> tuple[dict[str, Any], _DocumentContext | None]:
     if request.get("dispatch_mode") == "direct":
-        return _run_python_capsule(request)
+        return _run_python_capsule(request), None
 
     from project_standards.control_plane.command_resolution import selected_command
     from project_standards.control_plane.distribution import InstalledDistribution
@@ -268,6 +383,9 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
     provider_id = str(request["provider_id"])
     operation = ProviderOperation(str(request["operation"]))
     snapshots: dict[str, Any] = dict(request["provider_input"])
+    context: _DocumentContext | None = None
+    window = request.get(DOCUMENT_WINDOW_FIELD, _ABSENT)
+    eligible = (standard_id, operation.value) in WINDOW_ELIGIBLE_PROVIDERS
 
     with selected_command(
         repo,
@@ -289,7 +407,15 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
             # against the root the request named.
             built = authoritative_provider_input(selected, operation, provider_id=provider_id)
             if built is not None:
-                snapshots = built
+                snapshots, context = _windowed_input(
+                    built, window, eligible=eligible, config=selected.effective_config
+                )
+            elif window is not _ABSENT:
+                raise ValueError("a document window requires a seam-built input")
+        elif window is not _ABSENT:
+            # A caller-authored input is already whole in the request; windowing
+            # it here would split input the caller never asked to have split.
+            raise ValueError("a document window requires a seam-built input")
         providers = [
             item
             for item in selected.payload.manifest.providers
@@ -316,7 +442,58 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
         "output": result.structured_output,
         "output_notice": result.output_notice,
         "findings": [_jsonable(asdict(finding)) for finding in result.findings],
+        # Echoed on success only for windowed calls, so the parent can prove the
+        # windows it merges came from one corpus and cover it exactly once. An
+        # unwindowed frame stays byte-identical to the pre-#267 shape.
+        **(_context_fields(context) if context is not None and context.window else {}),
+    }, context
+
+
+def _context_fields(context: _DocumentContext) -> dict[str, Any]:
+    fields: dict[str, Any] = {
+        OVERFLOW_DOCUMENT_COUNT_FIELD: context.count,
+        OVERFLOW_CORPUS_DIGEST_FIELD: context.digest,
     }
+    if context.window is not None:
+        fields[WINDOW_ECHO_FIELD] = list(context.window)
+    if context.single_path is not None:
+        fields[OVERFLOW_DOCUMENT_PATH_FIELD] = context.single_path
+    return fields
+
+
+# Characters, not bytes: 16,384 characters encode to at most 65,536 UTF-8 bytes,
+# so a failure frame stays far below the 262,144-byte result limit.
+_FAILURE_TEXT_LIMIT = 16_384
+
+
+def _bounded_text(text: str) -> str:
+    """Cap failure text with an explicit, quantified marker — never silently."""
+    if len(text) <= _FAILURE_TEXT_LIMIT:
+        return text
+    omitted = len(text) - _FAILURE_TEXT_LIMIT
+    return (
+        text[:_FAILURE_TEXT_LIMIT]
+        + f" [project-standards: {omitted} further failure characters omitted]"
+    )
+
+
+def _overflow_frame(size: int, context: _DocumentContext | None) -> dict[str, Any]:
+    """Return the typed refusal that replaces an oversized result.
+
+    ``observed`` is exact here because the whole response was serialized before
+    it was measured; the parent's own check can only report a lower bound.
+    """
+    frame: dict[str, Any] = {
+        "status": "error",
+        "code": RESULT_TOO_LARGE_CODE,
+        "kind": "ResultTooLarge",
+        "detail": result_too_large_message(size, exact=True, limit=RESULT_LIMIT_BYTES),
+        "observed": size,
+        "limit": RESULT_LIMIT_BYTES,
+    }
+    if context is not None:
+        frame.update(_context_fields(context))
+    return frame
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -325,6 +502,7 @@ def main(argv: list[str] | None = None) -> int:
     descriptor = int(arguments[0])
     raw = sys.stdin.buffer.read()
     secrets: tuple[str, ...] = ()
+    context: _DocumentContext | None = None
     try:
         request = cast(dict[str, Any], json.loads(raw))
         secrets = (
@@ -332,29 +510,34 @@ def main(argv: list[str] | None = None) -> int:
             str(request.get("package_root", "")),
             str(request.get("payload_root", "")),
         )
-        response = run_request(request)
+        response, context = _run_request_with_context(request)
     except BaseException as exc:
         response = {
             "status": "error",
             "code": "provider-invocation-failed",
-            "kind": type(exc).__name__,
-            "detail": safe_failure_detail(str(exc), secrets),
+            "kind": _bounded_text(type(exc).__name__),
+            "detail": _bounded_text(safe_failure_detail(str(exc), secrets)),
         }
 
     payload = json.dumps(response, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    # Only a SUCCESSFUL result may become the recoverable overflow (issue #257
+    # review TR1). A failure must keep its own code: reclassifying an oversized
+    # error as overflow would let a caller split the batch and turn a genuine
+    # provider failure into a clean run. Failure text is bounded above, so a
+    # failure frame always fits; the guard below only catches a response this
+    # module did not build.
     if len(payload) > RESULT_LIMIT_BYTES:
-        payload = json.dumps(
-            {
+        frame = (
+            _overflow_frame(len(payload), context)
+            if response.get("status") == "ok"
+            else {
                 "status": "error",
-                "code": "provider-result-too-large",
+                "code": "provider-invocation-failed",
                 "kind": "ResultTooLarge",
-                "detail": (
-                    f"the provider result serialized to {len(payload)} bytes, above the "
-                    f"{RESULT_LIMIT_BYTES}-byte transport limit; no part of it was transported"
-                ),
-            },
-            ensure_ascii=False,
-        ).encode("utf-8")
+                "detail": "the provider failure report exceeded the transport limit",
+            }
+        )
+        payload = json.dumps(frame, ensure_ascii=False).encode("utf-8")
     with os.fdopen(descriptor, "wb") as stream:
         stream.write(payload)
     return 0

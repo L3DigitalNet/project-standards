@@ -431,6 +431,10 @@ def test_forged_ipc_frames_are_refused_by_the_parent(
     error = raised.value
     assert_error_is_content_safe(error, repo, distribution, identified=True)
     assert len(error.message) < 4096, f"{label} produced an unbounded failure message"
+    if label == "oversized":
+        # Refused before decoding, so its validity is unknown: the typed
+        # overflow code, never a recovery (issue #267, fail closed).
+        assert error.code == "provider-result-too-large"
     assert tree_state(repo) == before
     assert open_descriptors()
     assert_no_unreaped_children()

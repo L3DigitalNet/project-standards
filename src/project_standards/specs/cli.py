@@ -36,12 +36,13 @@ from project_standards.control_plane.provider_inputs import provider_dispatch_in
 from project_standards.control_plane.providers import (
     ProviderInvocation,
     ProviderResult,
+    ProviderResultTooLarge,
     invoke_provider,
 )
 from project_standards.control_plane.schemas import MutationPlanSchema
 from project_standards.control_plane.snapshot import EntryKind, RepositorySnapshot, SnapshotEntry
 from project_standards.package_contract.paths import SafeRelativePath, Sha256Digest
-from project_standards.package_contract.payload import JsonObject, ProviderOperation
+from project_standards.package_contract.payload import JsonObject, JsonValue, ProviderOperation
 from project_standards.specs.commands.extract import extract_slice
 from project_standards.specs.commands.lint import lint_document
 from project_standards.specs.commands.new import (
@@ -168,33 +169,119 @@ def _selected_findings_with_checks(
         if entry.content is None:
             raise ConfigError(f"cannot read spec {display}: snapshot has no regular content")
     operation = ProviderOperation.LINT if lint else ProviderOperation.VALIDATE
-    result = invoke_provider(
-        ProviderInvocation(
-            repo=runtime.repo,
-            payload=runtime.payload,
-            standard_id="project-spec",
-            version=runtime.payload.manifest.payload.version,
-            provider_id=operation.value,
-            operation=operation,
-            effective_config=runtime.effective_config,
-            snapshots=provider_dispatch_input(
-                None,
-                operation,
-                standard_id="project-spec",
-                spec_entries=paths,
-            ),
-        )
-    )
+    chunks = _provider_results(paths, runtime, operation)
+    if len(chunks) == 1:
+        findings = chunks[0].findings
+        structured = chunks[0].structured_output
+        declared_checks = structured.get("checks") if structured is not None else None
+    else:
+        findings, declared_checks = _merged_chunks(chunks)
     grouped: dict[str, list[ControlFinding]] = {str(display): [] for display, _entry in paths}
-    for finding in result.findings:
+    for finding in findings:
         grouped.setdefault(finding.path, []).append(finding)
-    structured = result.structured_output
-    declared_checks = structured.get("checks") if structured is not None else None
     checks = _CONFORMANCE_CHECKS if declared_checks == list(_CONFORMANCE_CHECKS) else None
     return (
         [(display, grouped[str(display)]) for display, _entry in paths],
         checks,
     )
+
+
+class _DocumentResultTooLarge(ConfigError):
+    """One document's own result exceeds the transport limit and cannot be split.
+
+    A `ConfigError`, so `spec lint`/`spec validate` keep exiting 2 through the
+    generic handler; its own type lets `spec upgrade --json`, which validates
+    its source through the same helper, map it into its JSON failure envelope
+    (`_selected_upgrade_source`) instead of escaping to plain stderr.
+    """
+
+
+def _provider_results(
+    paths: list[tuple[Path, SnapshotEntry]],
+    runtime: _SpecRuntime,
+    operation: ProviderOperation,
+) -> list[ProviderResult]:
+    """Return the provider results that together cover ``paths``, in path order.
+
+    One whole-corpus call is the normal case and returns one result. Only the
+    typed transport overflow halves the batch and retries each half (issue
+    #257): the result bound is ADR 0025's and is never relaxed, and the number
+    of findings has no bound, so dividing the input is the only complete answer.
+    Every retry reuses the snapshot entries captured once by the caller, so all
+    chunks see the same bytes. Any other failure propagates unchanged and the
+    command exits 2 with no partial output. A single document whose own result
+    overflows cannot be divided further and is reported as an execution failure
+    — never truncated.
+
+    Splitting is sound only because every project-spec findings provider lints
+    each document independently; this is a caller-side fact about this family,
+    which is why the generic provider runner never splits inputs itself.
+    """
+    assert runtime.payload is not None
+    assert runtime.effective_config is not None
+    try:
+        return [
+            invoke_provider(
+                ProviderInvocation(
+                    repo=runtime.repo,
+                    payload=runtime.payload,
+                    standard_id="project-spec",
+                    version=runtime.payload.manifest.payload.version,
+                    provider_id=operation.value,
+                    operation=operation,
+                    effective_config=runtime.effective_config,
+                    snapshots=provider_dispatch_input(
+                        None,
+                        operation,
+                        standard_id="project-spec",
+                        spec_entries=paths,
+                    ),
+                )
+            )
+        ]
+    except ProviderResultTooLarge as exc:
+        if not exc.recoverable:
+            # A frame the worker did not bound, or malformed overflow facts:
+            # fails closed as the typed error, never retried (see the class).
+            raise
+        if len(paths) == 1:
+            size = f"{exc.observed} bytes" if exc.exact else f"at least {exc.observed} bytes"
+            raise _DocumentResultTooLarge(
+                f"the {operation.value} result for {paths[0][0]} alone serialized to {size}, "
+                f"above the {exc.limit}-byte provider transport limit"
+            ) from exc
+        middle = len(paths) // 2
+        return [
+            *_provider_results(paths[:middle], runtime, operation),
+            *_provider_results(paths[middle:], runtime, operation),
+        ]
+
+
+def _merged_chunks(
+    chunks: list[ProviderResult],
+) -> tuple[list[ControlFinding], JsonValue | None]:
+    """Merge chunked results into exactly what one uncapped call would return.
+
+    The project-spec providers (1.1 through 1.11) sort findings stably by the
+    UTF-8 bytes of (path, identity), with ties left in document order. Chunks are
+    contiguous slices of the sorted path list, so re-applying that stable sort to
+    their concatenation reproduces the single-call order — including a path
+    named twice on the command line whose two copies land in different chunks,
+    where plain concatenation would change both the order and the interleaving.
+
+    `checks` must agree across chunks because the renderer reports one coverage
+    line for the whole run. Its absence is legitimate (project-spec 1.1 omits
+    it), so agreement on "absent" is agreement too.
+    """
+    findings = [finding for chunk in chunks for finding in chunk.findings]
+    findings.sort(key=lambda item: (item.path.encode(), item.identity.encode()))
+    declared = [
+        chunk.structured_output.get("checks") if chunk.structured_output is not None else None
+        for chunk in chunks
+    ]
+    if any(value != declared[0] for value in declared[1:]):
+        raise ConfigError("the provider reported different checks for parts of one corpus")
+    return findings, declared[0]
 
 
 def _selected_findings(
@@ -1003,6 +1090,8 @@ def _selected_upgrade_source(
         )
     except ControlPlaneError as exc:
         raise NewError("config_error", _provider_failure_message(exc)) from exc
+    except _DocumentResultTooLarge as exc:
+        raise NewError("config_error", str(exc)) from exc
     source_findings = source_results[0][1]
     if source_findings:
         raise NewError(

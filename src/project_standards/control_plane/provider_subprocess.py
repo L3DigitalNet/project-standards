@@ -74,6 +74,47 @@ class ProviderSubprocessError(RuntimeError):
         self.remediation = remediation
 
 
+# Shared by the worker's own frame (`provider_worker.main`) and the parent's
+# check below, so both size checks surface one code. Callers that know their
+# input is divisible (the project-spec CLI and the MCP `validate_repo` composite)
+# recover only on this code; every other caller still fails closed with it.
+RESULT_TOO_LARGE_CODE = "provider-result-too-large"
+_RESULT_TOO_LARGE_REMEDIATION = (
+    "no part of the result was transported; narrow the provider input so each "
+    "result fits the transport limit"
+)
+
+
+def result_too_large_message(observed: int, *, exact: bool, limit: int) -> str:
+    """Render one oversize measurement without implying more precision than it has."""
+    size = f"{observed} bytes" if exact else f"at least {observed} bytes"
+    return (
+        f"the provider result serialized to {size}, above the {limit}-byte "
+        "transport limit; no part of it was transported"
+    )
+
+
+class ProviderResultTooLargeError(ProviderSubprocessError):
+    """Report a provider result frame refused for exceeding ``RESULT_LIMIT_BYTES``.
+
+    ``exact`` distinguishes the two measurements: the worker serializes the
+    whole result before refusing it, so its count is exact, while the parent
+    stops retaining at ``limit + 1`` bytes and may stop reading once the leader
+    exits, so its count is only a lower bound. The bound itself is never
+    relaxed here; recovery belongs to callers that can divide their own input.
+    """
+
+    def __init__(self, observed: int, *, exact: bool, limit: int = RESULT_LIMIT_BYTES) -> None:
+        super().__init__(
+            RESULT_TOO_LARGE_CODE,
+            result_too_large_message(observed, exact=exact, limit=limit),
+            _RESULT_TOO_LARGE_REMEDIATION,
+        )
+        self.observed = observed
+        self.exact = exact
+        self.limit = limit
+
+
 def safe_failure_detail(text: str, secrets: tuple[str, ...]) -> str:
     """Return child failure text only when it names no root or absolute path."""
     if any(secret and secret in text for secret in secrets):
@@ -330,13 +371,12 @@ def _teardown(process: subprocess.Popen[bytes], transport: _Transport) -> None:
             stream.close()
 
 
-def _validated_frame(raw: bytes, *, validate_status: bool) -> JsonObject:
+def _validated_frame(raw: bytes, *, validate_status: bool, received: int) -> JsonObject:
     if len(raw) > RESULT_LIMIT_BYTES:
-        raise ProviderSubprocessError(
-            "provider-frame-invalid",
-            "the bounded provider worker returned a result above the transport limit",
-            _TIMEOUT_REMEDIATION,
-        )
+        # Typed, not `provider-frame-invalid`: an oversized frame is refused
+        # before decoding, so its validity is unknown, and callers that can split
+        # their input must see the same signal the worker's own check emits.
+        raise ProviderResultTooLargeError(received, exact=False)
     try:
         text = raw.decode("utf-8")
 
@@ -476,7 +516,11 @@ def run_provider_subprocess(
             _TIMEOUT_REMEDIATION,
         )
     return ProviderSubprocessOutcome(
-        _validated_frame(raw_result, validate_status=validate_status),
+        _validated_frame(
+            raw_result,
+            validate_status=validate_status,
+            received=len(raw_result) + result.omitted,
+        ),
         stdout,
         stderr,
         process.returncode,

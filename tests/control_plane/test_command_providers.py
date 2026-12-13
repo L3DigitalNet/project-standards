@@ -20,6 +20,7 @@ from project_standards.control_plane.provider_inputs import provider_dispatch_in
 from project_standards.control_plane.provider_subprocess import (
     RESULT_LIMIT_BYTES,
     CapturedStream,
+    ProviderResultTooLargeError,
     ProviderSubprocessError,
     ProviderSubprocessOutcome,
     run_provider_subprocess,
@@ -529,7 +530,7 @@ def test_command_result_uses_exact_shared_transport_cap(extra: int) -> None:
     )
 
     if extra:
-        with pytest.raises(ProviderSubprocessError, match="transport limit"):
+        with pytest.raises(ProviderSubprocessError, match="transport limit") as raised:
             run_provider_subprocess(
                 (sys.executable, "-c", source),
                 b"",
@@ -537,6 +538,15 @@ def test_command_result_uses_exact_shared_transport_cap(extra: int) -> None:
                 environment={},
                 validate_status=False,
             )
+        # The parent's own check (issue #257): the same typed code as the
+        # worker's, but only a lower bound, because it stops retaining at
+        # limit + 1 bytes.
+        error = raised.value
+        assert isinstance(error, ProviderResultTooLargeError)
+        assert error.code == "provider-result-too-large"
+        assert not error.exact
+        assert error.observed > RESULT_LIMIT_BYTES
+        assert f"at least {error.observed} bytes" in error.message
     else:
         outcome = run_provider_subprocess(
             (sys.executable, "-c", source),

@@ -6,7 +6,7 @@ description: 'Defines the shared bounded provider runner, command wire ABI, Linu
 doc_type: 'adr'
 status: 'active'
 created: '2026-08-10'
-updated: '2026-08-10'
+updated: '2026-12-13'
 reviewed: '2026-08-10'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -43,6 +43,8 @@ project:
 ---
 
 # ADR 0030: Command Provider Execution Boundary
+
+> **Amended 2026-12-13 (#257):** moving Python dispatch into the bounded child did change provider behaviour for direct CLI calls, which became subject to the result cap in v5.19.0; the cap stays and the project-spec CLI now recovers by splitting. See [Amendments](#amendments).
 
 MADR status: **accepted** (2026-08-10; owner approval recorded on issue 142).
 
@@ -152,6 +154,10 @@ The V1 installed-bundle runner remains Python-only and continues to fail closed 
 Conformance requires one control-plane-owned runner and source/import tests proving that MCP delegates without a second spawn. Process tests cover the exact timeout and size boundaries plus `N + 1`, result-descriptor isolation, explicit truncation, stable content-safe diagnostics, `SIGTERM`/`SIGKILL`, descendant termination, reaping, descriptor cleanup, cancellation, crash, and every success and failure path.
 
 Declaration and wire tests cover the exact Python and command entrypoint grammars, `linux/amd64`, `0755`, unsupported-host refusal before spawn, canonical input/resource equivalence, strict Base64 and JSON parsing, result-schema and typed-effect validation, and the V1 refusal. Filesystem and environment tests independently prove that the installed resource is not executed, the temporary file has mode `0755` and the expected digest at use time, the private directory disappears after teardown, command children receive no parent canary variable or `PATH`, and Python providers retain existing behavior. A command provider's committed binary must also pass the repository's reproducible Go build gate.
+
+### Amendments
+
+**Amended 2026-12-13 (#257, result-overflow regression and recovery).** The Consequences claim that moving Python dispatch into the child closes the unbounded-execution weakness "without changing provider semantics" did not hold for direct CLI calls. `78fb946b` ("refactor: bound Python provider execution", first released in v5.19.0) put CLI results under the 262,144-byte result cap. Before it, CLI lint ran in-process with no cap. From v5.19.0, a large enough findings set made `spec lint --strict` and `spec validate` exit 2 with `provider result exceeded the transport limit`. The cap stays. Both size checks now raise the typed `provider-result-too-large`. The project-spec CLI recovers only from the worker's own refusal of a successful result: it halves the captured file set, retries, and merges the parts in provider order. Any failing part exits 2 with no output, and a file whose own result is over the cap exits 2, naming it. Recovery bounds each frame, not the aggregate: a recovered run holds every finding in memory, as the CLI did before the bounded child existed. ADR 0025's amendment of the same date records the matching MCP `validate_repo` recovery.
 
 ## Pros and Cons of the Options
 
