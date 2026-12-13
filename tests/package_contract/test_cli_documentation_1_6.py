@@ -125,8 +125,10 @@ def test_cli_docs_1_6__predecessor_is_immutable_and_successor_is_indexed() -> No
         if entry["id"] == "cli-documentation"
     }
     assert versions["1.6"] == _SUCCESSOR_DIGEST
+    # Issue #276 advanced the default to the 1.7 successor, so 1.6 joins 1.5 as
+    # retained. A superseded payload is never withdrawn from the catalog.
     assert roles["1.5"] == "retained"
-    assert roles["1.6"] == "default"
+    assert roles["1.6"] == "retained"
 
     manifest = tomllib.loads((_SUCCESSOR / "payload.toml").read_text())
     assert manifest["payload"]["version"] == "1.6"

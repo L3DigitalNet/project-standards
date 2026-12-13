@@ -97,8 +97,16 @@ def test_prettier_check_uses_safe_arrays_and_pin_matches_package_json() -> None:
     assert check["env"] == {
         "FORMAT_GLOBS": "${{ inputs.globs || '.' }}",
         "FORMAT_EXCLUSIONS": "${{ inputs.exclusions || '' }}",
+        "PRETTIER_VERSION": "${{ inputs.prettier-version }}",
     }
-    assert f"npx --yes prettier@{pin} --check" in script
+    # Issue #260: the version is selectable, but both defaults — the declared
+    # input default an older `@v5` caller falls back to, and the script fallback a
+    # direct push/PR run or an explicit empty input reaches — stay on the SSOT pin.
+    inputs = _load()[True]["workflow_call"]["inputs"]
+    assert inputs["prettier-version"]["default"] == pin
+    assert inputs["prettier-version"]["required"] is False
+    assert f'prettier_version="${{PRETTIER_VERSION:-{pin}}}"' in script
+    assert 'npx --yes "prettier@${prettier_version}" --check' in script
     assert '"${globs[@]}"' in script
     assert '"${ignore_args[@]}"' in script
     assert "--no-error-on-unmatched-pattern" in script

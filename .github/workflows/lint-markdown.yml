@@ -67,6 +67,9 @@ jobs:
     # this public repository. Direct events leave `inputs` empty and fall
     # through to the hosted runner, which public repos require.
     runs-on: ${{ inputs.runner-labels && fromJSON(inputs.runner-labels) || 'ubuntu-latest' }}
+    # A caller job that uses a reusable workflow cannot set its own timeout, so
+    # the bound lives here instead of the 360-minute platform default (issue #279).
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
