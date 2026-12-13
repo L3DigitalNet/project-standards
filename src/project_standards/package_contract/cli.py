@@ -347,6 +347,12 @@ def _run_sync_payload_projection(argv: list[str]) -> int:
         return _emit_error("--json" in argv, "bad_args", str(exc))
     except PackageContractError as exc:
         return _emit_error("--json" in argv, "projection_error", str(exc))
+    except OSError as exc:
+        # The writer's symlink, unlink, and mkdir calls raise plain OSError;
+        # uncaught, the interpreter exits 1 with a traceback, which the exit
+        # contract reserves for findings. `cut-successor` catches the same
+        # escape around its follow-on call (standards_graph/cli.py).
+        return _emit_error("--json" in argv, "projection_error", str(exc))
 
 
 def _release_snapshot(repository: PackageRepository) -> ReleaseSnapshot:
