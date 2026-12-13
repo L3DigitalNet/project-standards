@@ -11,7 +11,9 @@ not what they generate (the end-to-end test owns that).
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -126,8 +128,9 @@ def _fail_in(name: str) -> Callable[[pytest.MonkeyPatch, Path], None]:
 def _fail_after_copy(monkeypatch: pytest.MonkeyPatch, _root: Path) -> None:
     real = shutil.copytree
 
-    def wrapped(source: Path, target: Path, **kwargs: object) -> object:
-        real(source, target, symlinks=True)
+    def wrapped(source: Path, target: Path, **_kwargs: object) -> object:
+        # apply_cut copies into the directory it created exclusively.
+        real(source, target, symlinks=True, dirs_exist_ok=True)
         raise _Injected("after copytree")
 
     monkeypatch.setattr(cut_successor.shutil, "copytree", wrapped)
@@ -364,3 +367,152 @@ def test_cut_successor__json_cut_failure__stdout_is_one_document(
     assert document == {"ok": False, "code": "cut_error", "error": "injected integrity failure"}
     assert log == []
     assert not (root / "standards" / _FAMILY / "versions" / _SUCCESSOR).exists()
+
+
+# ── ownership and cleanup robustness ────────────────────────────────────────
+
+
+def test_apply_cut__target_appears_before_create__competitor_work_survives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another actor creates the successor directory, with work in it, in the
+    # window after the existence checks. Patching `os.mkdir` covers both an
+    # explicit `mkdir` and the `os.makedirs` inside `copytree`, so the race is
+    # injected wherever the cut first creates the directory.
+    root = _mini_repository(tmp_path)
+    plan = plan_cut(root, _FAMILY, _SUCCESSOR, scaffold_test=True)
+    before = _snapshot(root)
+    real_mkdir = os.mkdir
+
+    def racing_mkdir(path: str | os.PathLike[str], mode: int = 0o777, **kwargs: object) -> None:
+        if Path(path) == plan.target_dir and not plan.target_dir.exists():
+            real_mkdir(path, mode)
+            (plan.target_dir / "work.txt").write_text("competitor\n", encoding="utf-8")
+        real_mkdir(path, mode, **kwargs)  # pyright: ignore[reportArgumentType]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "mkdir", racing_mkdir)
+        with pytest.raises((PackageContractError, FileExistsError)):
+            apply_cut(plan)
+
+    assert (plan.target_dir / "work.txt").read_text(encoding="utf-8") == "competitor\n"
+    # The only difference from the pre-cut tree is the competitor's own work.
+    competitor = plan.target_dir.relative_to(root).as_posix()
+    assert _snapshot(root) == {
+        **before,
+        competitor: "<dir>",
+        f"{competitor}/work.txt": b"competitor\n",
+    }
+
+
+def test_apply_cut__rmtree_raises__original_error_survives_with_a_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _mini_repository(tmp_path)
+    catalog_before = (root / "catalogs" / "5.toml").read_bytes()
+    plan = plan_cut(root, _FAMILY, _SUCCESSOR)
+
+    def broken_rmtree(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("rmtree exploded")
+
+    with monkeypatch.context() as patch:
+        _fail_after_write("/5.toml")(patch, root)
+        patch.setattr(cut_successor.shutil, "rmtree", broken_rmtree)
+        with pytest.raises(_Injected) as caught:
+            apply_cut(plan)
+
+    notes = getattr(caught.value, "__notes__", [])
+    assert any("rmtree exploded" in note for note in notes)
+    assert (root / "catalogs" / "5.toml").read_bytes() == catalog_before
+
+
+# ── catalog edit semantic check ─────────────────────────────────────────────
+
+
+def _two_family_catalog(*, role_key: str = "role", header_comment: str = "") -> str:
+    """The family under cut followed directly by another consumer family's default."""
+    base = _catalog(role='"default"')
+    other_digest = base.split('digest = "', 1)[1][:71]
+    return (
+        base
+        + f"\n[[packages]]{header_comment}\n"
+        + '  id = "zz-other"\n'
+        + '  version = "1.0"\n'
+        + f'  digest = "{other_digest}"\n'
+        + '  role = "default"\n'
+    ).replace('  role = "default"\n', f'  {role_key} = "default"\n', 1)
+
+
+def _parsed_roles(catalog_path: Path) -> dict[tuple[str, str], str]:
+    raw = tomllib.loads(catalog_path.read_text(encoding="utf-8"))
+    return {(entry["id"], entry["version"]): entry["role"] for entry in raw["packages"]}
+
+
+def test_insert_catalog_entry__commented_neighbour_header__leaves_other_family_alone(
+    tmp_path: Path,
+) -> None:
+    root = _mini_repository(tmp_path, _two_family_catalog(header_comment="  # next family"))
+    catalog_path = root / "catalogs" / "5.toml"
+
+    apply_cut(plan_cut(root, _FAMILY, _SUCCESSOR))
+
+    assert _parsed_roles(catalog_path) == {
+        (_FAMILY, "0.5"): "retained",
+        (_FAMILY, _PREDECESSOR): "retained",
+        (_FAMILY, _SUCCESSOR): "default",
+        ("zz-other", "1.0"): "default",
+    }
+    assert "[[packages]]  # next family" in catalog_path.read_text(encoding="utf-8")
+
+
+def test_insert_catalog_entry__quoted_role_key__is_refused_and_nothing_changes(
+    tmp_path: Path,
+) -> None:
+    # A quoted key is valid TOML the line matcher cannot see; without the parse
+    # check the predecessor kept `default` beside the successor's.
+    root = _mini_repository(tmp_path, _two_family_catalog(role_key='"role"'))
+    before = _snapshot(root)
+    plan = plan_cut(root, _FAMILY, _SUCCESSOR, scaffold_test=True)
+
+    with pytest.raises(PackageContractError, match="refusing a textual edit"):
+        apply_cut(plan)
+
+    assert _snapshot(root) == before
+
+
+# ── standalone sync-payload-projection I/O failure ──────────────────────────
+
+
+@pytest.mark.parametrize("json_mode", [False, True])
+def test_sync_payload_projection__real_filesystem_error__exits_2_cleanly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], json_mode: bool
+) -> None:
+    # A real writer run, no fakes: a regular file sits where the catalog
+    # projection directory must be created, so the writer's own `mkdir` raises
+    # FileExistsError — an error even root cannot bypass, unlike a chmod.
+    root = tmp_path / "repo"
+    shutil.copytree(_ROOT / "standards" / _FAMILY, root / "standards" / _FAMILY, symlinks=True)
+    (root / "catalogs").mkdir()
+    real_catalog = (_ROOT / "catalogs" / "5.toml").read_text(encoding="utf-8")
+    head, *blocks = real_catalog.split("[[packages]]")
+    (root / "catalogs" / "5.toml").write_text(
+        head + "".join(f"[[packages]]{block}" for block in blocks if f'id = "{_FAMILY}"' in block),
+        encoding="utf-8",
+    )
+    blocker = root / "src" / "project_standards" / "catalogs"
+    blocker.parent.mkdir(parents=True)
+    blocker.write_text("not a directory\n", encoding="utf-8")
+    argv = ["standards", "sync-payload-projection", "--root", str(root)]
+
+    assert main([*argv, "--json"] if json_mode else argv) == 2
+
+    captured = capsys.readouterr()
+    if json_mode:
+        document = json.loads(captured.out)
+        assert document["ok"] is False
+        assert document["code"] == "projection_error"
+        assert "File exists" in document["error"]
+    else:
+        assert captured.out == ""
+        assert captured.err.startswith("error: ")
+        assert "Traceback" not in captured.err
