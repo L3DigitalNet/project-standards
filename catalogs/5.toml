@@ -173,6 +173,12 @@ role = "retained"
 id = "cli-documentation"
 version = "1.6"
 digest = "sha256:7c6e609bdccdf526cb1426b817b26efcc5622552138ac5e826d917aad91c09ba"
+role = "retained"
+
+[[packages]]
+id = "cli-documentation"
+version = "1.7"
+digest = "sha256:6bfdc287c841bb0ef8c54829ecdc47dbbddf672a7514df59645e9adb0ff3601b"
 role = "default"
 
 [[packages]]

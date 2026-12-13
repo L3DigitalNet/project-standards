@@ -115,8 +115,8 @@ Tiered format (Light ⊂ Standard ⊂ Full), stable canonical numbering, typed I
 
 User-facing CLI usage documentation — help text, the canonical usage reference, man pages, shell completion, and CI checks that catch drift. A strict profile ladder (**Script ⊂ Packaged ⊂ Packaged-deep**) scales the requirement to a CLI's distribution shape across Python, Go, and other implementations. The V5 package creates the usage scaffold once and verifies a reviewed consumer-owned workflow rendered by its selected provider.
 
-- **Standard:** [`standards/cli-documentation/versions/1.6/README.md`](standards/cli-documentation/versions/1.6/README.md)
-- **Templates:** [`templates/`](standards/cli-documentation/versions/1.6/templates/) · **Example:** [`examples/usage.example.md`](standards/cli-documentation/versions/1.6/examples/usage.example.md) · **Adopt:** [`adopt.md`](standards/cli-documentation/versions/1.6/adopt.md)
+- **Standard:** [`standards/cli-documentation/versions/1.7/README.md`](standards/cli-documentation/versions/1.7/README.md)
+- **Templates:** [`templates/`](standards/cli-documentation/versions/1.7/templates/) · **Example:** [`examples/usage.example.md`](standards/cli-documentation/versions/1.7/examples/usage.example.md) · **Adopt:** [`adopt.md`](standards/cli-documentation/versions/1.7/adopt.md)
 
 ### Agent Handoff Standard
 
@@ -195,7 +195,7 @@ The path must be one exact repo-relative, non-glob path with exclusive whole-fil
 | Python Tooling | `1.18` | [`standards/python-tooling/versions/1.18/adopt.md`](standards/python-tooling/versions/1.18/adopt.md) |
 | Markdown Tooling | `1.16` | [`standards/markdown-tooling/versions/1.16/adopt.md`](standards/markdown-tooling/versions/1.16/adopt.md) |
 | Project Specification | `1.12` | [`standards/project-spec/versions/1.12/adopt.md`](standards/project-spec/versions/1.12/adopt.md) |
-| CLI Documentation | `1.6` | [`standards/cli-documentation/versions/1.6/adopt.md`](standards/cli-documentation/versions/1.6/adopt.md) |
+| CLI Documentation | `1.7` | [`standards/cli-documentation/versions/1.7/adopt.md`](standards/cli-documentation/versions/1.7/adopt.md) |
 | Agent Handoff | `1.17` | [`standards/agent-handoff/versions/1.17/adopt.md`](standards/agent-handoff/versions/1.17/adopt.md) |
 | GitHub Workflow | `1.10` | [`standards/github-workflow/versions/1.10/adopt.md`](standards/github-workflow/versions/1.10/adopt.md) |
 | Project Toolbox | `1.1` | [`standards/project-toolbox/versions/1.1/adopt.md`](standards/project-toolbox/versions/1.1/adopt.md) |

@@ -36,7 +36,8 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.3 | retained | consumer | 13 | 3 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.4 | retained | consumer | 14 | 4 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.5 | retained | consumer | 14 | 4 | 1 |
-| [`cli-documentation`](cli-documentation/README.md) | active | 1.6 | default | consumer | 14 | 4 | 1 |
+| [`cli-documentation`](cli-documentation/README.md) | active | 1.6 | retained | consumer | 14 | 4 | 1 |
+| [`cli-documentation`](cli-documentation/README.md) | active | 1.7 | default | consumer | 14 | 4 | 1 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.0 | retained | consumer | 10 | 5 | 12 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.1 | retained | consumer | 10 | 5 | 12 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.2 | retained | consumer | 10 | 5 | 12 |
@@ -153,6 +154,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.4` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.5` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.6` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
+| `cli-documentation@1.7` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `github-workflow@1.0` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.1` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.2` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
@@ -977,6 +979,20 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.6` | `provider-content` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-content` | `schemas/content.schema.json` |
 | `cli-documentation@1.6` | `provider-findings` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-findings` | `schemas/findings.schema.json` |
 | `cli-documentation@1.6` | `provider-migration-report` | `provider-resource` | `standards://cli-documentation/1.6/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
+| `cli-documentation@1.7` | `readme` | `canonical-standard` | `standards://cli-documentation/1.7/resources/readme` | `README.md` |
+| `cli-documentation@1.7` | `adopt` | `adoption-guide` | `standards://cli-documentation/1.7/resources/adopt` | `adopt.md` |
+| `cli-documentation@1.7` | `agent-summary` | `agent-summary` | `standards://cli-documentation/1.7/resources/agent-summary` | `agent-summary.md` |
+| `cli-documentation@1.7` | `config-schema` | `config-schema` | `standards://cli-documentation/1.7/resources/config-schema` | `config.schema.json` |
+| `cli-documentation@1.7` | `usage-example` | `example` | `standards://cli-documentation/1.7/resources/usage-example` | `examples/usage.example.md` |
+| `cli-documentation@1.7` | `research-notes` | `research-note` | `standards://cli-documentation/1.7/resources/research-notes` | `resources/research-notes.md` |
+| `cli-documentation@1.7` | `readme-template` | `template` | `standards://cli-documentation/1.7/resources/readme-template` | `templates/readme-single-file.md` |
+| `cli-documentation@1.7` | `usage-template` | `provider-resource` | `standards://cli-documentation/1.7/resources/usage-template` | `templates/usage-doc.md` |
+| `cli-documentation@1.7` | `provider-code` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-code` | `providers/cli_documentation.py` |
+| `cli-documentation@1.7` | `legacy-workflow` | `provider-resource` | `standards://cli-documentation/1.7/resources/legacy-workflow` | `resources/legacy-cli-docs-check.yml` |
+| `cli-documentation@1.7` | `provider-input` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-input` | `schemas/provider-input.schema.json` |
+| `cli-documentation@1.7` | `provider-content` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-content` | `schemas/content.schema.json` |
+| `cli-documentation@1.7` | `provider-findings` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-findings` | `schemas/findings.schema.json` |
+| `cli-documentation@1.7` | `provider-migration-report` | `provider-resource` | `standards://cli-documentation/1.7/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
 | `github-workflow@1.0` | `readme` | `canonical-standard` | `standards://github-workflow/1.0/resources/readme` | `README.md` |
 | `github-workflow@1.0` | `agent-summary` | `agent-summary` | `standards://github-workflow/1.0/resources/agent-summary` | `agent-summary.md` |
 | `github-workflow@1.0` | `config-schema` | `config-schema` | `standards://github-workflow/1.0/resources/config-schema` | `config.schema.json` |
@@ -2582,6 +2598,10 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.6` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render` |
 | `cli-documentation@1.6` | `verify-workflow` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
 | `cli-documentation@1.6` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
+| `cli-documentation@1.7` | `render-usage` | `render` | `plan` | `content` | `payload:provider-code#run_render_usage` |
+| `cli-documentation@1.7` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render` |
+| `cli-documentation@1.7` | `verify-workflow` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
+| `cli-documentation@1.7` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
 | `github-workflow@1.0` | `render-semantic` | `render` | `plan` | `content` | `payload:provider-code#run_render_semantic` |
 | `github-workflow@1.0` | `validate` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
 | `github-workflow@1.0` | `verify` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
@@ -3322,6 +3342,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `cli-documentation@1.4` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `cli-documentation@1.5` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `cli-documentation@1.6` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
+| `cli-documentation@1.7` | contribution | `usage-document` | `docs/usage.md` | `create-only` | `whole-file` / `$file` |
 | `github-workflow@1.0` | artifact | `skill` | `.agents/skills/github-workflow/SKILL.md` | `managed` | whole-file |
 | `github-workflow@1.0` | artifact | `skill-openai` | `.agents/skills/github-workflow/agents/openai.yaml` | `managed` | whole-file |
 | `github-workflow@1.0` | artifact | `tool-binary` | `.agents/skills/github-workflow/bin/gh-workflow` | `managed` | whole-file |
