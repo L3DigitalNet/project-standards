@@ -106,9 +106,19 @@ The Ruff `extend_include`, `extend_select`, and `extend_ignore` lists render the
 
 ### One pytest selection, locally and in CI
 
-Every rendered gate runs pytest with the same selection, `-m 'not performance'`: the `check.yml` workflow, `scripts/check.py`, the VS Code `check` task, and the command list in the agent-instructions block. A local pass therefore predicts the CI result for every test the workflow selects. The opt-in `ci.performance` lane (`uv run pytest -m performance`) is the one gate step that runs in CI only.
+Every rendered gate runs pytest with the same selection, `-m 'not performance'`: the `check.yml` workflow, `scripts/check.py`, the VS Code `check` task, and the command list in the agent-instructions block. While the package manages both the workflow and the script, a local pass therefore predicts the CI result for every test the workflow selects. That promise covers only rendered files: with `script_ownership = "consumer-owned"` the managed VS Code `check` task runs `uv run python scripts/check.py`, which is your script and runs whatever selection you wrote, and with `workflow_ownership = "consumer-owned"` CI runs your workflow, not this selection. Keep an owned script or workflow on `-m 'not performance'` yourself if you want the two to agree. The opt-in `ci.performance` lane (`uv run pytest -m performance`) is the one managed gate step that runs in CI only.
 
-Because the managed `addopts` carries `--strict-markers`, an unregistered name in that expression fails collection with exit 4 (`Unknown marker(s) in '-m' expression: performance`). The package therefore always renders a `performance` entry into the managed `markers` key, after the markers you declare in `pytest.markers`. If you declare `performance` yourself — for example `markers = ["performance: slow end-to-end timings"]`, the workaround 1.18 needed ([#274](https://github.com/L3DigitalNet/project-standards/issues/274)) — your line is kept verbatim and the package adds none, so the name is registered once with your description. Through 1.18 only the workflow passed the selection and nothing registered the marker, so a default adoption passed `scripts/check.py` locally and then failed CI with that exit 4.
+Performance-marked tests are therefore never part of the main gate, locally or in CI. They run only in that optional CI lane, or when you invoke them explicitly with `uv run pytest -m performance`. The main gate needs at least one test that is not marked `performance`: a suite whose only tests carry the marker deselects all of them, collects nothing, and exits `5`.
+
+Because the managed `addopts` carries `--strict-markers`, an unregistered name in that expression fails collection with exit 4 (`Unknown marker(s) in '-m' expression: performance`). The package therefore always renders a `performance` entry into the managed `markers` key, after the markers you declare in `pytest.markers`. If you declare `performance` yourself — for example `markers = ["performance: slow end-to-end timings"]`, the workaround 1.18 needed ([#274](https://github.com/L3DigitalNet/project-standards/issues/274)) — your line is kept verbatim and the package adds no line of its own, so your description is the one pytest reports. The package does not deduplicate your own list: two entries you write for the same name both stay. Through 1.18 only the workflow passed the selection and nothing registered the marker, so a default adoption passed `scripts/check.py` locally and then failed CI with that exit 4.
+
+#### Upgrading from 1.18
+
+Reconciling from 1.18 rewrites `scripts/check.py`, the `markers` key, the VS Code `check` task, and the agent-instructions block; no migration edge is involved. The local gate now deselects `performance` exactly as CI already did, which changes what it runs:
+
+- Performance-marked tests no longer run in the main local gate. Through 1.18 `scripts/check.py` ran them; from 1.19 it skips them.
+- A suite whose only tests are performance-marked now collects nothing in the main gate and exits `5`. Add at least one ordinary test.
+- With `ci.performance = false`, the default, performance-marked tests run in neither managed gate. Enable the CI lane with `ci.performance = true`, or run them explicitly with `uv run pytest -m performance`.
 
 ### Declared roots must exist before the gate runs
 

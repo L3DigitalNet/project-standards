@@ -431,9 +431,37 @@ def _toml_key_name(key: str) -> str:
     return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key)
 
 
+# A JSON surrogate-pair escape that is not itself preceded by an escaping
+# backslash: the leading group consumes any run of `\\` pairs so that an escaped
+# literal backslash followed by the text `ud83d` is never mistaken for one.
+_JSON_SURROGATE_PAIR = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})"
+)
+
+
+def _toml_value(value: object) -> str:
+    """Spell a JSON-compatible value as TOML, byte-identical to `json.dumps` where valid.
+
+    JSON and TOML basic strings share every escape `json.dumps` emits except one:
+    for a code point outside the Basic Multilingual Plane it writes a UTF-16
+    surrogate pair (`\\ud83d\\ude80`), and TOML rejects surrogate escapes as
+    non-scalar values, so a marker description carrying an emoji rendered a
+    `pyproject.toml` nothing could parse. Each pair is rewritten to TOML's own
+    `\\UXXXXXXXX` form. ASCII and BMP text never produces a pair, so every value
+    that rendered validly before keeps its exact bytes and no consumer drifts.
+    """
+
+    def scalar(match: re.Match[str]) -> str:
+        high, low = int(match.group(2), 16), int(match.group(3), 16)
+        code_point = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00)
+        return f"{match.group(1)}\\U{code_point:08X}"
+
+    return _JSON_SURROGATE_PAIR.sub(scalar, json.dumps(value))
+
+
 def _toml_assignment(key: str, value: object) -> str:
     """Spell one owned assignment; every rendered TOML value passes through here."""
-    return f"{_toml_key_name(key)} = {json.dumps(value)}\n"
+    return f"{_toml_key_name(key)} = {_toml_value(value)}\n"
 
 
 def _toml_key(table: Sequence[str], key: str, value: object) -> str:
@@ -516,7 +544,7 @@ def _pytest_markers(config: Mapping[str, object]) -> list[str]:
     """Return the consumer's markers plus the package-owned `performance` marker.
 
     The consumer's own `performance` declaration wins and is kept verbatim, so
-    its description survives and the name is never registered twice; the 1.18
+    its description survives and the package never adds a second line for it; the 1.18
     workaround of declaring it by hand therefore reconciles to unchanged bytes.
     The package line is appended after the consumer's entries rather than
     prepended, so a consumer list keeps its own order and index positions.
@@ -1275,9 +1303,14 @@ def _declared_root_findings(
                     f"declared source or test root {root!r} does not exist, "
                     "so the managed gate will fail on it before any check runs"
                 ),
+                # Issue #277: the 1.18 hint called an empty placeholder "enough",
+                # which adopters read as a passing gate. A directory clears this
+                # warning only; pytest still exits 5 when it collects nothing.
                 "hint": (
-                    "create the directory (an empty placeholder is enough) or drop it from "
-                    "pytest.test_paths, additional_source_roots, or source_layout"
+                    "create the directory or drop it from pytest.test_paths, "
+                    "additional_source_roots, or source_layout; an empty directory clears "
+                    "this warning, but the managed gate still needs at least one collected "
+                    "test (pytest exits 5 otherwise)"
                 ),
                 "line": None,
                 "locus": None,

@@ -33,11 +33,15 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Sequence
+from importlib import metadata
 from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from project_standards.control_plane.distribution import InstalledPayload
+from project_standards.control_plane.planner import PlannerRequest, plan_reconciliation
 from project_standards.control_plane.providers import ProviderInvocation, invoke_provider
 from project_standards.package_contract.integrity import validate_payload_integrity
 from project_standards.package_contract.payload import (
@@ -49,6 +53,7 @@ from project_standards.package_contract.payload import (
     load_option_schema,
     load_payload_manifest,
 )
+from tests.control_plane.planner_helpers import resolution_request
 from tests.payload_tree import payload_tree
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -60,8 +65,6 @@ _PROJECTION_119 = _ROOT / "src/project_standards/payloads/python-tooling/1.19"
 _SELECTION = ("-m", "not performance")
 _PYTEST_KEYS = ("minversion", "testpaths", "addopts", "markers")
 
-# pytest's `ExitCode.OK`.
-_EXIT_OK = 0
 
 _V118_AGGREGATE = "sha256:3b29467ece58b56839d99c6392a00b5b2d16a7331f95198de07154f1ea083efd"
 
@@ -115,10 +118,17 @@ _GATE_SHAPES: tuple[JsonObject, ...] = (
     {"vscode": {"task_prefix": "python: "}},
 )
 
-# A consumer test module shaped like the issue's first adoption: one ordinary test
-# plus one the default gate must deselect. The marked test fails on purpose, so a
-# selection that stopped deselecting it would turn the gate red here too.
-_CONSUMER_TESTS = """\
+# The reported consumer shape (issue #274): ordinary tests only, no marker in
+# sight. Strictness reaches pytest solely through the rendered `addopts`, so the
+# reported exit 4 comes from the `-m` expression alone.
+_ORDINARY_TESTS = """\
+def test_ordinary() -> None:
+    assert True
+"""
+
+# One ordinary test plus one the default gate must deselect. The marked test fails
+# on purpose, so a selection that stopped deselecting it turns the gate red.
+_MIXED_TESTS = """\
 import pytest
 
 
@@ -130,6 +140,31 @@ def test_ordinary() -> None:
 def test_slow_path() -> None:
     raise AssertionError("the default gate must deselect performance tests")
 """
+
+# Every test performance-marked: the main gate deselects all of them.
+_PERFORMANCE_ONLY_TESTS = """\
+import pytest
+
+
+@pytest.mark.performance
+def test_slow_path() -> None:
+    assert True
+"""
+
+
+def _pytest_release() -> tuple[int, int]:
+    major, minor = metadata.version("pytest").split(".")[:2]
+    return int(major), int(minor)
+
+
+# pytest 9.0.3, the version this repository locks, cannot reproduce the reported
+# failure: it predates the `-m` expression check that raised exit 4 under pytest
+# 9.2 in the issue, and it also drops an `--strict-markers` that arrives through
+# `addopts` (the flag is applied only from the real command line). Both were
+# confirmed against the installed source and by probe. The reproduction therefore
+# runs only where pytest can observe the defect; the version-independent
+# `every_selected_marker__is_registered` row carries the always-on control.
+_REPRODUCES_274 = _pytest_release() >= (9, 2)
 
 
 def _payload(root: Path) -> InstalledPayload:
@@ -287,21 +322,16 @@ def _unregistered_selection_names(root: Path, config: JsonObject) -> set[str]:
 
 
 def _run_consumer_gate(
-    tmp_path: Path, ini: dict[str, object], selection: Sequence[str]
+    tmp_path: Path, ini: dict[str, object], selection: Sequence[str], tests: str
 ) -> subprocess.CompletedProcess[str]:
     """Run pytest the way the rendered gate does, inside a throwaway consumer.
 
-    `--strict-markers` is repeated on the command line although the rendered
-    `addopts` already carries it. pytest 9.0.3, the version this repository
-    locks, does not honor that flag when it arrives through `addopts`, and it
-    predates the `-m` expression check that produced the reported exit 4 under
-    pytest 9.2. Passing the flag directly keeps strictness observable here: an
-    unregistered `performance` still fails, at the decorated consumer test,
-    whichever of the two pytest checks the installed version implements.
+    Nothing is added on the command line beyond the rendered selection, so every
+    strictness setting comes from the rendered `[tool.pytest.ini_options]` keys.
     """
     repo = tmp_path / "consumer"
     (repo / "tests").mkdir(parents=True)
-    (repo / "tests/test_consumer.py").write_text(_CONSUMER_TESTS, encoding="utf-8")
+    (repo / "tests/test_consumer.py").write_text(tests, encoding="utf-8")
     body = "".join(f"{key} = {json.dumps(value)}\n" for key, value in ini.items())
     (repo / "pyproject.toml").write_text(f"[tool.pytest.ini_options]\n{body}", encoding="utf-8")
     # Strip inherited pytest and coverage steering: this suite's own runner may
@@ -314,15 +344,7 @@ def _run_consumer_gate(
     }
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-p",
-            "no:cacheprovider",
-            "--strict-markers",
-            *selection,
-        ],
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *selection],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -333,42 +355,74 @@ def _run_consumer_gate(
 
 
 def test_python_tooling_1_19__default_adoption__passes_the_rendered_gate(tmp_path: Path) -> None:
-    """Issue #274: the documented fresh-adoption defaults must pass, not exit 4."""
+    """Issue #274: the documented fresh-adoption defaults pass the rendered gate."""
     config = _options(_V119)
     assert cast("JsonObject", config["ci"])["performance"] is False
     assert cast("JsonObject", config["pytest"])["markers"] == []
     ini = _pytest_ini(_V119, config)
     assert "--strict-markers" in cast("list[str]", ini["addopts"])
+    selection = _script_selection(_V119, config)
 
-    result = _run_consumer_gate(tmp_path, ini, _script_selection(_V119, config))
+    ordinary = _run_consumer_gate(tmp_path / "ordinary", ini, selection, _ORDINARY_TESTS)
+    assert ordinary.returncode == pytest.ExitCode.OK, ordinary.stdout + ordinary.stderr
+    assert "1 passed" in ordinary.stdout
 
-    assert result.returncode == _EXIT_OK, result.stdout + result.stderr
-    assert "1 passed, 1 deselected" in result.stdout
+    mixed = _run_consumer_gate(tmp_path / "mixed", ini, selection, _MIXED_TESTS)
+    assert mixed.returncode == pytest.ExitCode.OK, mixed.stdout + mixed.stderr
+    assert "1 passed, 1 deselected" in mixed.stdout
 
 
-def test_python_tooling_1_19__predecessor_harness__still_fails_on_the_marker(
-    tmp_path: Path,
-) -> None:
-    """CONTROL: the same harness over 1.18's frozen render must reproduce the defect.
+def test_python_tooling_1_19__performance_only_suite__exits_5(tmp_path: Path) -> None:
+    """The documented upgrade consequence: an all-deselected main gate collects nothing.
 
-    1.18's local script passed no `-m`, so its CI selection is the one taken
-    here. pytest 9.2 reports exit 4 at the `-m` expression; an older pytest
-    reports the same unregistered name at the decorated consumer test. If this
-    row ever passes, the harness stopped observing strict markers and the 1.19
-    row above proves nothing.
+    pytest reports a run whose every item was deselected as NO_TESTS_COLLECTED, so
+    a suite with only performance-marked tests fails the main gate with exit 5 and
+    those tests run only in the opt-in CI lane or an explicit `-m performance`.
     """
-    config = _options(_V118)
+    config = _options(_V119)
 
     result = _run_consumer_gate(
-        tmp_path, _pytest_ini(_V118, config), _workflow_selection(_V118, config)
+        tmp_path,
+        _pytest_ini(_V119, config),
+        _script_selection(_V119, config),
+        _PERFORMANCE_ONLY_TESTS,
     )
 
-    output = result.stdout + result.stderr
-    assert result.returncode != _EXIT_OK, output
-    assert (
-        "Unknown marker(s) in '-m' expression: performance" in output
-        or "'performance' not found in `markers` configuration option" in output
-    ), output
+    assert result.returncode == pytest.ExitCode.NO_TESTS_COLLECTED, result.stdout + result.stderr
+    assert "1 deselected" in result.stdout
+
+
+@pytest.mark.skipif(
+    not _REPRODUCES_274,
+    reason="installed pytest predates the `-m` expression check (needs 9.2+); see _REPRODUCES_274",
+)
+def test_python_tooling_1_19__reported_consumer_shape__fails_on_1_18_and_passes_on_1_19(
+    tmp_path: Path,
+) -> None:
+    """Issue #274 exactly as reported: ordinary tests, strictness from `addopts` only.
+
+    1.18's local script passed no `-m`, so its CI selection is the one taken for
+    the predecessor; for 1.19 the selection comes from the rendered local script,
+    which the gate-form row pins equal to CI.
+    """
+    v118 = _options(_V118)
+    before = _run_consumer_gate(
+        tmp_path / "1.18",
+        _pytest_ini(_V118, v118),
+        _workflow_selection(_V118, v118),
+        _ORDINARY_TESTS,
+    )
+    assert before.returncode == pytest.ExitCode.USAGE_ERROR, before.stdout + before.stderr
+    assert "Unknown marker(s) in '-m' expression: performance" in before.stdout + before.stderr
+
+    v119 = _options(_V119)
+    after = _run_consumer_gate(
+        tmp_path / "1.19",
+        _pytest_ini(_V119, v119),
+        _script_selection(_V119, v119),
+        _ORDINARY_TESTS,
+    )
+    assert after.returncode == pytest.ExitCode.OK, after.stdout + after.stderr
 
 
 def test_python_tooling_1_19__every_selected_marker__is_registered() -> None:
@@ -400,8 +454,10 @@ def test_python_tooling_1_19__consumer_performance_marker__is_kept_and_not_dupli
         # package line is appended beside it.
         assert ini["markers"] == declared
 
-        result = _run_consumer_gate(tmp_path / str(index), ini, _script_selection(_V119, config))
-        assert result.returncode == _EXIT_OK, result.stdout + result.stderr
+        result = _run_consumer_gate(
+            tmp_path / str(index), ini, _script_selection(_V119, config), _MIXED_TESTS
+        )
+        assert result.returncode == pytest.ExitCode.OK, result.stdout + result.stderr
 
 
 def test_python_tooling_1_19__other_consumer_markers__gain_the_package_marker_last() -> None:
@@ -460,6 +516,59 @@ def test_python_tooling_1_19__option_surface__is_unchanged() -> None:
     ).read_bytes()
 
 
+def test_python_tooling_1_19__non_bmp_marker_text__renders_parseable_toml() -> None:
+    """`json.dumps` spells an emoji as a surrogate pair, which TOML rejects outright.
+
+    The description is the only marker text a consumer writes freely, so it is the
+    realistic carrier. ASCII and BMP text must keep 1.18's exact bytes, or every
+    consumer with an accented description would see a reconcile diff.
+    """
+    scope = "key:/tool/pytest/ini_options/markers"
+    rocket = ["slow: rocket \U0001f680 timings", "performance: caf\u00e9 \u2713"]
+    config = _options(_V119, {"pytest": {"markers": list[JsonValue](rocket)}})
+
+    fragment = _render(_V119, AdapterKind.TOML, "pyproject.toml", scope, config)
+
+    assert tomllib.loads(fragment)["tool"]["pytest"]["ini_options"]["markers"] == rocket
+    assert "\\U0001F680" in fragment
+
+    bmp = ["slow: caf\u00e9 \u2713", "performance: timings"]
+    config = _options(_V119, {"pytest": {"markers": list[JsonValue](bmp)}})
+    predecessor = _options(_V118, {"pytest": {"markers": list[JsonValue](bmp)}})
+    assert _render(_V119, AdapterKind.TOML, "pyproject.toml", scope, config) == _render(
+        _V118, AdapterKind.TOML, "pyproject.toml", scope, predecessor
+    )
+
+
+def test_python_tooling_1_19__missing_root_hint__does_not_promise_a_passing_gate(
+    tmp_path: Path,
+) -> None:
+    """Issue #277: the finding's own hint repeated the guide's placeholder claim."""
+    repo = tmp_path / "consumer"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0.1.0"\nrequires-python = ">=3.14"\n',
+        encoding="utf-8",
+    )
+    payload = _payload(_V119)
+
+    plan = plan_reconciliation(
+        PlannerRequest(
+            repo, resolution_request((payload,), configs={"python-tooling": {}}), (payload,)
+        )
+    )
+
+    hints = [
+        finding.hint
+        for finding in plan.findings
+        if finding.code == "PT-DECLARED-ROOT-MISSING" and finding.path == "tests"
+    ]
+    assert len(hints) == 1, plan.findings
+    assert "placeholder is enough" not in hints[0]
+    assert "at least one collected test" in hints[0]
+    assert "pytest exits 5" in hints[0]
+
+
 def test_python_tooling_1_19__adoption_guide__states_the_collected_test_requirement() -> None:
     """Issue #277: a placeholder satisfies the root check, not the gate."""
     adopt = (_V119 / "adopt.md").read_text(encoding="utf-8")
@@ -488,6 +597,14 @@ def test_python_tooling_1_19__versioned_guidance__records_the_selection_change()
         assert "-m 'not performance'" in document
     assert "Unknown marker(s) in '-m' expression: performance" in adopt
     assert "issues/277" in readme
+    # The upgrade consequence of selecting locally like CI, and the ownership
+    # limit on the "local predicts CI" promise.
+    assert "#### Upgrading from 1.18" in adopt
+    assert "run in neither managed gate" in adopt
+    assert "Performance-marked tests no longer run in the main local gate" in adopt
+    assert 'script_ownership = "consumer-owned"' in adopt
+    summary = (_V119 / "agent-summary.md").read_text(encoding="utf-8")
+    assert "at least one test not marked `performance`" in summary
 
 
 def test_python_tooling_1_19__predecessor_tree_and_activation_stay_exact() -> None:

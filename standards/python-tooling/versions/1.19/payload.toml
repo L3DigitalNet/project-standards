@@ -22,21 +22,21 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:dfa2b90f57dc063709aa3292f627e18f426b2cc88db6b862e4fc9e8856c89084"
+digest = "sha256:e5796bea40953f83cba8dbab31291aec7700be3e54ca2bab63ae786c19dc2e8b"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:971684df4c48f6ec9779c7716283da84854bbb1f3ff81d3651fdc8c6b871da3b"
+digest = "sha256:c2adb6f55ad7eb02628511eee57f6ccbb533560ef81cbf8d53120e118b5d3ce7"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:2a6dbe6b31f53dce1e3bdab62911cae5c875de60245a3bbd44b95a1d6aabc36d"
+digest = "sha256:5e65c2e35aba5b133e88fd50014bf366c2bd6f4600078b095608369ad0aac417"
 
 [[resources]]
 id = "build-backend-guidance"
@@ -78,7 +78,7 @@ id = "provider-code"
 role = "provider-resource"
 path = "providers/python_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:8cdbe811fb1f90b93c35aadf0049c282888bf1a949dba020e951b6542ae2a1a7"
+digest = "sha256:e81a0746e75eb5ae8157ea45dda4ac826b037102a912ca1eb17689e32a48e750"
 
 [[resources]]
 id = "config-transform-input"
