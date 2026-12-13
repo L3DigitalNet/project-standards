@@ -25,6 +25,7 @@ import (
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghauth"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // Process exit codes, which are the machine-readable half of the IR-005 result classes:
@@ -244,10 +245,37 @@ func Run(ctx context.Context, env *Env, args []string) int {
 		return ExitOK
 	}
 
-	_, _ = fmt.Fprintf(env.Stderr, "gh-workflow %s: %v\n", cmd.Name, err)
+	_, _ = fmt.Fprintf(env.Stderr, "gh-workflow %s: %s\n", cmd.Name, sanitizeErrorText(err.Error()))
 	// Classification order matters: a UsageError that wraps an operational cause is
 	// still the operator's mistake, so the usage check runs first.
 	return Classify(err).ExitCode()
+}
+
+// sanitizeErrorText is stderr's boundary against untrusted text, the counterpart of
+// SanitizeEnvelope for the error line. A returned error can wrap remote text — an API
+// error body, a GraphQL error, a merge refusal message — and the error line is written
+// outside the envelope, so without this an ESC or bidi payload in that text reaches the
+// terminal unencoded (#265).
+//
+// Lines are sanitized one at a time, keeping the newlines between them: some errors this
+// tool composes are deliberately multi-line (terminal.go's convergence failure), and
+// sanitizing the whole string would fold them into one line joined by markers. This
+// boundary therefore cannot tell a tool newline from a remote one, and that is the
+// contract it relies on: every remote fragment composed into an error passes
+// safetext.Bound first, which encodes newlines, so the only newlines left are the
+// tool's.
+//
+// The whole text is then held to safetext.ErrorLineBytes. Each remote part should
+// already carry its own budget, but an error can wrap text from layers this one cannot
+// audit — a decoder error quoting the bad value, a transport error quoting the URL — and
+// one forgotten site must not be able to flood the terminal. The cut comes after the
+// per-line sanitizing, so it measures what is actually written.
+func sanitizeErrorText(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = safetext.SanitizeText(line)
+	}
+	return safetext.Truncate(strings.Join(lines, "\n"), safetext.ErrorLineBytes)
 }
 
 func writeUsage(w io.Writer) {

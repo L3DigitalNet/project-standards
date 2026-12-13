@@ -9,6 +9,7 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/cli"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // canonicalBody is the issue-structure reference's body contract as a scaffold: the eight
@@ -114,8 +115,10 @@ func runNew(ctx context.Context, env *cli.Env, args []string) error {
 	// the missing receipt.
 	item, err := render.FetchIssue(ctx, client, repo, created.Number)
 	if err != nil {
+		// html_url is remote text composed into an error cli prints line by line, so it is
+		// bounded first: an embedded newline would otherwise forge a line of its own.
 		return fmt.Errorf("created %s#%d (%s) but could not read it back for the receipt: %w",
-			repo, created.Number, created.HTMLURL, err)
+			repo, created.Number, safetext.Bound(created.HTMLURL, safetext.FragmentBytes), err)
 	}
 	return emit(env, mode, func() string { return render.CreationReceipt(item) }, render.NewCreationReceipt("new",
 		cli.Target{Kind: cli.TargetIssue, Number: item.Number, Repository: repo.String(), URL: item.URL}, item))

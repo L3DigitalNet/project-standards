@@ -395,10 +395,14 @@ def test_project_spec_1_12__records_what_the_cut_changed() -> None:
     assert "project-standards standards enable project-spec --version 1.12" in adopt
     assert "permissions: contents: read" in adopt
     assert "deliberate upgrade channel" in adopt
-    assert (
-        "https://github.com/L3DigitalNet/project-standards/blob/v5/meta/versioning.md"
-        "#consuming-repositories"
-    ) in adopt
+    # Repo-relative, not `blob/v5/...`: `adopt.md` stays in the versioned payload
+    # directory, and a moving ref inside immutable payload bytes is what
+    # test_release_doc_link_hygiene refuses.
+    pin_policy_link = "../../../../meta/versioning.md#consuming-repositories"
+    assert f"[consumer pin policy]({pin_policy_link})" in adopt
+    assert (_V112 / pin_policy_link.split("#", 1)[0]).resolve() == (
+        _ROOT / "meta/versioning.md"
+    ).resolve()
 
     # The link target must exist and carry the decision, or the guide points nowhere.
     versioning = (_ROOT / "meta/versioning.md").read_text(encoding="utf-8")

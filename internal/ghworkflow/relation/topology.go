@@ -86,7 +86,13 @@ func (p PullRequest) Terminal() bool { return p.Merged || p.State == "closed" }
 // explicit disposition because no lifecycle outcome may be inferred from closure.
 func (p PullRequest) ClosedUnmerged() bool { return p.State == "closed" && !p.Merged }
 
-// CheckState is one required status check or check run.
+// CheckState is the effective evidence for one required check.
+//
+// Cross-package contract: the loader (internal/ghworkflow/topology) supplies one entry per
+// enforced requirement, already reduced from raw runs and statuses by
+// ghapi.SelectRequiredCheck. The engine never ranks entries: every entry sharing a
+// required name must pass, so whatever a caller supplies, a later entry can never
+// overwrite an earlier failure (#261).
 type CheckState struct {
 	Name string
 	// Status is the run state ("queued", "in_progress", "completed").
@@ -94,6 +100,14 @@ type CheckState struct {
 	// Conclusion is meaningful only once Status is "completed" ("success", "failure",
 	// "neutral", "skipped", "cancelled", "timed_out", "action_required").
 	Conclusion string
+	// Missing marks a requirement the selection found no eligible evidence for — for
+	// example a check pinned to an app that never reported it.
+	Missing bool
+	// Ambiguous marks same-name evidence whose results disagree and whose order cannot be
+	// established; Status and Conclusion are then meaningless.
+	Ambiguous bool
+	// Detail qualifies a non-passing entry for the operator; "" adds nothing.
+	Detail string
 }
 
 // Comment is one PR comment, carried for disposition-record lookup.

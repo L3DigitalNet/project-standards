@@ -20,6 +20,7 @@
 package render
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -104,7 +105,46 @@ type WorkItem struct {
 	Relationship   string `json:"relationship,omitempty"`
 	GoverningIssue int    `json:"governing_issue,omitempty"`
 	RiskNotes      string `json:"risk_notes,omitempty"`
+
+	// Altered names each decision-relevant value the display encoding changed at
+	// ingestion (see issueItem). It is not output: it exists so Undecidable can refuse a
+	// decision the displayed values no longer support.
+	Altered []string `json:"-"`
 }
+
+// Undecidable returns an operational error naming every decision-relevant value the
+// display encoding altered, or nil when the item's values are exactly GitHub's.
+//
+// Every site that decides on a WorkItem — readiness, convergence and its write
+// suppression — calls this first and stops on a non-nil result. Failing closed is the
+// only safe answer: the displayed value is not the stored one, so any comparison on it
+// may report a match GitHub would not, or the reverse.
+func (w WorkItem) Undecidable() error {
+	if len(w.Altered) == 0 {
+		return nil
+	}
+	return &UndecidableError{Number: w.Number, Values: w.Altered}
+}
+
+// UndecidableError is a work item whose remote values cannot be represented faithfully
+// — they carry control or layout characters, invalid UTF-8, or exceed the display
+// budget — so the tool refuses to decide on it. It is operational (exit 3): the
+// operator must repair the values on GitHub before the tool can answer.
+type UndecidableError struct {
+	Number int
+	Values []string
+}
+
+func (e *UndecidableError) Error() string {
+	return fmt.Sprintf("#%d: GitHub returned %s in a form this tool cannot represent faithfully "+
+		"(control or layout characters, invalid UTF-8, or over the display budget), so it refuses "+
+		"to decide on the issue; correct the value on GitHub and rerun",
+		e.Number, strings.Join(e.Values, ", "))
+}
+
+// Operational marks the refusal for cli's exit-3 classification (see ghapi/operational.go
+// for the structural marker contract).
+func (e *UndecidableError) Operational() bool { return true }
 
 // Field returns the value of an Issue Field, or the empty string when unset.
 func (w WorkItem) Field(name string) string { return w.Fields[name] }

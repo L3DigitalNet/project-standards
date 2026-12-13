@@ -20,10 +20,10 @@ carry one.
 **Where the numbers come from.** NFR-002 and NFR-012 authorize a bound; no contract
 document names a number, so these are reviewed *test* constants, seeded from the
 measurements recorded in the pipeline notes and flagged for owner visibility at
-closeout. The absolute ceilings are set below the 373,619-byte pre-mask baseline the
-T6 review measured and above the current 83,764 bytes with headroom, so the defect
-that motivated the FR-001 field mask would fail them while ordinary catalog growth
-does not.
+closeout. The absolute ceilings sit below the 373,619-byte pre-mask baseline the
+T6 review measured and above the measured catalog with headroom; ordinary growth
+moves them over time, so the density ceilings are what keep failing the defect that
+motivated the FR-001 field mask (see the budget block's dated measurements).
 
 This file is also the only place the launch path is exercised end to end against the
 distribution a user installs, which is what makes it *integration* rather than
@@ -103,26 +103,40 @@ EVIDENCE_RECORD = (
 
 # -- NFR-002 / NFR-012 budget --------------------------------------------------
 #
-# Measured 2026-07-30 against the installed Catalog 5 (52 standards, 53 listed
-# resources), modern era, full JSON-RPC frame bytes. Absolute ceilings are ~2.3x
-# the measurement and ~0.5x the 373,619-byte pre-mask baseline, so the shape defect
-# fails and ordinary growth does not.
+# Seeded 2026-07-30 against the installed Catalog 5 (52 standards, 53 listed
+# resources), modern era, full JSON-RPC frame bytes; the "Measured" figures below
+# are from that run unless dated otherwise. The two absolute catalog ceilings were
+# re-measured and moved on 2026-12-13 (see them).
+#
+# The absolute catalog ceilings are context-cost bounds, not shape detectors: the
+# catalog grows linearly with every retained version at a near-constant density, so
+# an absolute number set from one measurement is eventually reached by ordinary
+# growth. The per-standard density ceilings are what refuse the unmasked
+# projection (7,185 bytes per standard) at any catalog size. When an absolute
+# ceiling is next reached, the owner reviews it; the alternative to raising it again
+# is reducing the per-version cost — for example, not carrying every retained
+# version in the catalog resource.
 
 #: `resources/list` frame bytes. Measured 12,055.
 MAX_LIST_BYTES = 65_536
 #: ...and its density. Measured 227 bytes per listed entry.
 MAX_LIST_BYTES_PER_ENTRY = 512
 
-#: Catalog-resource body bytes. Measured 83,764; the pre-mask projection measured
-#: 373,619, so this ceiling is what an unmasked `CatalogDescriptor` fails.
-MAX_CATALOG_BYTES = 196_608
-#: ...and its density. Measured 1,611 bytes per declared standard (pre-mask 7,185).
+#: Catalog-resource body bytes (256 KiB). Measured 2026-12-13 at 196,899 bytes for
+#: 116 declared standards (97 of them retained versions), up from 83,764 at 52 on
+#: 2026-07-30 at an unchanged ~1.7 KB per standard. An unmasked `CatalogDescriptor`
+#: (373,619 bytes at 52 standards) still fails it, but the density ceiling below is
+#: the guard that keeps refusing that projection as the catalog grows.
+MAX_CATALOG_BYTES = 262_144
+#: ...and its density. Measured 1,697 bytes per declared standard on 2026-12-13
+#: (1,611 on 2026-07-30; pre-mask 7,185).
 MAX_CATALOG_BYTES_PER_STANDARD = 4_096
 
 #: `standards_list` structured bytes, held to the same pair as the catalog resource
 #: it projects: the two publish the same FR-001 field mask, so a divergence is a
-#: second producer rather than growth. Measured ~80,876.
-MAX_TOOL_CATALOG_BYTES = 196_608
+#: second producer rather than growth. Measured 189,834 (1,637 per standard) on
+#: 2026-12-13; ~80,876 on 2026-07-30.
+MAX_TOOL_CATALOG_BYTES = 262_144
 MAX_TOOL_CATALOG_BYTES_PER_STANDARD = 4_096
 
 #: `tools/list` frame bytes. Fixed, because ADR 0026 closes the registry at six and

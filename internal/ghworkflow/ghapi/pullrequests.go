@@ -264,6 +264,11 @@ func (c *Client) MergePullRequest(ctx context.Context, owner, repo string, numbe
 		fmt.Sprintf("%s/pulls/%d/merge", base, number), payload, &result); err != nil {
 		return nil, err
 	}
+	// A 2xx answer with `merged: false` carries GitHub's reason in Message, and mutate
+	// relays it into a step message and the returned error, which cli prints to stderr.
+	// It is remote text like any error body, so it is bounded here, where it is decoded,
+	// rather than trusted to every caller (#265).
+	result.Message = boundedMessage(result.Message)
 	return &result, nil
 }
 
@@ -327,20 +332,33 @@ func (c *Client) GetRepositoryMergeSettings(ctx context.Context, owner, repo str
 // A 403, a 5xx, or a transport failure is not, and returns Known false rather than an
 // empty enforcement set that would read identically to "nothing is enforced".
 type BranchEnforcement struct {
-	Known                bool
+	Known bool
+	// RequiredStatusChecks is every required context name, in authority order.
 	RequiredStatusChecks []string
-	RequiresReview       bool
+	// RequiredChecks carries the same requirements with the app each authority pins them
+	// to (classic `checks[].app_id`, ruleset `integration_id`; 0 when unpinned). A context
+	// both authorities require appears once per authority, because each requirement binds
+	// on its own and they may pin different apps.
+	RequiredChecks []RequiredCheck
+	RequiresReview bool
 	// Source names where the evidence came from — "rules", "protection", "rules+protection",
 	// or "none" — so a finding can say which authority it read.
 	Source string
 }
 
 // branchRule is one entry of the rules endpoint's flat array of active rules.
+//
+// Parameters and its list are pointers so absence and null stay distinguishable from
+// "present and empty": a `required_status_checks` or `pull_request` rule whose parameters
+// are missing or null states a requirement without saying what it is, and must read as
+// unknown enforcement rather than "nothing required" (round 3, EV5). Rule types the tool
+// does not model are ignored on purpose; they carry no requirement this gate evaluates.
 type branchRule struct {
 	Type       string `json:"type"`
-	Parameters struct {
-		RequiredStatusChecks []struct {
-			Context string `json:"context"`
+	Parameters *struct {
+		RequiredStatusChecks *[]struct {
+			Context       string `json:"context"`
+			IntegrationID *int64 `json:"integration_id"`
 		} `json:"required_status_checks"`
 		RequiredApprovingReviewCount int `json:"required_approving_review_count"`
 	} `json:"parameters"`
@@ -348,8 +366,18 @@ type branchRule struct {
 
 // branchProtection is the classic branch-protection response.
 type branchProtection struct {
+	// RequiredStatusChecks follows GitHub's documented shape, in which `contexts` and
+	// `checks` are both required members. A present object carrying neither (`{}`) is
+	// malformed and reads as unknown enforcement, never as "nothing required" (EV5).
 	RequiredStatusChecks *struct {
-		Contexts []string `json:"contexts"`
+		Contexts *[]string `json:"contexts"`
+		// Checks is the app-aware form of Contexts. GitHub normally returns both naming the
+		// same contexts; a context in Checks carries its app pin, and a context in Contexts
+		// alone is still required, unpinned.
+		Checks *[]struct {
+			Context string `json:"context"`
+			AppID   *int64 `json:"app_id"`
+		} `json:"checks"`
 	} `json:"required_status_checks"`
 	RequiredPullRequestReviews *struct {
 		RequiredApprovingReviewCount int `json:"required_approving_review_count"`
@@ -384,11 +412,28 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 	case err == nil && len(rules) > 0:
 		sources = append(sources, "rules")
 		for _, rule := range rules {
-			for _, check := range rule.Parameters.RequiredStatusChecks {
-				evidence.RequiredStatusChecks = append(evidence.RequiredStatusChecks, check.Context)
-			}
-			if rule.Type == "pull_request" && rule.Parameters.RequiredApprovingReviewCount > 0 {
-				evidence.RequiresReview = true
+			switch rule.Type {
+			case "":
+				// A rule with no type cannot be classified, and it may be the one carrying
+				// required checks; skipping it as "unmodelled" would let a merge clear
+				// requirements the server enforces. Unmodelled NAMED types stay ignored.
+				return &BranchEnforcement{Known: false}, nil
+			case "required_status_checks":
+				if rule.Parameters == nil || rule.Parameters.RequiredStatusChecks == nil {
+					return &BranchEnforcement{Known: false}, nil
+				}
+				for _, check := range *rule.Parameters.RequiredStatusChecks {
+					if !evidence.require(check.Context, check.IntegrationID) {
+						return &BranchEnforcement{Known: false}, nil
+					}
+				}
+			case "pull_request":
+				if rule.Parameters == nil {
+					return &BranchEnforcement{Known: false}, nil
+				}
+				if rule.Parameters.RequiredApprovingReviewCount > 0 {
+					evidence.RequiresReview = true
+				}
 			}
 		}
 	}
@@ -400,9 +445,32 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		return &BranchEnforcement{Known: false}, nil
 	case err == nil:
 		sources = append(sources, "protection")
-		if protection.RequiredStatusChecks != nil {
-			evidence.RequiredStatusChecks = append(evidence.RequiredStatusChecks,
-				protection.RequiredStatusChecks.Contexts...)
+		if required := protection.RequiredStatusChecks; required != nil {
+			if required.Contexts == nil && required.Checks == nil {
+				return &BranchEnforcement{Known: false}, nil
+			}
+			// The required set is the UNION of the two lists. Taking `checks` alone whenever
+			// it was non-empty dropped any context present only in `contexts`, so a failing
+			// check named there was never evaluated and the gate cleared (round 2, E2).
+			pinned := map[string]bool{}
+			if required.Checks != nil {
+				for _, check := range *required.Checks {
+					if !evidence.require(check.Context, check.AppID) {
+						return &BranchEnforcement{Known: false}, nil
+					}
+					pinned[check.Context] = true
+				}
+			}
+			if required.Contexts != nil {
+				for _, checkContext := range *required.Contexts {
+					if pinned[checkContext] {
+						continue
+					}
+					if !evidence.require(checkContext, nil) {
+						return &BranchEnforcement{Known: false}, nil
+					}
+				}
+			}
 		}
 		if protection.RequiredPullRequestReviews != nil &&
 			protection.RequiredPullRequestReviews.RequiredApprovingReviewCount > 0 {
@@ -415,6 +483,28 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		evidence.Source = joinSources(sources)
 	}
 	return evidence, nil
+}
+
+// require records one required check, and reports false for an entry that names no
+// context (a `null` list element decodes to one), which the caller turns into unknown
+// enforcement. A null or non-positive app ID is unpinned: GitHub reports `-1` or null for
+// "any source", and either way no single app is required.
+//
+// Invariant: require is the ONLY writer of RequiredStatusChecks and RequiredChecks, which
+// is what keeps the two slices index-aligned (entry i of each is the same requirement).
+// Append to either anywhere else and the names the engine iterates stop matching the
+// requirements the selector evaluates.
+func (e *BranchEnforcement) require(checkContext string, appID *int64) bool {
+	if checkContext == "" {
+		return false
+	}
+	pinned := int64(0)
+	if appID != nil && *appID > 0 {
+		pinned = *appID
+	}
+	e.RequiredStatusChecks = append(e.RequiredStatusChecks, checkContext)
+	e.RequiredChecks = append(e.RequiredChecks, RequiredCheck{Context: checkContext, AppID: pinned})
+	return true
 }
 
 func joinSources(sources []string) string {
