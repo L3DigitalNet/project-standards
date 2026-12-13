@@ -418,7 +418,7 @@ role = "retained"
 [[packages]]
 id = "markdown-tooling"
 version = "1.17"
-digest = "sha256:6afea1e35b08edd98d945f820757308f4a4c5d6a60ac1dfa073b8de029f28f75"
+digest = "sha256:4ab558ad8dd82c75d16373bcdd4cc4bd40f1de4a72ef990cb17cc3a352f39695"
 role = "default"
 
 [[packages]]

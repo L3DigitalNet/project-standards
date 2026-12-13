@@ -622,6 +622,21 @@ def _instructions(config: Mapping[str, object]) -> str:
                 "repository checked out below this one.",
             ]
         )
+    if enabled:
+        # Issue #272: both commands select files from the Git index, so a file
+        # that is not yet staged is silently outside the check. A fresh adoption
+        # verifies before its first commit, when every reconciled output is still
+        # untracked, and the checks then pass without reading them. Adding
+        # `--others --exclude-standard` was rejected: Git stays the corpus
+        # authority, so the block states the staging requirement instead.
+        lines.extend(
+            [
+                "",
+                "These checks read the Git index, so a new or reconciled file is covered "
+                "only once staged (`git add`; no commit needed). After a fresh adoption, "
+                "stage the reconciled outputs before running them.",
+            ]
+        )
     lines.extend(
         [
             "",

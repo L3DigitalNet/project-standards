@@ -29,14 +29,14 @@ id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:a7780735f3298a28f83bb8901bf67b9075144190c9c903553c64d239cf190861"
+digest = "sha256:df0f6bb68ba12a642f24f1ec6ef5478e7d93d03c226bae8c0eaa25acb469d9ee"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:3666b74f119e585174a9deba35d109a8fa2af5a856a1d9c755943285c8a44819"
+digest = "sha256:e498d8059af5bcabe4d65d9db8c983417a79e49f6286ae163c3cbb558f6c9373"
 
 [[resources]]
 id = "config-schema"
@@ -106,7 +106,7 @@ id = "provider-code"
 role = "provider-resource"
 path = "providers/markdown_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:6ffd59a1b44bcadc9dedf432702630df0b858716e50d7a41870c505d3727bf68"
+digest = "sha256:00206624ca3d48ce19b773c6a363390b79564273a4272e1481589eabe2d62c28"
 
 [[resources]]
 id = "provider-input"
@@ -423,11 +423,12 @@ id = "v4-markdown-tooling"
 
 # Issues #260 and #279: 1.17 changes both self-hosted workflow resources (a
 # `timeout-minutes` bound on each job, and the format job's `prettier-version`
-# input), so every self-hosted consumer's format and lint workflows move. A
-# caller-mode consumer moves only when it sets the new `prettier_version` option,
-# which adds a caller input and versions the local commands in both instruction
-# blocks; that option can be set in the same reconcile as the upgrade, so every
-# inbound route lists both callers and both blocks. The 1.16 entry below is the
+# input), so every self-hosted consumer's format and lint workflows move. Issue
+# #272 adds a Git-index staging note to both instruction blocks, so every
+# consumer with either check enabled moves them too. A caller-mode consumer's
+# callers move only when it sets the new `prettier_version` option, which can be
+# set in the same reconcile as the upgrade, so every inbound route lists both
+# callers and both blocks. The 1.16 entry below is the
 # new edge, and each older route gains the format-caller contribution if it
 # lacked one.
 [[migrations]]

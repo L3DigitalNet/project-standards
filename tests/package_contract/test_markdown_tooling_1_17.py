@@ -227,38 +227,67 @@ def test_markdown_tooling_1_17__successor__preserves_1_16_and_indexes_complete_p
         } <= set(migration.affected)
 
 
-@pytest.mark.parametrize(
-    "config",
-    [
-        pytest.param({}, id="defaults"),
-        pytest.param({"prettier_version": ""}, id="explicit-empty"),
-        pytest.param(
-            {
-                "runner_labels": ["self-hosted", "linux"],
-                "markdown_globs": ["docs/**/*.md"],
-                "exclusions": [
-                    {"glob": "vendor/**", "applies_to": "both", "reason": "Vendored bytes."}
-                ],
-            },
-            id="customized",
-        ),
-        pytest.param(
-            {"format": False, "ci": {"format_caller": False}},
-            id="format-disabled",
-        ),
-    ],
+_NO_SELECTION_CONFIGS = [
+    pytest.param({}, id="defaults"),
+    pytest.param({"prettier_version": ""}, id="explicit-empty"),
+    pytest.param(
+        {
+            "runner_labels": ["self-hosted", "linux"],
+            "markdown_globs": ["docs/**/*.md"],
+            "exclusions": [
+                {"glob": "vendor/**", "applies_to": "both", "reason": "Vendored bytes."}
+            ],
+        },
+        id="customized",
+    ),
+    pytest.param({"format": False, "ci": {"format_caller": False}}, id="format-disabled"),
+]
+# Issue #272: the one paragraph 1.17 adds to every instruction block that has a
+# check enabled, immediately before the closing completion rule.
+_STAGING_NOTE = (
+    "\nThese checks read the Git index, so a new or reconciled file is covered only once "
+    "staged (`git add`; no commit needed). After a fresh adoption, stage the reconciled "
+    "outputs before running them.\n"
 )
-@pytest.mark.parametrize(
-    "provider_id", ["render-format-caller", "render-lint-caller", "render-semantic"]
-)
-def test_markdown_tooling_1_17__no_selection__renders_the_1_16_bytes(
+_COMPLETION_RULE = "\nRun the enabled checks before claiming completion.\n"
+
+
+def _predecessor_config(config: JsonObject) -> JsonObject:
+    return {key: value for key, value in config.items() if key != "prettier_version"}
+
+
+@pytest.mark.parametrize("config", _NO_SELECTION_CONFIGS)
+@pytest.mark.parametrize("provider_id", ["render-format-caller", "render-lint-caller"])
+def test_markdown_tooling_1_17__no_selection__renders_the_1_16_callers(
     provider_id: str,
     config: JsonObject,
 ) -> None:
-    """A caller-mode consumer that selects nothing sees no managed-byte change."""
-    predecessor_config = {key: value for key, value in config.items() if key != "prettier_version"}
+    """A caller-mode consumer that selects no version sees no caller change."""
     assert _render(_SUCCESSOR, provider_id, config) == _render(
-        _PREDECESSOR, provider_id, predecessor_config
+        _PREDECESSOR, provider_id, _predecessor_config(config)
+    )
+
+
+@pytest.mark.parametrize("config", _NO_SELECTION_CONFIGS)
+def test_markdown_tooling_1_17__no_selection__changes_the_block_only_by_the_staging_note(
+    config: JsonObject,
+) -> None:
+    """The instruction block is the one unit every enabled consumer sees move (#272)."""
+    predecessor = _render(_PREDECESSOR, "render-semantic", _predecessor_config(config))
+    assert predecessor.count(_COMPLETION_RULE) == 1
+    expected = predecessor.replace(_COMPLETION_RULE, _STAGING_NOTE + _COMPLETION_RULE)
+    assert _render(_SUCCESSOR, "render-semantic", config) == expected
+
+
+def test_markdown_tooling_1_17__both_checks_disabled__renders_the_1_16_block() -> None:
+    """With no command rendered there is no corpus to explain, so the block is unchanged."""
+    config: JsonObject = {
+        "format": False,
+        "lint": False,
+        "ci": {"format_caller": False, "lint_caller": False},
+    }
+    assert _render(_SUCCESSOR, "render-semantic", config) == _render(
+        _PREDECESSOR, "render-semantic", config
     )
 
 

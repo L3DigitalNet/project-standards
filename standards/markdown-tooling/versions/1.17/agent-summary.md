@@ -23,6 +23,8 @@ git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':
 git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs
 ```
 
-The managed instruction blocks render both that command and a no-Git fallback from the repository's own selected globs.
+The managed instruction blocks render both that command and a no-Git fallback from the repository's own selected globs. Both checks read the Git index: stage new and freshly reconciled files with `git add` (no commit needed) before running them, or they pass without reading those files.
+
+The default `config_globs` put every tracked JSON and YAML file, data included, under the tab-indented managed `.prettierrc.json`; declare format exclusions for bytes that must not change before the first `prettier --write`. Typed exclusions do not reach editor or manual `prettier --write <file>` runs; a consumer-owned `.prettierignore` repeating the typed format globs is the supported protection, kept in step by hand, while the typed option stays the source of truth for the managed gate.
 
 Markdown Frontmatter is a companion, not a dependency. This package never validates frontmatter semantics or document IDs.
