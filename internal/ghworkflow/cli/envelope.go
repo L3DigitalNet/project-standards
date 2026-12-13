@@ -209,9 +209,7 @@ func SanitizeEnvelope(env Envelope) Envelope {
 
 	findings := make([]Finding, len(env.Findings))
 	for i, finding := range env.Findings {
-		finding.Message = safetext.Bound(finding.Message, safetext.FindingBytes)
-		finding.Remediation = safetext.Bound(finding.Remediation, safetext.FindingBytes)
-		findings[i] = finding
+		findings[i] = SanitizeFinding(finding)
 	}
 	env.Findings = findings
 
@@ -222,6 +220,18 @@ func SanitizeEnvelope(env Envelope) Envelope {
 	}
 	env.Steps = steps
 	return env
+}
+
+// SanitizeFinding returns finding with its free text encoded and bounded at
+// safetext.FindingBytes. It is the one finding boundary: SanitizeEnvelope applies it to
+// every envelope, and render's human summary applies it to the findings it prints in its
+// attention section, which are rendered before — and apart from — the JSON envelope. A
+// finding can quote remote text no upstream layer bounds (a required context name, a
+// review decision, a malformed declaration), so neither surface may print one raw.
+func SanitizeFinding(finding Finding) Finding {
+	finding.Message = safetext.Bound(finding.Message, safetext.FindingBytes)
+	finding.Remediation = safetext.Bound(finding.Remediation, safetext.FindingBytes)
+	return finding
 }
 
 // writeHumanEnvelope renders the compressed human view: one line per work item per

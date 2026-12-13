@@ -31,6 +31,7 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // The ordered boundaries of the Final-disposition operation.
@@ -129,6 +130,21 @@ func closePullRequest(ctx context.Context, env *cli.Env, tgt *target, mode cli.O
 			repo, number, len(gate.Result.Findings))
 	}
 
+	// The governing work item must be convergeable before anything is written, in every
+	// PR state. The structural gate above runs only for an open PR, so without this a
+	// closed Final whose declaration names a pull request would have that pull request
+	// closed through the issues endpoint by convergence, and one naming nothing that
+	// resolves would report success with convergence skipped.
+	if finding, refused := convergenceRefusal(gate, outcome); refused {
+		envelope.Findings = append(envelope.Findings, finding)
+		envelope.Result = cli.ResultDomainFinding
+		envelope.Steps = rec.list()
+		if writeErr := cli.WriteEnvelope(envelope, mode, env); writeErr != nil {
+			return writeErr
+		}
+		return domainf("%s#%d: %s, so nothing was written", repo, number, finding.Message)
+	}
+
 	stepErr := dispositionSteps(ctx, client, gate, outcome, workflow, trimmed, rec, &envelope)
 	envelope.Steps = rec.list()
 	switch {
@@ -148,6 +164,60 @@ func closePullRequest(ctx context.Context, env *cli.Env, tgt *target, mode cli.O
 			repo, number)
 	}
 	return nil
+}
+
+// convergenceRefusal reports why the governing work item cannot receive the disposition,
+// or false when it can. It runs before the record is written, so a refusal leaves the
+// pull request and its governing issue exactly as they were.
+//
+// Three cases refuse, each one a write the read path would not call converged:
+//
+//   - the declared number resolves to a pull request (the read path's
+//     PULL-REQUEST-SHAPED finding), whose native state convergence would change through
+//     the issues endpoint;
+//   - the declared number does not resolve (ISSUE-UNRESOLVED), where skipping convergence
+//     would report success for a disposition applied to nothing;
+//   - a nonterminal outcome against an issue whose native state is neither open nor
+//     closed. relation's disposition predicate wants state "open" for every nonterminal
+//     outcome, so an unfamiliar or missing state is never converged and no write here
+//     can make it so. The `dropped` outcome needs no such check: converge compares the
+//     native state itself and closes the issue from any state.
+//
+// The predicate's state table is unexported in relation (dispositionNativeState); this
+// check mirrors it locally until relation exports it.
+func convergenceRefusal(gate *prGate, outcome string) (relation.Finding, bool) {
+	declared := gate.Decl.IssueNumber
+	switch {
+	case gate.Issue == nil:
+		return relation.Finding{
+			Code: "GHW-PR-STRUCTURAL-ISSUE-UNRESOLVED", Phase: relation.PhaseStructural,
+			Category: relation.CategoryNeedsDefinition, Effect: relation.EffectBlocksReady,
+			Kind: relation.KindPullRequest, Number: gate.PR.Number,
+			Message: fmt.Sprintf("the declared governing issue #%d does not resolve in this repository",
+				declared),
+			Remediation: "Correct the declaration to an existing Issue in the same repository, then rerun.",
+		}, true
+	case gate.Issue.IsPullRequest():
+		return relation.Finding{
+			Code: "GHW-PR-STRUCTURAL-ISSUE-PULL-REQUEST-SHAPED", Phase: relation.PhaseStructural,
+			Category: relation.CategoryNeedsDefinition, Effect: relation.EffectBlocksReady,
+			Kind: relation.KindPullRequest, Number: gate.PR.Number,
+			Message:     fmt.Sprintf("#%d is a pull request, not an Issue, so it cannot govern work", declared),
+			Remediation: "Correct the declaration to the governing Issue's number, then rerun.",
+		}, true
+	case outcome != relation.DispositionDropped &&
+		gate.Issue.State != stateOpen && gate.Issue.State != stateClosed:
+		return relation.Finding{
+			Code: "GHW-PR-POSTMERGE-DISPOSITION-SYNC", Phase: relation.PhasePostMerge,
+			Category: relation.CategorySynchronizationRequired, Effect: relation.EffectRequiresSynchronization,
+			Kind: relation.KindIssue, Number: gate.Issue.Number,
+			Message: fmt.Sprintf("issue #%d reports the native state %s, which is neither open nor closed, "+
+				"so the disposition cannot be converged", gate.Issue.Number,
+				quotedOrUnset(safetext.Bound(gate.Issue.State, safetext.FragmentBytes))),
+			Remediation: "Inspect the issue on GitHub; rerun once it reports open or closed.",
+		}, true
+	}
+	return relation.Finding{}, false
 }
 
 // dispositionSteps performs the ordered record, close, and convergence.
@@ -205,16 +275,20 @@ func dispositionSteps(ctx context.Context, client *ghapi.Client, gate *prGate,
 			return err
 		}
 		if updated.State != stateClosed {
-			rec.fail(stepClosePR, "GitHub still reports the pull request as "+quotedOrUnset(updated.State))
+			// The state is the raw write response, so it is bounded before it is quoted.
+			state := quotedOrUnset(safetext.Bound(updated.State, safetext.FragmentBytes))
+			rec.fail(stepClosePR, "GitHub still reports the pull request as "+state)
 			return domainf("%s#%d: GitHub still reports the pull request as %s after the close",
-				repo, number, quotedOrUnset(updated.State))
+				repo, number, state)
 		}
 		rec.complete(stepClosePR, "the pull request is closed unmerged")
 	}
 
+	// convergenceRefusal already refused an unresolved issue before anything was written;
+	// reaching here without one is a broken invariant, and it must not read as success.
 	if gate.GoverningIssue() == 0 {
-		rec.skip(stepConvergeWorkflow, "no governing issue resolved")
-		return nil
+		rec.fail(stepConvergeWorkflow, "no governing issue resolved")
+		return fmt.Errorf("%s#%d: no governing issue resolved after the disposition was recorded", repo, number)
 	}
 	return convergeDisposition(ctx, client, gate, outcome, workflow, rec, envelope)
 }
@@ -263,7 +337,11 @@ func convergeDisposition(ctx context.Context, client *ghapi.Client, gate *prGate
 		return nil
 	}
 
-	if gate.Workflow() == workflow {
+	// Converged means Workflow AND native state, matching relation's disposition
+	// predicate; convergenceRefusal has already refused any state other than open or
+	// closed, and closed took the branch above, so the state check here is the predicate's
+	// own condition restated rather than a new one.
+	if gate.Workflow() == workflow && gate.Issue.State == stateOpen {
 		rec.skip(stepConvergeWorkflow, fmt.Sprintf("issue #%d is already %q", issueNumber, workflow))
 		return nil
 	}

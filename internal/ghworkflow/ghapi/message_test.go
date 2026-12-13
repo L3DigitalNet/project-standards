@@ -17,12 +17,15 @@ import (
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghtest"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 const (
-	// messageBudget is maxMessageBytes; the cut appends ellipsis, so a bounded message is
-	// at most messageBudget+len(ellipsis) bytes.
-	messageBudget = 200
+	// messageBudget is the shared table's message budget, not a copy of it: a relay site
+	// that drifted to a private constant would disagree with these expectations as soon
+	// as the table changed. The cut appends ellipsis, so a bounded message is at most
+	// messageBudget+len(ellipsis) bytes.
+	messageBudget = safetext.MessageBytes
 	ellipsis      = "…"
 	mergeSHA      = "0123456789abcdef0123456789abcdef01234567"
 )
@@ -61,12 +64,27 @@ func assertBounded(t *testing.T, got string) {
 	}
 }
 
-func TestAPIMessageBoundsTheJSONBranch(t *testing.T) {
+// TX12: pinned to the shared helper and the shared budget, not to a restatement of their
+// arithmetic: each input is relayed exactly as safetext.Bound renders it at
+// safetext.MessageBytes. A byte-identical private copy of the helper cannot be told apart
+// by behavior; what this catches is a relay site drifting from the table — its own
+// budget, its own cut, or an encoder other than the shared one.
+func TestAPIMessageIsTheSharedBoundOfTheJSONMessage(t *testing.T) {
 	t.Parallel()
 
+	for _, message := range []string{
+		strings.Repeat("a", 5000),
+		"denied \u200f" + strings.Repeat("r", 400),
+		strings.Repeat("a", messageBudget-1) + strings.Repeat("€", 10),
+	} {
+		got := apiErrorMessage(t, jsonMessage(t, message))
+		if want := safetext.Bound(message, safetext.MessageBytes); got != want {
+			t.Errorf("Message = %q, want safetext.Bound's %q", got, want)
+		}
+	}
 	got := apiErrorMessage(t, jsonMessage(t, strings.Repeat("a", 5000)))
 	if want := strings.Repeat("a", messageBudget) + ellipsis; got != want {
-		t.Errorf("Message = %q (%d bytes), want exactly the 200-byte budget plus the ellipsis", got, len(got))
+		t.Errorf("Message = %q (%d bytes), want exactly the budget plus the ellipsis", got, len(got))
 	}
 }
 
@@ -88,6 +106,12 @@ func TestAPIMessageCutBacksUpToARuneBoundary(t *testing.T) {
 		t.Errorf("Message = %q, want 100 whole runes of é plus the ellipsis", aligned)
 	}
 	assertBounded(t, aligned)
+
+	// The non-JSON branch goes through the same helper.
+	body := "proxy \u200e" + strings.Repeat("x", messageBudget-8) + strings.Repeat("€", 10)
+	if got, want := apiErrorMessage(t, body), safetext.Bound(body, safetext.MessageBytes); got != want {
+		t.Errorf("non-JSON Message = %q, want safetext.Bound's %q", got, want)
+	}
 }
 
 func TestAPIMessageBoundsTheNonJSONBranch(t *testing.T) {

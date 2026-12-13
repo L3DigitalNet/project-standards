@@ -7,6 +7,7 @@ import (
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // Each case pins one way untrusted GitHub text can rewrite the rendered report rather
@@ -38,7 +39,7 @@ func TestSanitizeTextNeutralizesTerminalControl(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := render.SanitizeText(tc.in); got != tc.want {
+			if got := safetext.SanitizeText(tc.in); got != tc.want {
 				t.Errorf("SanitizeText(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
@@ -51,8 +52,8 @@ func TestSanitizeTextNeutralizesTerminalControl(t *testing.T) {
 func TestSanitizeTextIsIdempotent(t *testing.T) {
 	t.Parallel()
 
-	once := render.SanitizeText("a\x1b[31mb\rc\u202ed")
-	if twice := render.SanitizeText(once); twice != once {
+	once := safetext.SanitizeText("a\x1b[31mb\rc\u202ed")
+	if twice := safetext.SanitizeText(once); twice != once {
 		t.Errorf("second pass = %q, want %q", twice, once)
 	}
 }
@@ -64,7 +65,7 @@ func TestRenderedSurfacesCarryNoTerminalControl(t *testing.T) {
 	t.Parallel()
 
 	item := render.WorkItem{
-		Kind: render.KindIssue, Number: 1, Title: render.SanitizeText("t\x1b[2Jitle"),
+		Kind: render.KindIssue, Number: 1, Title: safetext.SanitizeText("t\x1b[2Jitle"),
 		Type: "Task", State: "open", HasAcceptanceCriteria: true,
 		Fields: map[string]string{render.FieldWorkflow: "In progress"},
 	}

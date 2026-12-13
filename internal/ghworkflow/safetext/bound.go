@@ -1,6 +1,9 @@
 package safetext
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Output budgets for remote-supplied text, in one place so every relay site states which
 // budget it spends and a reviewer can check the whole surface against one table (#265).
@@ -26,16 +29,29 @@ const (
 	// prefix included. A finding may quote pull-request text (a malformed governing
 	// declaration), which nothing upstream of the envelope bounds.
 	FindingBytes = 2048
-	// StepBytes bounds one envelope step message. The landing-proof command is the
-	// largest legitimate step: ListedPaths paths of at most FragmentBytes each, quoted,
-	// plus its fixed text.
+	// StepBytes bounds one envelope step message. The landing-proof step is the largest
+	// legitimate one, and its command is held to ProofCommandBytes, well inside this.
 	StepBytes = 8192
+	// ProofCommandBytes bounds the landing-proof command after shell quoting. Paths stop
+	// being listed once the next one would overrun it, so the step budget can never cut
+	// inside the command or drop the notice that counts the unlisted paths: quoting can
+	// expand a path up to four times (each `'` becomes four bytes), so a count cap alone
+	// does not bound the command.
+	ProofCommandBytes = 4096
+	// ErrorLineBytes bounds the whole error text cli writes to stderr. Every remote
+	// fragment is bounded where it is composed; this is the backstop for the class, so a
+	// fragment some site forgot — a decoder error quoting a bad value, a transport error
+	// quoting a URL — still cannot flood the terminal.
+	ErrorLineBytes = 4096
+)
 
-	// RelayedErrors caps how many GraphQL error messages one failure relays; the count
-	// of the rest is reported instead.
+// Output count caps. These bound how many items of a remote list are relayed; the count
+// of the rest is always reported, so a cap never hides that more exist.
+const (
+	// RelayedErrors caps how many GraphQL error messages one failure relays.
 	RelayedErrors = 5
-	// ListedPaths caps how many changed paths the landing-proof command names; the
-	// count of the rest is reported instead.
+	// ListedPaths caps how many changed paths the landing-proof command names, before
+	// ProofCommandBytes is consulted.
 	ListedPaths = 20
 )
 
@@ -55,7 +71,14 @@ const ellipsis = "…"
 // already invalid, and sanitizing can lengthen text (one invalid byte becomes a 3-byte
 // marker), so measuring before it would under-count.
 func Bound(text string, budget int) string {
-	text = SanitizeText(text)
+	return Truncate(SanitizeText(text), budget)
+}
+
+// Truncate cuts text, which the caller has already sanitized, to at most budget bytes
+// plus the ellipsis, on a rune boundary. It exists apart from Bound for the one caller
+// that must keep newlines: cli's stderr writer sanitizes line by line, then bounds the
+// whole text.
+func Truncate(text string, budget int) string {
 	if len(text) <= budget {
 		return text
 	}
@@ -69,8 +92,15 @@ func Bound(text string, budget int) string {
 	return text[:cut] + ellipsis
 }
 
-// Printable reports whether text survives SanitizeText unchanged — no control or
-// layout-directing code point and no invalid UTF-8. Callers that must not alter a value
-// they print (a path inside a suggested shell command, where a replaced byte would name
-// a different file) refuse it instead of printing a sanitized copy.
-func Printable(text string) bool { return !needsSanitizing(text) }
+// Printable reports whether text can be printed as exactly itself: it survives
+// SanitizeText unchanged — no control or layout-directing code point and no invalid
+// UTF-8 — and carries no U+FFFD. Callers that must not alter a value they print (a path
+// inside a suggested shell command, where a replaced byte would name a different file)
+// refuse it instead of printing a sanitized copy.
+//
+// U+FFFD is refused even though it is valid text, because a value that reached the tool
+// through encoding/json carries it wherever GitHub sent invalid UTF-8: the decoded name
+// is then not the real one, and printing it as evidence would point at a different path.
+func Printable(text string) bool {
+	return !needsSanitizing(text) && !strings.ContainsRune(text, utf8.RuneError)
+}

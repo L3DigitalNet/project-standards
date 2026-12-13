@@ -16,6 +16,11 @@ func TestSanitizeText(t *testing.T) {
 		{"safe text is unchanged", "Fix the café table", "Fix the café table"},
 		{"ESC of an ANSI sequence is replaced", "a\x1b[2Jb", "a�[2Jb"},
 		{"bidi override", "a\u202eb", "a\ufffdb"},
+		// The implicit directional marks reorder neutral characters around them just as
+		// the overrides do (TX5); they were missing from the enumeration through 1.10.
+		{"left-to-right mark", "a\u200eb", "a\ufffdb"},
+		{"right-to-left mark", "a\u200fb", "a\ufffdb"},
+		{"arabic letter mark", "a\u061cb", "a\ufffdb"},
 		// #265: a raw non-JSON error body is the one source that can carry these, and
 		// before 1.11 they passed through because no enumerated rune was present.
 		{"invalid UTF-8 byte", "bad \xff body", "bad � body"},

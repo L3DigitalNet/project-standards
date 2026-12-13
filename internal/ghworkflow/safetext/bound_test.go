@@ -17,6 +17,7 @@ func TestBound(t *testing.T) {
 		want     string
 	}{
 		{"short text is only sanitized", "open", safetext.FragmentBytes, "open"},
+		{"directional mark is encoded", "a\u200fb", safetext.FragmentBytes, "a\ufffdb"},
 		// #265 B1: a remote fragment composed into a multi-line error must not be able to
 		// forge a line, so the newline is encoded like every other control.
 		{"newline is encoded", "https://x.test/31\nFORGED SUCCESS", safetext.FragmentBytes,
@@ -51,9 +52,28 @@ func TestPrintable(t *testing.T) {
 		"a\x1b[2J":              false,
 		"a\u202eb":              false,
 		"bad \xff":              false,
+		"mark\u200e.md":         false,
+		"mark\u200f.md":         false,
+		"mark\u061c.md":         false,
+		// A JSON-decoded name carries U+FFFD where GitHub sent invalid UTF-8, so the
+		// decoded name is not the real path (TX8).
+		"decoded\ufffd.md": false,
 	} {
 		if got := safetext.Printable(in); got != want {
 			t.Errorf("Printable(%q) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// Truncate keeps newlines — it is the stderr writer's total budget, applied after that
+// writer has sanitized each line — and cuts on a rune boundary.
+func TestTruncate(t *testing.T) {
+	t.Parallel()
+
+	if got := safetext.Truncate("line one\nline two", 100); got != "line one\nline two" {
+		t.Errorf("Truncate kept %q, want the text unchanged under budget", got)
+	}
+	if got := safetext.Truncate("aaaaaaaaa€€", 10); got != "aaaaaaaaa…" {
+		t.Errorf("Truncate = %q, want the straddling rune dropped whole", got)
 	}
 }

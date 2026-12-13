@@ -158,6 +158,11 @@ func checkIssue(ctx context.Context, env *cli.Env, client *ghapi.Client,
 	// above returns the same issue FetchIssue would have fetched, and the projection is a
 	// pure function of it (NFR-008, E4#5).
 	item := render.IssueItem(*raw)
+	// Readiness is a decision on the projection, so a projection the display encoding
+	// altered is refused before any class is evaluated (see render.WorkItem.Undecidable).
+	if err := item.Undecidable(); err != nil {
+		return fmt.Errorf("%s%w", repo, err)
+	}
 	blockers, err := client.ListBlockingDependencies(ctx, repo.Owner, repo.Name, number)
 	if err != nil {
 		return err

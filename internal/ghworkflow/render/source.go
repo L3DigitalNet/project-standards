@@ -2,6 +2,7 @@ package render
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -102,23 +103,40 @@ func IssueItem(issue ghapi.Issue) WorkItem { return issueItem(issue) }
 // and the JSON document carry identical bytes; see safetext for what the encoding
 // removes and the budget each value spends.
 //
-// Bounding the state is safe for the decisions made on it (render/findings.go and the
-// gates compare it with "open" and "closed"): the encoding only ever replaces or cuts,
-// so it cannot turn a value that is not one of those into one that is, and a genuine
-// value is unchanged.
+// The model is a display projection, and the encoding is many-to-one: `A` ESC `B` and
+// a literal `A` U+FFFD `B` both become `A` U+FFFD `B`, and two long values sharing a
+// prefix cut to the same text. Commands also decide on this model (check's readiness,
+// converge's write suppression), so a decision on an altered value could treat two
+// different remote values as equal. issueItem therefore records in Altered every
+// decision-relevant value — state, state reason, Issue Type, each field name and value —
+// that the encoding changed, and every decision site refuses an item with any
+// (WorkItem.Undecidable). A genuine value is never altered, so ordinary behavior is the
+// original values' behavior exactly. Title and URL are display-only and not recorded.
 func issueItem(issue ghapi.Issue) WorkItem {
+	var altered []string
+	decided := func(label, value string, budget int) string {
+		shown := safetext.Bound(value, budget)
+		if shown != value {
+			altered = append(altered, label)
+		}
+		return shown
+	}
 	item := WorkItem{
 		Kind:                  KindIssue,
 		Number:                issue.Number,
 		Title:                 safetext.Bound(issue.Title, safetext.FieldBytes),
 		URL:                   safetext.Bound(issue.HTMLURL, safetext.FragmentBytes),
-		State:                 safetext.Bound(issue.State, safetext.FragmentBytes),
-		StateReason:           safetext.Bound(issue.StateReason, safetext.FragmentBytes),
+		State:                 decided("the native state", issue.State, safetext.FragmentBytes),
+		StateReason:           decided("the state reason", issue.StateReason, safetext.FragmentBytes),
 		HasAcceptanceCriteria: hasAcceptanceCriteria(issue.Body),
 	}
 	if issue.Type != nil {
-		item.Type = safetext.Bound(issue.Type.Name, safetext.FieldBytes)
+		item.Type = decided("the Issue Type", issue.Type.Name, safetext.FieldBytes)
 	}
+	// rawName remembers which remote name produced each key, so two distinct names that
+	// encode to the same key are caught rather than the second silently replacing the
+	// first: a decision would otherwise read one field's value under another's name.
+	rawName := map[string]string{}
 	for _, value := range issue.FieldValues {
 		display := value.Display()
 		if value.Name == "" || display == "" {
@@ -127,8 +145,22 @@ func issueItem(issue ghapi.Issue) WorkItem {
 		if item.Fields == nil {
 			item.Fields = map[string]string{}
 		}
-		item.Fields[safetext.Bound(value.Name, safetext.FieldBytes)] = safetext.Bound(display, safetext.FieldBytes)
+		key := safetext.Bound(value.Name, safetext.FieldBytes)
+		// The label names the field at the fragment budget: an error listing several
+		// 1 KB keys would otherwise be dominated by them.
+		named := safetext.Truncate(key, safetext.FragmentBytes)
+		label := fmt.Sprintf("the Issue Field name %q", named)
+		if key != value.Name {
+			altered = append(altered, label)
+		}
+		if previous, seen := rawName[key]; seen && previous != value.Name {
+			altered = append(altered, label+" (two different fields encode to it)")
+			continue
+		}
+		rawName[key] = value.Name
+		item.Fields[key] = decided(fmt.Sprintf("the value of Issue Field %q", named), display, safetext.FieldBytes)
 	}
+	item.Altered = altered
 	return item
 }
 

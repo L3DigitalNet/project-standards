@@ -285,9 +285,11 @@ func recordLandingProof(ctx context.Context, client *ghapi.Client, repo render.R
 // safetext.FragmentBytes) is refused rather than printed altered. A base ref beginning
 // with `-` is refused too, because `git fetch origin <ref>` would read it as an option.
 //
-// At most safetext.ListedPaths paths are named, which is what keeps the step bounded;
-// the message states how many more exist, because a proof over a partial path list
-// proves only the listed paths.
+// At most safetext.ListedPaths paths are named, and the quoted command never exceeds
+// safetext.ProofCommandBytes; the message states how many more exist, because a proof
+// over a partial path list proves only the listed paths. Holding the command itself to a
+// budget well inside safetext.StepBytes is what keeps the envelope's step cut from ever
+// landing inside the command or removing that count.
 //
 // filesErr is the failure to read the changed paths, if any; the message then suggests
 // the path-less diff, as it always has.
@@ -300,9 +302,9 @@ func landingProofMessage(commit, baseRef, headSHA string, files []ghapi.PullRequ
 		return fmt.Sprintf("merged as %s; the changed paths could not be read (%v), so verify with "+
 			"`git diff %s %s`", commit, filesErr, shellQuote("origin/"+baseRef), shellQuote(headSHA))
 	}
-	_, unlisted := landingProofPaths(files)
+	listed, unlisted := landingProofPaths(baseRef, headSHA, files)
 	message := fmt.Sprintf("merged as %s; verify with `%s` (empty output is the proof",
-		commit, landingProofCommand(baseRef, headSHA, files))
+		commit, landingProofCommand(baseRef, headSHA, listed))
 	if unlisted > 0 {
 		message += fmt.Sprintf(" for the listed paths; %d more changed paths are not listed and "+
 			"need checking separately", unlisted)
@@ -313,9 +315,14 @@ func landingProofMessage(commit, baseRef, headSHA string, files []ghapi.PullRequ
 // landingProofPaths selects the paths the proof command names.
 //
 // Paths are the pull request's own changed files, both names of a rename, deduplicated and
-// left in GitHub's order. Names that cannot be printed faithfully and names past the
-// safetext.ListedPaths cap are counted rather than listed.
-func landingProofPaths(files []ghapi.PullRequestFile) (listed []string, unlisted int) {
+// left in GitHub's order. A name is counted rather than listed when it cannot be printed
+// faithfully, when safetext.ListedPaths names are already listed, or when quoting it would
+// take the command for baseRef and headSHA past safetext.ProofCommandBytes. Once one name
+// is held back for size, every later one is too, so the listed paths stay a prefix of
+// GitHub's order.
+func landingProofPaths(baseRef, headSHA string, files []ghapi.PullRequestFile) (listed []string, unlisted int) {
+	size := len(landingProofCommand(baseRef, headSHA, nil)) + len(" --")
+	full := false
 	seen := map[string]bool{}
 	for _, file := range files {
 		for _, name := range []string{file.Filename, file.PreviousFilename} {
@@ -323,29 +330,41 @@ func landingProofPaths(files []ghapi.PullRequestFile) (listed []string, unlisted
 				continue
 			}
 			seen[name] = true
-			if !shellPrintable(name) || len(listed) == safetext.ListedPaths {
+			if full || !shellPrintable(name) || len(listed) == safetext.ListedPaths {
 				unlisted++
 				continue
 			}
-			listed = append(listed, name)
+			if grown := size + 1 + len(shellQuote(name)); grown <= safetext.ProofCommandBytes {
+				size = grown
+				listed = append(listed, name)
+				continue
+			}
+			full = true
+			unlisted++
 		}
 	}
 	return listed, unlisted
 }
 
-// landingProofCommand renders the diff that proves the head landed.
+// landingProofCommand renders the diff that proves the head landed, naming paths.
 //
 // The head SHA is the commit that was admitted, which survives the merge even under a
 // squash, where the merge commit is a different object with the same content. `--`
 // separates paths from revisions so a branch and a file sharing a name cannot make Git
 // read the argument as the wrong one, and makes a path beginning with `-` a path.
 //
-// Only the paths landingProofPaths lists are named; landingProofMessage reports the rest.
-// The refs are assumed already checked by landingProofMessage.
-func landingProofCommand(baseRef, headSHA string, files []ghapi.PullRequestFile) string {
-	command := fmt.Sprintf("git fetch origin %s && git diff %s %s",
+// `--literal-pathspecs` is what makes each path mean only itself. Shell quoting and `--`
+// stop the shell and Git's option parser, but not Git's pathspec magic: a changed file
+// named `:(exclude)*` would otherwise exclude every path, and the diff would print the
+// empty output that reads as proof. The flag goes before the subcommand because it is a
+// global git option.
+//
+// The refs and paths are assumed already checked by landingProofMessage and
+// landingProofPaths.
+func landingProofCommand(baseRef, headSHA string, paths []string) string {
+	command := fmt.Sprintf("git fetch origin %s && git --literal-pathspecs diff %s %s",
 		shellQuote(baseRef), shellQuote("origin/"+baseRef), shellQuote(headSHA))
-	if paths, _ := landingProofPaths(files); len(paths) > 0 {
+	if len(paths) > 0 {
 		quoted := make([]string, len(paths))
 		for i, path := range paths {
 			quoted[i] = shellQuote(path)

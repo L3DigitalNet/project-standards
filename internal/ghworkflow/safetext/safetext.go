@@ -15,8 +15,8 @@
 // enter the model), ghapi (where a non-2xx response body becomes error text), cli (where
 // the envelope is written), and audit (where live organization schema text is printed).
 // Living in render, as it did through 1.9, put it below the API and CLI layers in the
-// import graph and left those two surfaces unsanitized; render.SanitizeText remains as a
-// one-line alias so the rendering call sites read unchanged.
+// import graph and left those two surfaces unsanitized. Render now calls this package
+// directly; the 1.10 render.SanitizeText alias was removed once nothing used it.
 //
 // Sanitizing at more than one layer is deliberate and not redundant: the function is
 // idempotent, and the envelope writer cannot know which of its findings came from a
@@ -46,8 +46,9 @@ const replacement = "�"
 //   - C0 and C1 control characters, including ESC, DEL, CR, LF, and TAB. Line and cell
 //     structure is the layout's to decide: a newline inside a title splits one table row
 //     into two, and a tab breaks Prettier's own column measurement.
-//   - The Unicode bidirectional overrides and isolates (U+202A–U+202E, U+2066–U+2069),
-//     which reorder rendered text independently of its byte order.
+//   - The Unicode bidirectional controls: overrides and embeddings (U+202A–U+202E),
+//     isolates (U+2066–U+2069), and the implicit directional marks (U+200E, U+200F,
+//     U+061C), all of which reorder rendered text independently of its byte order.
 //   - Interlinear annotation and zero-width layout controls that survive as invisible
 //     content (U+FFF9–U+FFFB, U+200B, U+2028, U+2029).
 //
@@ -119,6 +120,8 @@ func unsafeRune(r rune) bool {
 	case r >= 0x202A && r <= 0x202E:
 		return true
 	case r >= 0x2066 && r <= 0x2069:
+		return true
+	case r == 0x200E || r == 0x200F || r == 0x061C:
 		return true
 	case r == 0x200B || r == 0x2028 || r == 0x2029:
 		return true

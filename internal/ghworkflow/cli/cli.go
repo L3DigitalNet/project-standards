@@ -253,8 +253,9 @@ func Run(ctx context.Context, env *Env, args []string) int {
 
 // sanitizeErrorText is stderr's boundary against untrusted text, the counterpart of
 // SanitizeEnvelope for the error line. A returned error can wrap remote text — an API
-// error body, a GraphQL error, a merge refusal message — and the error line is written outside the envelope, so without this an ESC or bidi payload in
-// that text reaches the terminal unencoded (#265).
+// error body, a GraphQL error, a merge refusal message — and the error line is written
+// outside the envelope, so without this an ESC or bidi payload in that text reaches the
+// terminal unencoded (#265).
 //
 // Lines are sanitized one at a time, keeping the newlines between them: some errors this
 // tool composes are deliberately multi-line (terminal.go's convergence failure), and
@@ -262,14 +263,19 @@ func Run(ctx context.Context, env *Env, args []string) int {
 // boundary therefore cannot tell a tool newline from a remote one, and that is the
 // contract it relies on: every remote fragment composed into an error passes
 // safetext.Bound first, which encodes newlines, so the only newlines left are the
-// tool's. Length is not bounded here for the same reason — each remote part carries its
-// own budget, and the rest is tool-authored.
+// tool's.
+//
+// The whole text is then held to safetext.ErrorLineBytes. Each remote part should
+// already carry its own budget, but an error can wrap text from layers this one cannot
+// audit — a decoder error quoting the bad value, a transport error quoting the URL — and
+// one forgotten site must not be able to flood the terminal. The cut comes after the
+// per-line sanitizing, so it measures what is actually written.
 func sanitizeErrorText(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		lines[i] = safetext.SanitizeText(line)
 	}
-	return strings.Join(lines, "\n")
+	return safetext.Truncate(strings.Join(lines, "\n"), safetext.ErrorLineBytes)
 }
 
 func writeUsage(w io.Writer) {

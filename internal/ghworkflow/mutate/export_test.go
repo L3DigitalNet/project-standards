@@ -1,6 +1,9 @@
 package mutate
 
-import "github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
+import (
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
+)
 
 // The two Workflow values the `land` transaction moves between, exposed to the external
 // test package so its fixture cannot spell them differently from the command under test.
@@ -11,9 +14,14 @@ const (
 	WorkflowInProgressForTest = relation.WorkflowInProgress
 )
 
-// LandingProofCommandForTest exposes the rendered landing-proof diff, which is a contract
-// with the operator who runs it rather than an implementation detail.
-var LandingProofCommandForTest = landingProofCommand
+// LandingProofCommandForTest renders the landing-proof diff for files exactly as the step
+// does — paths selected by landingProofPaths, then quoted into the command — because the
+// command is a contract with the operator who runs it rather than an implementation
+// detail.
+func LandingProofCommandForTest(baseRef, headSHA string, files []ghapi.PullRequestFile) string {
+	paths, _ := landingProofPaths(baseRef, headSHA, files)
+	return landingProofCommand(baseRef, headSHA, paths)
+}
 
 // RecordedDispositionsForTest exposes the write path's record reader so the shared-parser
 // table test can feed `close --pr` and the read-path gate the same comments (#264).
