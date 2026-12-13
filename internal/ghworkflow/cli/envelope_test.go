@@ -306,3 +306,40 @@ func TestWriteEnvelopeSanitizesUntrustedText(t *testing.T) {
 		t.Error("WriteEnvelope mutated the caller's findings in place")
 	}
 }
+
+// #265 B3: a finding can quote pull-request text that nothing upstream bounds (a malformed
+// governing declaration quoted by relation/parse.go), so the envelope bounds each finding
+// and step at its own boundary, in both output modes.
+func TestWriteEnvelopeBoundsEachFindingAndStep(t *testing.T) {
+	t.Parallel()
+
+	quoted := "Final: " + strings.Repeat("x", 20000)
+	build := func() cli.Envelope {
+		envelope := cli.NewEnvelope("check", cli.ResultDomainFinding, cli.Target{
+			Kind: cli.TargetPullRequest, Number: 40, Repository: "L3DigitalNet/example"})
+		envelope.Findings = []cli.Finding{{Code: "GHW-PR-DECL", Kind: relation.KindPullRequest, Number: 40,
+			Message: "the declaration " + quoted + " is malformed", Remediation: quoted}}
+		envelope.Steps = []cli.Step{{Name: "s", Status: cli.StepFailed, Message: quoted}}
+		return envelope
+	}
+
+	sanitized := cli.SanitizeEnvelope(build())
+	if got := len(sanitized.Findings[0].Message); got != 2048+len("…") {
+		t.Errorf("finding message is %d bytes, want the 2048-byte budget plus the ellipsis", got)
+	}
+	if got := len(sanitized.Findings[0].Remediation); got > 2048+len("…") {
+		t.Errorf("remediation is %d bytes, want it bounded", got)
+	}
+	if got := len(sanitized.Steps[0].Message); got != 8192+len("…") {
+		t.Errorf("step message is %d bytes, want the 8192-byte budget plus the ellipsis", got)
+	}
+	for _, mode := range []cli.OutputMode{cli.OutputJSON, cli.OutputHuman} {
+		env, stdout, _ := testEnv()
+		if err := cli.WriteEnvelope(build(), mode, env); err != nil {
+			t.Fatalf("WriteEnvelope(%s): %v", mode, err)
+		}
+		if stdout.Len() > 16384 {
+			t.Errorf("%s output is %d bytes, want each member bounded", mode, stdout.Len())
+		}
+	}
+}

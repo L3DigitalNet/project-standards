@@ -1266,7 +1266,7 @@ func TestLandRunsTheWholeAdmissionAsOneTransaction(t *testing.T) {
 			proof = step.Message
 		}
 	}
-	for _, want := range []string{mergeCommitSHA, "git diff origin/main " + headSHA,
+	for _, want := range []string{mergeCommitSHA, "git --literal-pathspecs diff origin/main " + headSHA,
 		"internal/ghworkflow/mutate/land.go", "docs/old.md"} {
 		if !strings.Contains(proof, want) {
 			t.Errorf("landing proof = %q, want it to carry %q", proof, want)
@@ -1342,7 +1342,7 @@ func TestLandingProofCommandNamesBothEndsOfARename(t *testing.T) {
 		{Filename: "docs/new.md", PreviousFilename: "docs/old.md"},
 		{Filename: "docs/new.md"},
 	})
-	want := "git fetch origin main && git diff origin/main " + headSHA + " -- docs/new.md docs/old.md"
+	want := "git fetch origin main && git --literal-pathspecs diff origin/main " + headSHA + " -- docs/new.md docs/old.md"
 	if got != want {
 		t.Errorf("landing proof command =\n%s\nwant\n%s", got, want)
 	}

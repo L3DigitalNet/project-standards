@@ -61,7 +61,18 @@ const (
 	CodeTrailerConflict  = "GHW-ADMISSION-TRAILER-CONFLICT"
 	CodePullRequestState = "GHW-ADMISSION-PR-NOT-MERGED"
 	CodeEmptyRange       = "GHW-ADMISSION-EMPTY-RANGE"
-	CodeFloorUnrelated   = "GHW-ADMISSION-FLOOR-UNRELATED"
+	// CodePullRequestDuplicate: a second commit in the range declaring a `PR #N` an
+	// older commit already declared. One pull request lands once; `merge` writes the
+	// trailer into one merge or squash commit, and a rebase landing writes none.
+	CodePullRequestDuplicate = "GHW-ADMISSION-PR-DUPLICATE"
+	// CodePullRequestBase: an online run found the cited pull request merged into a
+	// branch this repository does not govern, so its merge commit is not a landing.
+	CodePullRequestBase = "GHW-ADMISSION-PR-BASE"
+	// CodePullRequestUnverified: an online run asked GitHub for pull request N and got
+	// an answer about a different pull request, so the trailer is neither confirmed nor
+	// refuted and admits nothing.
+	CodePullRequestUnverified = "GHW-ADMISSION-PR-UNVERIFIED"
+	CodeFloorUnrelated        = "GHW-ADMISSION-FLOOR-UNRELATED"
 )
 
 // HandoffPrefixes and HandoffFiles are the exempt path set, fixed by the standard as
@@ -89,11 +100,16 @@ var pullRequestTrailer = regexp.MustCompile(`^PR #(\d+)$`)
 // asked to pick a parent, and a merge authors no content of its own. The consequence is
 // deliberate — a merge commit can never be classified as handoff, so a promotion or a
 // GitHub merge commit is admitted by its trailer or not at all.
+//
+// Parents is the commit's parent SHAs in git's order, first parent first. Classify never
+// reads it; landing.go uses it to attribute each commit to the mainline merge that
+// landed it, which is how a `PR #N` merge admits the topic commits it brought in.
 type Commit struct {
 	SHA     string
 	Subject string
 	Body    string
 	Paths   []string
+	Parents []string
 	IsMerge bool
 }
 
@@ -110,6 +126,13 @@ type Rules struct {
 
 // Finding is one commit's classification. A Finding whose Class is not ClassUnadmitted
 // and whose Code is empty is an admission; every other Finding blocks.
+//
+// LandedBy and Landed are the two ends of one merge admission (#275), both additive to
+// the 1.9 JSON shape. A commit admitted because a verified `PR #N` merge commit brought
+// it in through a non-first parent has Class pull-request, that merge's PullRequest
+// number, and LandedBy set to the merge's SHA; the merge's own Finding carries Landed,
+// the number of commits it admitted that way. Counts.PullRequest counts only findings
+// with an empty LandedBy, so one landed pull request is still one PR admission.
 type Finding struct {
 	SHA           string `json:"sha"`
 	Subject       string `json:"subject"`
@@ -119,6 +142,8 @@ type Finding struct {
 	Remediation   string `json:"remediation,omitempty"`
 	PullRequest   int    `json:"pull_request,omitempty"`
 	OffendingPath string `json:"offending_path,omitempty"`
+	LandedBy      string `json:"landed_by,omitempty"`
+	Landed        int    `json:"landed,omitempty"`
 }
 
 // Admitted reports whether the commit needs no further action.
@@ -203,6 +228,14 @@ func Trailer(body string) (string, error) {
 // finalParagraph returns the commit message's last blank-line-separated block, with each
 // line right-trimmed. Trailing blank lines are ignored so a message ending in a newline
 // still resolves to the block above it.
+//
+// The block is nil when it is also the message's FIRST paragraph. That paragraph is the
+// subject, and a trailer block is by definition one that follows it: without this rule
+// a commit whose whole message is `Workflow-Admission: PR #7` declared a class from its
+// subject line, and as a merge it would vouch for every commit it landed (#275 review
+// A1). Every producer of the trailer — `merge` (mutate/merge.go admissionCommitText)
+// and an author's own `git commit -m "subject" -m "trailer"` — writes the trailer as a
+// separate paragraph, so no legitimate declaration is lost.
 func finalParagraph(body string) []string {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	end := len(lines)
@@ -212,6 +245,16 @@ func finalParagraph(body string) []string {
 	start := end
 	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
 		start--
+	}
+	subjectOnly := true
+	for _, line := range lines[:start] {
+		if strings.TrimSpace(line) != "" {
+			subjectOnly = false
+			break
+		}
+	}
+	if subjectOnly {
+		return nil
 	}
 	paragraph := make([]string, 0, end-start)
 	for _, line := range lines[start:end] {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/cli"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/relation"
 )
 
@@ -110,7 +111,9 @@ func attentionBody(s *Snapshot) string {
 			flush()
 			current = key
 		}
-		messages = append(messages, finding.Message)
+		// The same finding boundary the JSON envelope applies (cli.SanitizeFinding): this
+		// section is rendered from the raw findings, before the envelope is built.
+		messages = append(messages, cli.SanitizeFinding(finding).Message)
 	}
 	flush()
 	return b.String()

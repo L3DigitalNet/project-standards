@@ -9,6 +9,7 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/cli"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 func runSet(ctx context.Context, env *cli.Env, args []string) error {
@@ -159,7 +160,8 @@ func applyIssueType(ctx context.Context, client *ghapi.Client, repo render.Repos
 		return fmt.Errorf("%s#%d: GitHub reports the Issue Type as %s after the change rather than "+
 			"the requested %q%s. A type change made without push access to the repository is "+
 			"silently dropped, so check this token's access to the repository and rerun",
-			repo, number, quotedOrUnset(applied), issueType, unwrittenFieldsClause(pendingFields))
+			repo, number, quotedOrUnset(safetext.Bound(applied, safetext.FragmentBytes)), issueType,
+			unwrittenFieldsClause(pendingFields))
 	}
 	return nil
 }

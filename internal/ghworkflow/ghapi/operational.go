@@ -19,7 +19,10 @@ package ghapi
 // Identity refusals (identity.go) deliberately carry no marker: a mistyped `--repo` is the
 // operator's input error, not an operational failure, and must stay exit 2.
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // operationalError is a sentinel that marks itself and everything wrapping it as an
 // operational failure.
@@ -68,6 +71,33 @@ var (
 	// two sentinels trip at different call sites and must stay separately matchable.
 	ErrRedirectRefused error = &operationalError{"the github response redirected outside the API origin"}
 )
+
+// NumberMismatchError is a single-object read answered with a different object than the
+// one requested: GitHub follows a transferred issue's redirect to the issue it became, and
+// a response with no `number` at all decodes as 0. Either way every write a caller derives
+// from the answer would land on the wrong object, or on none, so the read is refused here
+// rather than left to each caller (G5).
+//
+// It is a type, not a sentinel, because admission's verifier turns this exact case into
+// the GHW-ADMISSION-PR-UNVERIFIED finding and needs the number GitHub answered with.
+type NumberMismatchError struct {
+	// Kind is "issue" or "pull request"; Got is 0 when the response carried no number.
+	Kind           string
+	Requested, Got int
+}
+
+func (e *NumberMismatchError) Error() string {
+	if e.Got == 0 {
+		return fmt.Sprintf("github answered the request for %s #%d with an object that carries no number",
+			e.Kind, e.Requested)
+	}
+	return fmt.Sprintf("github answered the request for %s #%d with %s #%d",
+		e.Kind, e.Requested, e.Kind, e.Got)
+}
+
+// Operational marks the refusal: the operator did not mistype anything, the API answered
+// for another object.
+func (e *NumberMismatchError) Operational() bool { return true }
 
 // Operational marks every non-2xx read, matching RequestError.
 func (e *APIError) Operational() bool { return true }

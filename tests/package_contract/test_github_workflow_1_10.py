@@ -16,6 +16,11 @@ release-level invariant every cut in this repository depends on.
 The stripped binary (#228 lever 1) is checked here because it is a delivery property,
 not a behavior: the committed artifact must be smaller than its unstripped predecessor
 while remaining the executable the manifest declares.
+
+1.10 is a retained predecessor from the 1.11 cut: 1.11 took the default and
+`scripts/build-gh-workflow.sh` moved with it, so nothing here claims 1.10 is the version
+the repository currently builds. The 1.10 payload's own bytes are unchanged and still
+proven here.
 """
 
 from __future__ import annotations
@@ -108,21 +113,21 @@ def test_github_workflow_1_10__skill__stays_within_its_budget() -> None:
     assert len(skill) <= _SKILL_MAX_BYTES
 
 
-def test_github_workflow_1_10__build_script__targets_this_version_and_strips_the_artifact() -> None:
-    """The build script names the payload under development and carries `-s -w`.
+def test_github_workflow_1_10__build_script__no_longer_targets_this_version() -> None:
+    """The build script must not point back at a released payload.
 
-    A script left pointing at a released payload would rebuild over immutable bytes and
-    stamp them with the wrong version, and `go-verify-binary` would still pass because it
-    compares the file it just wrote. The strip flags are pinned in the same case because
-    they are what makes the committed bytes reproducible *as delivered*: dropping them
-    later would produce a binary that no longer matches the committed one.
+    `scripts/build-gh-workflow.sh` targets the successor from the moment it is cut and
+    can no longer reproduce 1.10. A script pointed back here would rebuild over immutable
+    bytes and stamp them with the wrong version, and `go-verify-binary` would still pass
+    because it compares the file it just wrote. The positive pin travels with whichever
+    cut is under development and lives in that cut's test file.
     """
     build_script = (_ROOT / "scripts/build-gh-workflow.sh").read_text(encoding="utf-8")
 
-    assert f'ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.10/{_BINARY}"' in (
+    assert f'ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.10/{_BINARY}"' not in (
         build_script
     )
-    assert 'ARTIFACT_LDFLAGS="-s -w -buildid= -X main.version=1.10"' in build_script
+    assert '-X main.version=1.10"' not in build_script
 
 
 def test_github_workflow_1_10__binary__is_declared_by_the_payload_it_ships_in() -> None:
@@ -216,8 +221,8 @@ def test_github_workflow_1_10__predecessor_bytes_and_catalog_roles__stay_exact()
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024), so
     # every predecessor stays advertised and only its role moves to `retained`.
     assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(10)},
-        "1.10": "default",
+        **{f"1.{minor}": "retained" for minor in range(11)},
+        "1.11": "default",
     }
 
 

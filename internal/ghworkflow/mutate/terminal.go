@@ -10,6 +10,7 @@ import (
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/orgschema"
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/render"
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 // Native state reasons. `reopened` is what GitHub records for a restored issue; the two
@@ -220,6 +221,12 @@ func converge(ctx context.Context, client *ghapi.Client, repo render.Repository,
 	if err != nil {
 		return convergeOutcome{}, err
 	}
+	// Both the already-converged skip below and every later comparison decide on the
+	// projection; an altered one could suppress a write GitHub's real values need, so it
+	// is refused before anything is compared or written.
+	if err := before.Undecidable(); err != nil {
+		return convergeOutcome{}, fmt.Errorf("%s%w", repo, err)
+	}
 	if before.State == move.state && before.StateReason == move.reason &&
 		before.Field(render.FieldWorkflow) == move.workflow {
 		// A converged rerun is the normal end of the corrective-retry path, so it reports
@@ -283,20 +290,20 @@ func converge(ctx context.Context, client *ghapi.Client, repo render.Repository,
 	// close: `reopened` is a byproduct of the transition, while a close reason is half of
 	// the terminal pairing FR-021 keeps synchronized.
 	if updated.State != move.state || (move.state == stateClosed && updated.StateReason != move.reason) {
-		rec.fail(stepNativeState, "GitHub reports "+nativeState(updated.State, updated.StateReason))
+		rec.fail(stepNativeState, "GitHub reports "+reportedState(updated))
 		if reopenApplied {
 			return convergeOutcome{}, fmt.Errorf("%s#%d: the reclassifying reopen was applied, so the issue has already "+
 				"changed, but GitHub reports %s after the close that should have followed rather than "+
 				"the requested %s; the Workflow field was left untouched, still %s. Rerun "+
 				"`gh-workflow %s` to converge, or reclassify the issue in GitHub first",
-				repo, number, nativeState(updated.State, updated.StateReason),
+				repo, number, reportedState(updated),
 				nativeState(move.state, move.reason),
 				quotedOrUnset(before.Field(render.FieldWorkflow)), move.rerun)
 		}
 		return convergeOutcome{}, fmt.Errorf("%s#%d: GitHub still reports %s after the state change rather than the "+
 			"requested %s, so the Workflow field was left untouched and nothing diverged; "+
 			"reclassify the issue in GitHub, then rerun `gh-workflow %s`",
-			repo, number, nativeState(updated.State, updated.StateReason),
+			repo, number, reportedState(updated),
 			nativeState(move.state, move.reason), move.rerun)
 	}
 
@@ -325,6 +332,15 @@ func nativeState(state, reason string) string {
 		return state
 	}
 	return state + "/" + reason
+}
+
+// reportedState renders the native state GitHub returned from a write. Unlike every
+// other state this file prints, it comes straight from the response rather than through
+// render's ingestion, and it is composed into multi-line errors cli writes line by line:
+// unbounded, a newline in it would forge an operator-visible line (#265).
+func reportedState(issue *ghapi.Issue) string {
+	return nativeState(safetext.Bound(issue.State, safetext.FragmentBytes),
+		safetext.Bound(issue.StateReason, safetext.FragmentBytes))
 }
 
 func quotedOrUnset(value string) string {

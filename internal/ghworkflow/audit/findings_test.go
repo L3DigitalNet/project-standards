@@ -1,6 +1,7 @@
 package audit_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/audit"
@@ -179,5 +180,41 @@ func TestReportCountsAndDrift(t *testing.T) {
 	}
 	if drifted.Counts.Missing != 6 {
 		t.Errorf("Counts.Missing = %d, want 6", drifted.Counts.Missing)
+	}
+}
+
+// #265 B2: the live type and option values are organization-authored text printed to the
+// terminal and into the audit JSON, so they are encoded and bounded with the name and
+// detail — after classification, which must still see the original values.
+func TestCompareEncodesLiveTypeAndValues(t *testing.T) {
+	t.Parallel()
+
+	live := []ghapi.IssueField{
+		{Name: "Workflow", DataType: "single_select", Options: []ghapi.IssueFieldOption{
+			{Name: "Ready"}, {Name: "Done"}, {Name: "Evil\x1b[2J" + strings.Repeat("o", 5000)}}},
+		{Name: "Severity", DataType: "text\x1b[2J" + strings.Repeat("d", 5000)},
+	}
+	findings := audit.Compare(baseline(), nil, live)
+
+	workflow := find(t, findings, audit.KindIssueField, "Workflow")
+	if workflow.Status != audit.StatusMismatch || len(workflow.ExtraValues) != 1 {
+		t.Fatalf("Workflow = %+v, want a mismatch with one extra value", workflow)
+	}
+	severity := find(t, findings, audit.KindIssueField, "Severity")
+	if severity.Status != audit.StatusMismatch {
+		t.Fatalf("Severity = %+v, want a type mismatch", severity)
+	}
+	for name, value := range map[string]string{
+		"extra value": workflow.ExtraValues[0], "actual type": severity.ActualType, "detail": severity.Detail,
+	} {
+		if strings.Contains(value, "\x1b") {
+			t.Errorf("%s = %q, want it encoded", name, value[:40])
+		}
+		if len(value) > 2048+len("…") {
+			t.Errorf("%s is %d bytes, want it bounded", name, len(value))
+		}
+	}
+	if len(severity.ActualType) > 1024+len("…") {
+		t.Errorf("actual type is %d bytes, want the field budget", len(severity.ActualType))
 	}
 }

@@ -2,7 +2,6 @@ package relation
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -386,45 +385,112 @@ func (e *evaluation) mergeEvidence() {
 	}
 }
 
-// requiredChecks compares the live required-check names against the observed runs. A
+// requiredChecks compares the live required-check names against the effective evidence. A
 // required check with no observed run is reported as missing rather than as passing:
 // the absent run is exactly what NFR-007's truncated pagination looks like from here.
+//
+// Every entry with a required name must pass, and the findings do not depend on entry
+// order. Through payload 1.10 the entries were raw runs keyed by name with the last one
+// winning, which let API order decide admission in both directions (#261). At most one
+// finding per code is raised per name, in a fixed precedence, so duplicate entries cannot
+// multiply findings either.
 func (e *evaluation) requiredChecks() {
-	observed := map[string]CheckState{}
+	observed := map[string][]CheckState{}
 	for _, check := range e.topology.PullRequest.RequiredChecks {
-		observed[check.Name] = check
+		observed[check.Name] = append(observed[check.Name], check)
 	}
+	reported := map[string]bool{}
 	for _, name := range e.topology.Enforcement.RequiredStatusChecks {
-		check, ok := observed[name]
-		switch {
-		case !ok:
+		if reported[name] {
+			continue
+		}
+		reported[name] = true
+		checks := observed[name]
+		if len(checks) == 0 {
+			e.add(missingCheck(name, ""))
+			continue
+		}
+		var missing, unresolved, failing, pending *CheckState
+		for i := range checks {
+			check := &checks[i]
+			switch {
+			case check.Missing:
+				missing = firstByDetail(missing, check)
+			case check.Ambiguous:
+				unresolved = firstByDetail(unresolved, check)
+			case check.Status != "completed":
+				pending = firstByDetail(pending, check)
+			case !passingConclusion(check.Conclusion):
+				failing = firstByDetail(failing, check)
+			}
+		}
+		if missing != nil {
+			e.add(missingCheck(name, missing.Detail))
+		}
+		if unresolved != nil {
 			e.add(Finding{
-				Code: "GHW-PR-MERGE-CHECK-MISSING", Phase: PhaseMerge,
+				Code: "GHW-PR-MERGE-CHECK-AMBIGUOUS", Phase: PhaseMerge,
 				Category: CategoryAdmissionBlocked, Effect: EffectBlocksMerge,
-				Message:     fmt.Sprintf("required check %q has no observed run on this head", name),
-				Remediation: "Rerun the gate once the check reports, or investigate why it never ran.",
+				Message: fmt.Sprintf("required check %q has conflicting results whose order cannot be established%s",
+					name, detailSuffix(unresolved.Detail)),
+				Remediation: "Re-run the check so one current result supersedes the others, or stop two producers emitting the same check name; the gate never picks a winner between unordered results.",
 			})
-		case check.Status != "completed":
-			e.add(Finding{
-				Code: "GHW-PR-MERGE-CHECK-PENDING", Phase: PhaseMerge,
-				Category: CategoryAdmissionBlocked, Effect: EffectBlocksMerge,
-				Message:     fmt.Sprintf("required check %q is %s", name, quotedOrUnset(check.Status)),
-				Remediation: "Wait for the check to complete, then rerun the gate.",
-			})
-		case !passingConclusion(check.Conclusion):
+		}
+		if failing != nil {
 			e.add(Finding{
 				Code: "GHW-PR-MERGE-CHECK-FAILING", Phase: PhaseMerge,
 				Category: CategoryAdmissionBlocked, Effect: EffectBlocksMerge,
-				Message:     fmt.Sprintf("required check %q concluded %s", name, quotedOrUnset(check.Conclusion)),
+				Message: fmt.Sprintf("required check %q concluded %s%s",
+					name, quotedOrUnset(failing.Conclusion), detailSuffix(failing.Detail)),
 				Remediation: "Fix the failing check and rerun the gate.",
+			})
+		}
+		if pending != nil {
+			e.add(Finding{
+				Code: "GHW-PR-MERGE-CHECK-PENDING", Phase: PhaseMerge,
+				Category: CategoryAdmissionBlocked, Effect: EffectBlocksMerge,
+				Message: fmt.Sprintf("required check %q is %s%s",
+					name, quotedOrUnset(pending.Status), detailSuffix(pending.Detail)),
+				Remediation: "Wait for the check to complete, then rerun the gate.",
 			})
 		}
 	}
 }
 
+func missingCheck(name, detail string) Finding {
+	return Finding{
+		Code: "GHW-PR-MERGE-CHECK-MISSING", Phase: PhaseMerge,
+		Category: CategoryAdmissionBlocked, Effect: EffectBlocksMerge,
+		Message:     fmt.Sprintf("required check %q has no observed run on this head%s", name, detailSuffix(detail)),
+		Remediation: "Rerun the gate once the check reports, or investigate why it never ran.",
+	}
+}
+
+// firstByDetail keeps the entry a finding quotes independent of entry order.
+func firstByDetail(held, candidate *CheckState) *CheckState {
+	if held == nil {
+		return candidate
+	}
+	heldKey := held.Detail + "\x00" + held.Status + "\x00" + held.Conclusion
+	candidateKey := candidate.Detail + "\x00" + candidate.Status + "\x00" + candidate.Conclusion
+	if candidateKey < heldKey {
+		return candidate
+	}
+	return held
+}
+
+func detailSuffix(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	return " (" + detail + ")"
+}
+
 // passingConclusion reports whether a completed check run permits admission. GitHub
 // treats neutral and skipped as satisfying a required check, so treating them as
-// failures here would block admissions GitHub itself allows.
+// failures here would block admissions GitHub itself allows. Cross-file contract:
+// ghapi.PassingConclusion applies the same set during selection and must stay identical;
+// TestPassingConclusionSetsAgree pins the two together.
 func passingConclusion(conclusion string) bool {
 	switch conclusion {
 	case "success", "neutral", "skipped":
@@ -433,10 +499,6 @@ func passingConclusion(conclusion string) bool {
 		return false
 	}
 }
-
-// dispositionRecord matches the immutable comment FR-034 writes before closing an
-// unmerged Final.
-var dispositionRecord = regexp.MustCompile(`(?m)^Final-Disposition:[ \t]*(.*)$`)
 
 // Disposition values accepted by `close --pr --as OUTCOME` (FR-034).
 const (
@@ -534,8 +596,11 @@ func (e *evaluation) finalDisposition() {
 		if !e.trustedAuthor(comment.Author) {
 			continue
 		}
-		for _, match := range dispositionRecord.FindAllStringSubmatch(comment.Body, -1) {
-			values = append(values, strings.TrimSpace(match[1]))
+		// One record per comment, in record position only: ParseDispositionRecord is the
+		// parser `close --pr` uses too, so the gate and the writer classify every comment
+		// identically (#264).
+		if record, ok := ParseDispositionRecord(comment.Body); ok {
+			values = append(values, record.Value)
 		}
 	}
 	switch {
@@ -567,16 +632,21 @@ func (e *evaluation) finalDisposition() {
 		})
 		return
 	}
+	// Convergence is Workflow AND native state, because `close --pr` converges both: a
+	// `dropped` record against an issue still open with Workflow = Dropped is exactly the
+	// divergence FR-021's paired transition exists to prevent, and through payload 1.10 it
+	// read as converged (#264).
 	issue := e.issue()
-	if issue == nil || issue.Workflow == workflow {
+	state := dispositionNativeState(values[0])
+	if issue == nil || (issue.Workflow == workflow && issue.State == state) {
 		return
 	}
 	e.add(Finding{
 		Code: "GHW-PR-POSTMERGE-DISPOSITION-SYNC", Phase: PhasePostMerge,
 		Category: CategorySynchronizationRequired, Effect: EffectRequiresSynchronization,
 		Kind: KindIssue, Number: issue.Number,
-		Message: fmt.Sprintf("the recorded disposition %q wants issue Workflow %q, but the issue is %s",
-			values[0], workflow, quotedOrUnset(issue.Workflow)),
+		Message: fmt.Sprintf("the recorded disposition %q wants issue Workflow %q and state %q, but the issue is %s and %s",
+			values[0], workflow, state, quotedOrUnset(issue.Workflow), quotedOrUnset(issue.State)),
 		Remediation: "Apply the recorded disposition to the issue; the disposition record itself is immutable evidence.",
 	})
 }

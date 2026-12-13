@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/ghapi"
@@ -121,6 +122,15 @@ type Prefetched struct {
 	// for. Presence of a key means the read happened; a present-but-empty entry means the
 	// commit genuinely has no check runs, which is a different fact from "not read yet".
 	checkRuns map[string][]ghapi.CheckRun
+	// workflowRuns and commitStatuses follow checkRuns' presence-means-read rule, keyed by
+	// the same commit SHA. Keying by SHA, never by pull request, is deliberate: two pull
+	// requests sharing a head commit must be judged on identical evidence (#261).
+	workflowRuns   map[string][]ghapi.WorkflowRun
+	commitStatuses map[string][]ghapi.CommitStatus
+	// headBases records, per head SHA, the base refs of the pull requests LoadWith loaded
+	// with that head, so the CI column can apply the same required checks the Merge gate
+	// applied to that commit.
+	headBases map[string][]string
 	// mergeSettings is repository-level and therefore identical for every gate in one
 	// command; non-nil means it was read.
 	mergeSettings *ghapi.RepositoryMergeSettings
@@ -154,14 +164,17 @@ func (p *Prefetched) SeedOpenIssues(issues []ghapi.Issue) {
 
 // CIState summarizes the CI verdict for a commit, retaining the check runs it read in pre.
 //
-// This exists so the summary's two consumers of one commit's check runs — the rendered CI
-// column and the Merge gate's required-check predicate — cost one read instead of two
-// (NFR-008). The verdict itself is not reimplemented: ghapi.SummarizeCheckRuns is the
-// single authority, and this function only decides which reads go out.
+// This exists so the summary's two consumers of one commit's evidence — the rendered CI
+// column and the Merge gate's required-check predicate — read it once (NFR-008) and judge
+// it identically. The verdict is not reimplemented: ghapi.SummarizeCI over
+// ghapi.SelectRequiredCheck is the single authority, applied to the same runs, workflow
+// runs and commit statuses Merge selects over, and to the required checks of every base
+// this head is known to target (requirementsForHead). Through payload 1.10 the column
+// ignored statuses whenever runs existed and knew no requirements, so it read `passing`
+// beside a Merge gate blocked on a failing required status (#261 E8).
 //
-// With no pre there is nothing to reuse, so it delegates to ghapi's own CIState rather than
-// running a second copy of the two-surface fallback. That keeps the unshared path — every
-// `receipt --pr` — on exactly the code it has always run.
+// With no pre there is nothing to reuse and no base to tie the head to, so it delegates to
+// ghapi.Client.CIState, which selects unpinned.
 func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
 ) (string, error) {
@@ -172,40 +185,128 @@ func CIState(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	if err != nil {
 		return ghapi.CIUnknown, err
 	}
-	if len(runs) > 0 {
-		return ghapi.SummarizeCheckRuns(runs), nil
-	}
-
-	// Zero check runs is not "no CI": an Actions-only repository reports no commit
-	// statuses and a repository driven by external services reports no check runs, so the
-	// other surface has to be asked before the answer is unknown. Cross-file contract:
-	// this branch mirrors the second half of ghapi.Client.CIState — change either and
-	// update both, or the summary and the receipt start disagreeing about one commit.
-	status, err := client.GetCombinedStatus(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		return ghapi.CIUnknown, nil
-	case err != nil:
+	workflows, err := workflowRuns(ctx, client, owner, name, ref, runs, pre)
+	if err != nil {
 		return ghapi.CIUnknown, err
-	case status.TotalCount == 0:
-		return ghapi.CIUnknown, nil
 	}
-	switch status.State {
-	case "success":
-		return ghapi.CIPassing, nil
-	case "pending":
-		return ghapi.CIPending, nil
+	statuses, err := commitStatuses(ctx, client, owner, name, ref, pre)
+	if err != nil {
+		return ghapi.CIUnknown, err
+	}
+	required, enforcementUnknown, err := requirementsForHead(ctx, client, owner, name, ref, pre)
+	if err != nil {
+		return ghapi.CIUnknown, err
+	}
+	verdict := ghapi.SummarizeCI(evidenceSet(client, owner, name, runs, workflows, statuses), required)
+	// A base whose enforcement could not be established is one the Merge gate refuses
+	// (ENFORCEMENT-UNKNOWN), so the column must not read `passing` for it (EV7). Pending is
+	// the existing state that fits — "not settled yet; rerun" — and needs no render change;
+	// a failing or pending verdict already says enough and is kept.
+	if enforcementUnknown && verdict == ghapi.CIPassing {
+		verdict = ghapi.CIPending
+	}
+	return verdict, nil
+}
+
+// requirementsForHead returns the required checks of every base branch a pull request
+// with this head targets, as far as pre can tell: heads recorded by LoadWith and the
+// seeded open-PR list. Enforcement reads go through the per-base memo, so a summary whose
+// pull requests share a base reads its enforcement once whether the CI column or the Merge
+// load asks first. unknown reports that some base's enforcement is not Known; its
+// requirements cannot be listed, and CIState keeps the column off `passing` for it.
+//
+// pre may be nil (no memo, no base to tie the head to): that yields no requirements.
+//
+// A head pre cannot tie to any base yields no requirements, and SummarizeCI then cannot
+// honour app pins for it; the Merge gate is unaffected because it always selects with the
+// requirements of the base it loaded.
+func requirementsForHead(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	pre *Prefetched,
+) (required []ghapi.RequiredCheck, unknown bool, err error) {
+	if pre == nil {
+		return nil, false, nil
+	}
+	bases := map[string]bool{}
+	for _, base := range pre.headBases[ref] {
+		bases[base] = true
+	}
+	if pre.openPullRequestsRead {
+		for _, pull := range pre.openPullRequests {
+			if pull.Head.SHA == ref && pull.Base.Ref != "" {
+				bases[pull.Base.Ref] = true
+			}
+		}
+	}
+	ordered := make([]string, 0, len(bases))
+	for base := range bases {
+		ordered = append(ordered, base)
+	}
+	slices.Sort(ordered)
+	for _, base := range ordered {
+		enforcement, readErr := branchEnforcement(ctx, client, owner, name, base, pre)
+		if readErr != nil {
+			return nil, false, readErr
+		}
+		if !enforcement.Known {
+			unknown = true
+			continue
+		}
+		required = append(required, enforcement.RequiredChecks...)
+	}
+	return required, unknown, nil
+}
+
+// evidenceSet assembles one commit's selection input, binding the job-URL fallback to the
+// repository under evaluation and the web host this client's API serves.
+func evidenceSet(client *ghapi.Client, owner, name string, runs []ghapi.CheckRun,
+	workflows []ghapi.WorkflowRun, statuses []ghapi.CommitStatus,
+) ghapi.CheckEvidenceSet {
+	return ghapi.CheckEvidenceSet{
+		Runs: runs, Workflows: workflows, Statuses: statuses,
+		Repository: owner + "/" + name, WebHost: client.WebHost(),
+	}
+}
+
+// projectCheck turns one selected result into the engine's CheckState.
+//
+// The verdict is taken from selected.State alone. Status and Conclusion are carried for
+// the finding text but rewritten where the engine would otherwise read them differently:
+// a commit status with a word outside the check-run vocabulary is selected as failing,
+// and passing its raw word through could land on one the engine accepts (`neutral`),
+// clearing a requirement the selector blocked (round 2, E6).
+func projectCheck(name string, selected ghapi.CheckEvidence) relation.CheckState {
+	state := relation.CheckState{
+		Name: name, Status: selected.Status, Conclusion: selected.Conclusion, Detail: selected.Detail,
+	}
+	switch selected.State {
+	case ghapi.CheckPassing:
+		state.Status = "completed"
+		if !ghapi.PassingConclusion(state.Conclusion) {
+			state.Conclusion = "success"
+		}
+	case ghapi.CheckFailing:
+		state.Status = "completed"
+		if state.Conclusion == "" || ghapi.PassingConclusion(state.Conclusion) {
+			state.Conclusion = "failure"
+		}
+	case ghapi.CheckPending:
+		if state.Status == "" || state.Status == "completed" {
+			state.Status = "pending"
+		}
+	case ghapi.CheckMissing:
+		state.Missing = true
 	default:
-		return ghapi.CIFailing, nil
+		state.Ambiguous = true
 	}
+	return state
 }
 
 // checkRuns returns one commit's check runs, reading them at most once per Prefetched.
 //
-// A 404 is recorded as an empty result rather than propagated: no check-runs resource for
-// a commit is knowledge, and both consumers already treat it as "no observed run". Caching
-// it matters as much as caching a hit — otherwise a commit GitHub 404s costs one read per
-// consumer for an answer that will never change within the command.
+// Every failure is propagated, a 404 included. The head SHA comes from a pull request
+// GitHub just served, so the commit exists; a 404 on its check runs means the evidence
+// could not be read, and recording it as "no runs" turned an unreadable surface into
+// absent evidence the CI column and the gate then judged (round 3, EV6).
 func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref string,
 	pre *Prefetched,
 ) ([]ghapi.CheckRun, error) {
@@ -215,10 +316,7 @@ func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref strin
 		}
 	}
 	runs, err := client.ListCheckRunsForRef(ctx, owner, name, ref)
-	switch {
-	case err != nil && notFound(err):
-		runs = nil
-	case err != nil:
+	if err != nil {
 		return nil, err
 	}
 	if pre != nil {
@@ -228,6 +326,60 @@ func checkRuns(ctx context.Context, client *ghapi.Client, owner, name, ref strin
 		pre.checkRuns[ref] = runs
 	}
 	return runs, nil
+}
+
+// workflowRuns returns the commit's Actions workflow runs when selection over runs needs
+// them (ghapi.NeedsWorkflowRuns), reading them at most once per Prefetched. It reads
+// nothing for a commit with no Actions-produced run, which keeps NFR-008's bound unchanged
+// for every repository whose CI is not GitHub Actions. A 404 is an operational failure like
+// any other: the read happens only when the commit already carries Actions runs, and
+// GitHub documents no 404 meaning "no workflow runs" for a readable repository (EV6).
+func workflowRuns(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	runs []ghapi.CheckRun, pre *Prefetched,
+) ([]ghapi.WorkflowRun, error) {
+	if !ghapi.NeedsWorkflowRuns(runs) {
+		return nil, nil
+	}
+	if pre != nil {
+		if cached, read := pre.workflowRuns[ref]; read {
+			return cached, nil
+		}
+	}
+	workflows, err := client.ListWorkflowRunsForSHA(ctx, owner, name, ref)
+	if err != nil {
+		return nil, err
+	}
+	if pre != nil {
+		if pre.workflowRuns == nil {
+			pre.workflowRuns = map[string][]ghapi.WorkflowRun{}
+		}
+		pre.workflowRuns[ref] = workflows
+	}
+	return workflows, nil
+}
+
+// commitStatuses returns the latest commit status per context, read at most once per
+// Prefetched. A 404 is an operational failure, as for check runs (EV6): a commit with no
+// statuses answers 200 with an empty list.
+func commitStatuses(ctx context.Context, client *ghapi.Client, owner, name, ref string,
+	pre *Prefetched,
+) ([]ghapi.CommitStatus, error) {
+	if pre != nil {
+		if cached, read := pre.commitStatuses[ref]; read {
+			return cached, nil
+		}
+	}
+	statuses, err := client.ListCommitStatusesForRef(ctx, owner, name, ref)
+	if err != nil {
+		return nil, err
+	}
+	if pre != nil {
+		if pre.commitStatuses == nil {
+			pre.commitStatuses = map[string][]ghapi.CommitStatus{}
+		}
+		pre.commitStatuses[ref] = statuses
+	}
+	return statuses, nil
 }
 
 // Load performs the phase-bounded read set and evaluates the gate, issuing every read
@@ -291,6 +443,13 @@ func LoadWith(ctx context.Context, client *ghapi.Client, owner, name string,
 	decl, _ := relation.ParseBody(pr.Body)
 	g := &Gate{Owner: owner, Name: name, PR: pr, NodeID: mergeState.NodeID, Decl: decl}
 	topology := relation.Topology{PullRequest: observed, Now: time.Now().UTC()}
+	if pre != nil && pr.Head.SHA != "" && pr.Base.Ref != "" &&
+		!slices.Contains(pre.headBases[pr.Head.SHA], pr.Base.Ref) {
+		if pre.headBases == nil {
+			pre.headBases = map[string][]string{}
+		}
+		pre.headBases[pr.Head.SHA] = append(pre.headBases[pr.Head.SHA], pr.Base.Ref)
+	}
 
 	if decl.Relationship.Governed() && decl.IssueNumber > 0 {
 		issue, err := governingIssue(ctx, client, owner, name, decl.IssueNumber, pre)
@@ -479,13 +638,32 @@ func loadMergeEvidence(ctx context.Context, client *ghapi.Client, owner, name st
 	// twice (NFR-008). checkRuns already folds a 404 into an empty result, which is
 	// knowledge rather than a failed read: the predicate reports each enforced name as
 	// having no observed run.
-	runs, err := checkRuns(ctx, client, owner, name, topology.PullRequest.HeadSHA, pre)
+	sha := topology.PullRequest.HeadSHA
+	runs, err := checkRuns(ctx, client, owner, name, sha, pre)
 	if err != nil {
 		return err
 	}
-	for _, run := range runs {
+	// Selection, not projection: the engine receives one effective entry per enforced
+	// requirement, reduced by ghapi.SelectRequiredCheck from the runs, the workflow runs
+	// and the commit statuses. Handing the engine raw runs is what let API order decide
+	// admission through payload 1.10 (#261). The two extra reads happen only when a
+	// requirement exists to select for — a branch enforcing no check gains no call — and
+	// the workflow-runs read additionally only when an Actions run is present.
+	if !enforcement.Known || len(enforcement.RequiredChecks) == 0 {
+		return nil
+	}
+	workflows, err := workflowRuns(ctx, client, owner, name, sha, runs, pre)
+	if err != nil {
+		return err
+	}
+	statuses, err := commitStatuses(ctx, client, owner, name, sha, pre)
+	if err != nil {
+		return err
+	}
+	evidence := evidenceSet(client, owner, name, runs, workflows, statuses)
+	for _, requirement := range enforcement.RequiredChecks {
 		topology.PullRequest.RequiredChecks = append(topology.PullRequest.RequiredChecks,
-			relation.CheckState{Name: run.Name, Status: run.Status, Conclusion: run.Conclusion})
+			projectCheck(requirement.Context, ghapi.SelectRequiredCheck(requirement, evidence)))
 	}
 	return nil
 }

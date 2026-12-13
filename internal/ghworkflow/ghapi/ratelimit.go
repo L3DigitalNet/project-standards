@@ -16,12 +16,16 @@ package ghapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/L3DigitalNet/project-standards/internal/ghworkflow/safetext"
 )
 
 const (
@@ -126,6 +130,9 @@ func clampWait(d time.Duration) time.Duration {
 func (c *Client) doWithRetry(ctx context.Context, describe string,
 	build func() (*http.Request, error),
 ) (*http.Response, []byte, bool, error) {
+	// describe can name a server-supplied pagination URL, so the copy composed into
+	// errors is bounded; describe itself is not used for anything else.
+	shown := safetext.Bound(describe, safetext.FragmentBytes)
 	for attempt := 0; ; attempt++ {
 		req, err := build()
 		if err != nil {
@@ -133,13 +140,13 @@ func (c *Client) doWithRetry(ctx context.Context, describe string,
 		}
 		resp, err := c.http.Do(req)
 		if err != nil {
-			return nil, nil, false, fmt.Errorf("%w: %s: %w", ErrUnreachable, describe, err)
+			return nil, nil, false, fmt.Errorf("%w: %s: %w", ErrUnreachable, shown, transportCause(err))
 		}
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 		_ = resp.Body.Close()
 		if readErr != nil {
 			return nil, nil, false, fmt.Errorf("%w: reading the response for %s: %w",
-				ErrUnreachable, describe, readErr)
+				ErrUnreachable, shown, readErr)
 		}
 		wait, limited := rateLimited(resp)
 		if !limited {
@@ -150,7 +157,20 @@ func (c *Client) doWithRetry(ctx context.Context, describe string,
 		}
 		if err := waitFor(ctx, wait); err != nil {
 			return nil, nil, false, fmt.Errorf("%w: waiting out the rate limit for %s: %w",
-				ErrUnreachable, describe, err)
+				ErrUnreachable, shown, err)
 		}
 	}
+}
+
+// transportCause strips the *url.Error net/http wraps every transport failure in. Its
+// text quotes the full request URL — which can be a server-supplied pagination link of
+// any length — and the error composed above already names the request in bounded form.
+// The cause itself (context cancellation, a refused redirect, a dial failure) is kept,
+// so errors.Is still sees it.
+func transportCause(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }
