@@ -518,6 +518,89 @@ func TestRound3EvidenceIntegrity(t *testing.T) {
 	}
 }
 
+// TestRound4EvidenceIntegrity pins the final-review findings G2 and G3: each case cleared
+// a requirement at 6c871e16.
+func TestRound4EvidenceIntegrity(t *testing.T) {
+	t.Parallel()
+
+	jobURL := func(workflowRun int64) string {
+		return fmt.Sprintf("https://github.test/L3DigitalNet/example-repo/actions/runs/%d/job/20", workflowRun)
+	}
+	// rerun is a newer success whose own suite (7) the workflow-runs list does not name,
+	// so only the job-URL fallback can classify it; it supersedes olderFail when it does.
+	rerun := run{id: 20, name: "Branch policy", status: "completed", conclusion: "success",
+		started: "2026-09-30T11:00:00Z", app: actionsApp, slug: "github-actions", suite: 7}
+	fallbackWorkflows := []workflowRun{
+		{200, branchPolicyWorkflow, 99, "pull_request"}, {100, branchPolicyWorkflow, 1, "pull_request"}}
+	zeroFirst, zeroSecond := rerun, rerun
+	zeroFirst.url, zeroFirst.htmlURL = jobURL(0), jobURL(200)
+	zeroSecond.url, zeroSecond.htmlURL = jobURL(200), jobURL(0)
+	viaURL := rerun
+	viaURL.wfRun = 200
+	cases := []struct {
+		name string
+		f    fixture
+		want []string
+	}{
+		{
+			name: "G2 an empty app object's success does not satisfy an unpinned requirement",
+			f: fixture{runs: []run{{id: 40, name: "Branch policy", status: "completed", conclusion: "success",
+				started: "2026-09-30T12:00:00Z", suite: 4, emptyApp: true}},
+				classic: []requirement{{"Branch policy", 0}}},
+			want: []string{"GHW-PR-MERGE-CHECK-MISSING"},
+		},
+		{
+			name: "G2 an empty app object's failure blocks a pinned requirement",
+			f: fixture{runs: []run{newerPass, {id: 40, name: "Branch policy", status: "completed",
+				conclusion: "failure", started: "2026-09-30T12:00:00Z", suite: 4, emptyApp: true}},
+				workflows: bothPR, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-AMBIGUOUS"},
+		},
+		{
+			name: "G3a a job URL naming workflow run 0 first does not agree with run 200",
+			f:    fixture{runs: []run{zeroFirst, olderFail}, workflows: fallbackWorkflows, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			name: "G3a a job URL naming workflow run 0 second does not agree with run 200",
+			f:    fixture{runs: []run{zeroSecond, olderFail}, workflows: fallbackWorkflows, classic: pinnedBranchPolicy},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			// Workflow run 200 is reached only through the job URL, and its suite 99 carries
+			// two disagreeing records; the direct match would refuse that suite, so the
+			// fallback must too.
+			name: "G3b the job-URL fallback refuses a record from a conflicting suite",
+			f: fixture{runs: []run{viaURL, olderFail}, classic: pinnedBranchPolicy, workflows: []workflowRun{
+				{200, branchPolicyWorkflow, 99, "pull_request"}, {201, branchPolicyWorkflow, 99, "workflow_dispatch"},
+				{100, branchPolicyWorkflow, 1, "pull_request"}}},
+			want: []string{"GHW-PR-MERGE-CHECK-FAILING"},
+		},
+		{
+			// Control for G3: the same fallback with a clean suite still associates.
+			name: "G3 the job-URL fallback still associates through a clean suite",
+			f:    fixture{runs: []run{viaURL, olderFail}, workflows: fallbackWorkflows, classic: pinnedBranchPolicy},
+		},
+	}
+
+	for _, tc := range cases {
+		for order, runs := range orders(tc.f.runs) {
+			t.Run(tc.name+"/"+order, func(t *testing.T) {
+				t.Parallel()
+				f := tc.f
+				f.runs = runs
+				gate, transport, err := loadMerge(t, f, 137, nil)
+				if err != nil {
+					t.Fatalf("LoadWith() error = %v", err)
+				}
+				if got := checkFindings(gate); !slices.Equal(got, tc.want) {
+					t.Errorf("findings = %v, want %v\nrequests: %v", got, tc.want, paths(transport))
+				}
+			})
+		}
+	}
+}
+
 // EV8: two current statuses tied on time with states failure and error agree on the
 // verdict; which one is quoted must not depend on response order.
 func TestRound3TiedFailingStatusesQuoteDeterministically(t *testing.T) {

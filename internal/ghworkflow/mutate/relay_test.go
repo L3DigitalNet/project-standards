@@ -232,3 +232,55 @@ func TestSetBoundsTheReportedIssueType(t *testing.T) {
 	}
 	wants(t, h.stderr.String(), "GitHub reports the Issue Type as")
 }
+
+// G5: GitHub follows a transferred issue's redirect to the issue it became, and an object
+// with no `number` decodes as 0. close --pr wrote its disposition under whatever number
+// came back, so a read answered for another object (or for none) must stop the command
+// before its first write, as an operational failure that names both numbers.
+func TestClosePullRequestRefusesAnAnswerForAnotherNumber(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, path, from, to, want string
+	}{
+		{"pull request with no number", "/pulls/70", `"number":70,`, ``,
+			"pull request #70 with an object that carries no number"},
+		{"pull request with another number", "/pulls/70", `"number":70,`, `"number":71,`,
+			"pull request #70 with pull request #71"},
+		{"issue with no number", "/issues/13", `"number":13,`, ``,
+			"issue #13 with an object that carries no number"},
+		{"issue with another number", "/issues/13", `"number":13,`, `"number":14,`,
+			"issue #13 with issue #14"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPRFixture(t)
+			// The issue is a static route and the pull request a computed one, so the
+			// answer is rewritten wherever the fixture serves it.
+			rewrite := func(resp ghtest.Response) ghtest.Response {
+				if !strings.Contains(resp.Body, tc.from) {
+					t.Errorf("fixture for %s no longer carries %s", tc.path, tc.from)
+				}
+				resp.Body = strings.Replace(resp.Body, tc.from, tc.to, 1)
+				return resp
+			}
+			if static, ok := f.h.routes["GET "+fixtureRepo+tc.path]; ok {
+				f.h.routes["GET "+fixtureRepo+tc.path] = rewrite(static)
+			} else {
+				previous := f.h.transport.inner.RouteFunc
+				f.h.transport.inner.RouteFunc = func(req *http.Request) (ghtest.Response, bool) {
+					resp, ok := previous(req)
+					if ok && req.Method == http.MethodGet && req.URL.Path == fixtureRepo+tc.path {
+						resp = rewrite(resp)
+					}
+					return resp, ok
+				}
+			}
+			if code := f.run("close", "--pr", "70", "--as", "blocked", "--reason", "waiting"); code != cli.ExitOperational {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, cli.ExitOperational, f.h.stderr)
+			}
+			wants(t, f.h.stderr.String(), tc.want)
+			assertNothingWritten(t, f.h)
+		})
+	}
+}

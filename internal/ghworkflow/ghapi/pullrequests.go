@@ -413,6 +413,11 @@ func (c *Client) GetBranchEnforcement(ctx context.Context, owner, repo, branch s
 		sources = append(sources, "rules")
 		for _, rule := range rules {
 			switch rule.Type {
+			case "":
+				// A rule with no type cannot be classified, and it may be the one carrying
+				// required checks; skipping it as "unmodelled" would let a merge clear
+				// requirements the server enforces. Unmodelled NAMED types stay ignored.
+				return &BranchEnforcement{Known: false}, nil
 			case "required_status_checks":
 				if rule.Parameters == nil || rule.Parameters.RequiredStatusChecks == nil {
 					return &BranchEnforcement{Known: false}, nil

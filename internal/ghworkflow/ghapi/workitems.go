@@ -199,13 +199,21 @@ func (c *Client) ListOpenIssues(ctx context.Context, owner, repo string) ([]Issu
 //
 // The issues endpoint also serves pull requests, so a caller on an Issue-only route must
 // reject a response whose IsPullRequest reports true (spec IR-005, closing DEV-023); this
-// method reports the shape rather than deciding the route.
+// method reports the shape rather than deciding the route. A response about any number but
+// the requested one is a *NumberMismatchError.
 func (c *Client) GetIssue(ctx context.Context, owner, repo string, number int) (*Issue, error) {
 	base, err := repoPath(owner, repo)
 	if err != nil {
 		return nil, err
 	}
-	return getObject[Issue](ctx, c, fmt.Sprintf("%s/issues/%d", base, number))
+	issue, err := getObject[Issue](ctx, c, fmt.Sprintf("%s/issues/%d", base, number))
+	if err != nil {
+		return nil, err
+	}
+	if issue.Number != number {
+		return nil, &NumberMismatchError{Kind: "issue", Requested: number, Got: issue.Number}
+	}
+	return issue, nil
 }
 
 // ListOpenPullRequests returns every open pull request in the repository, bodies included.
@@ -226,13 +234,21 @@ func (c *Client) ListOpenPullRequests(ctx context.Context, owner, repo string) (
 // This is one REST call and it carries everything except mergeStateStatus and
 // reviewDecision, which REST does not expose at all; GetPullRequestMergeState fetches
 // those in one further GraphQL call. A complete Merge-phase read of one PR is therefore
-// two calls, which is the number NFR-008's Merge bound is measured against.
+// two calls, which is the number NFR-008's Merge bound is measured against. A response
+// about any number but the requested one is a *NumberMismatchError, as in GetIssue.
 func (c *Client) GetPullRequest(ctx context.Context, owner, repo string, number int) (*PullRequest, error) {
 	base, err := repoPath(owner, repo)
 	if err != nil {
 		return nil, err
 	}
-	return getObject[PullRequest](ctx, c, fmt.Sprintf("%s/pulls/%d", base, number))
+	pr, err := getObject[PullRequest](ctx, c, fmt.Sprintf("%s/pulls/%d", base, number))
+	if err != nil {
+		return nil, err
+	}
+	if pr.Number != number {
+		return nil, &NumberMismatchError{Kind: "pull request", Requested: number, Got: pr.Number}
+	}
+	return pr, nil
 }
 
 // CIState summarizes the CI verdict for a commit with no base-branch context, for a caller
@@ -327,6 +343,15 @@ const (
 	actionsAppID   = 15368
 )
 
+// hasApp reports whether the run names its producing app at all. An app object carrying
+// neither an ID nor a slug (`"app":{}`) identifies nothing, so it is the same evidence as
+// a missing app object: treating it as present made it a non-Actions producer, so its
+// success satisfied an unpinned requirement with no classification and its failure was
+// filtered out of a pinned one as "a different app".
+func (r CheckRun) hasApp() bool {
+	return r.App != nil && (r.App.ID != 0 || r.App.Slug != "")
+}
+
 // fromActions reports whether a run was produced by GitHub Actions, the only producer
 // whose runs can be tied to a workflow (and so to an event) through the Actions API.
 func (r CheckRun) fromActions() bool {
@@ -365,7 +390,11 @@ func (r CheckRun) jobRunID(repository, webHost string) (int64, bool) {
 		}
 		runID, runErr := strconv.ParseInt(match[2], 10, 64)
 		jobID, jobErr := strconv.ParseInt(match[3], 10, 64)
-		if runErr != nil || jobErr != nil || jobID != r.ID || (found != 0 && found != runID) {
+		// Run ID 0 is never a real workflow run, and 0 is also this loop's "unset" value:
+		// accepting it let `/runs/0/job/N` beside `/runs/200/job/N` pass as agreement when
+		// the zero URL came first, so the pair is a contradiction in either order.
+		if runErr != nil || jobErr != nil || runID == 0 || jobID != r.ID ||
+			(found != 0 && found != runID) {
 			return 0, false
 		}
 		found = runID
@@ -710,10 +739,10 @@ func SelectRequiredCheck(req RequiredCheck, evidence CheckEvidenceSet) CheckEvid
 		if run.Name != req.Context {
 			continue
 		}
-		// A run with no app object stays a candidate even for a pinned requirement: its app
+		// A run with no (or an empty) app object stays a candidate even for a pinned requirement: its app
 		// is unknown, not different, so it is unclassifiable evidence (EV2) — never a free
 		// pass, and never silently filtered out when it reports a failure.
-		if req.AppID != 0 && run.App != nil && run.AppID() != req.AppID {
+		if req.AppID != 0 && run.hasApp() && run.AppID() != req.AppID {
 			continue
 		}
 		candidates = append(candidates, run)
@@ -750,10 +779,10 @@ type runClass int
 const (
 	runEligible runClass = iota
 	runDispatched
-	// runUnclassified is evidence the tool cannot place: no app object, an Actions run
-	// with no identifiable workflow run, or identity that contradicts itself. It never
-	// satisfies a requirement, and when it reports anything but success it blocks one
-	// (see selectRuns).
+	// runUnclassified is evidence the tool cannot place: no (or an empty) app object, an
+	// Actions run with no identifiable workflow run, or identity that contradicts itself.
+	// It never satisfies a requirement, and when it reports anything but success it blocks
+	// one (see selectRuns).
 	runUnclassified
 )
 
@@ -789,15 +818,15 @@ func newWorkflowIndex(evidence CheckEvidenceSet) workflowIndex {
 
 // classify returns how a run stands, and its workflow run when identified.
 //
-// A run with no app object is unclassifiable: it can be neither pinned nor screened. A
-// non-Actions run is eligible; it has no workflow to look up. An Actions run is eligible
-// only when exactly one consistent workflow-run record vouches for it — a conflicting
-// suite, a conflicting workflow-run ID (even beside a direct suite match), a job URL that
-// contradicts the run or names a different workflow run than its suite does, a missing
-// event, or workflow_id 0 (an unknown producer, never a shared one) all leave it
-// unclassifiable.
+// A run with no (or an empty) app object is unclassifiable: it can be neither pinned nor
+// screened. A non-Actions run is eligible; it has no workflow to look up. An Actions run
+// is eligible only when exactly one consistent workflow-run record vouches for it — a
+// conflicting suite (its own, or that of the record its job URL reaches), a conflicting
+// workflow-run ID (even beside a direct suite match), a job URL that contradicts the run
+// or names a different workflow run than its suite does, a missing event, or workflow_id 0
+// (an unknown producer, never a shared one) all leave it unclassifiable.
 func (w workflowIndex) classify(run CheckRun) (WorkflowRun, runClass) {
-	if run.App == nil {
+	if !run.hasApp() {
 		return WorkflowRun{}, runUnclassified
 	}
 	if !run.fromActions() {
@@ -819,8 +848,11 @@ func (w workflowIndex) classify(run CheckRun) (WorkflowRun, runClass) {
 	case !ok && urlRun != 0:
 		found, ok = w.byRun[urlRun]
 	}
+	// conflictSuite is re-checked on the record actually found: a record reached through
+	// the job URL may belong to a suite whose records disagree, which the up-front check
+	// on the run's own suite cannot see.
 	switch {
-	case !ok, w.conflictRun[found.ID], found.WorkflowID == 0, found.Event == "":
+	case !ok, w.conflictRun[found.ID], w.conflictSuite[found.CheckSuiteID], found.WorkflowID == 0, found.Event == "":
 		return WorkflowRun{}, runUnclassified
 	case found.Event == "workflow_dispatch":
 		return found, runDispatched

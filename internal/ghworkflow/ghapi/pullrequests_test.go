@@ -387,6 +387,43 @@ func TestBranchEnforcementDistinguishesAbsentFromUnreadable(t *testing.T) {
 		}
 	})
 
+	t.Run("an untyped rule is not knowledge", func(t *testing.T) {
+		t.Parallel()
+		for name, rules := range map[string]string{
+			"missing type": `[{"parameters":{"required_status_checks":[{"context":"gate"}]}}]`,
+			"empty type":   `[{"type":"","parameters":{"required_status_checks":[{"context":"gate"}]}}]`,
+		} {
+			transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+				"GET " + rulesPath:      {Status: http.StatusOK, Body: rules},
+				"GET " + protectionPath: {Status: http.StatusNotFound, Body: `{"message":"Branch not protected"}`},
+			}}
+			evidence, err := newClient(t, transport).GetBranchEnforcement(
+				context.Background(), "L3DigitalNet", "example-repo", "testing")
+			if err != nil {
+				t.Fatalf("%s: GetBranchEnforcement() error = %v, want nil", name, err)
+			}
+			if evidence.Known {
+				t.Errorf("%s: GetBranchEnforcement() = %+v, want Known false", name, evidence)
+			}
+		}
+	})
+
+	t.Run("an unmodelled named rule stays ignored", func(t *testing.T) {
+		t.Parallel()
+		transport := &ghtest.Transport{Routes: map[string]ghtest.Response{
+			"GET " + rulesPath:      {Status: http.StatusOK, Body: `[{"type":"deletion"},{"type":"non_fast_forward"}]`},
+			"GET " + protectionPath: {Status: http.StatusNotFound, Body: `{"message":"Branch not protected"}`},
+		}}
+		evidence, err := newClient(t, transport).GetBranchEnforcement(
+			context.Background(), "L3DigitalNet", "example-repo", "testing")
+		if err != nil {
+			t.Fatalf("GetBranchEnforcement() error = %v, want nil", err)
+		}
+		if !evidence.Known || len(evidence.RequiredStatusChecks) != 0 {
+			t.Errorf("GetBranchEnforcement() = %+v, want known with nothing required", evidence)
+		}
+	})
+
 	t.Run("both authorities are unioned", func(t *testing.T) {
 		t.Parallel()
 		transport := &ghtest.Transport{Routes: map[string]ghtest.Response{

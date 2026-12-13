@@ -48,10 +48,15 @@ func (g *gitRepo) commitDated(message, date string, files map[string]string) str
 // Built with a real serializer: hostile values carry control bytes, which Go's %q would
 // escape in a form JSON does not accept.
 func prBody(number int, merged bool, sha, base string) string {
-	body, err := json.Marshal(map[string]any{
+	// The detail endpoint carries merged_at beside merged; the verifier requires both.
+	fields := map[string]any{
 		"number": number, "state": "closed", "merged": merged, "merge_commit_sha": sha,
-		"base": map[string]string{"ref": base, "sha": ""},
-	})
+		"base": map[string]string{"ref": base, "sha": ""}, "merged_at": nil,
+	}
+	if merged {
+		fields["merged_at"] = "2026-12-01T00:00:00Z"
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		panic(err)
 	}
@@ -174,6 +179,39 @@ func TestAdmissionJudgesRemoteAnswersFailClosedAndDisplaysThemBounded(t *testing
 				t.Errorf("message relays a raw control sequence: %q", got.Message)
 			}
 		})
+	}
+}
+
+// G4: the detail endpoint carries both `merged` and `merged_at`; when they disagree the
+// answer is a contradiction and must not bind, in either direction. ghapi.IsMerged would
+// accept either member, which is right for the list endpoint and wrong here.
+func TestAdmissionRefusesContradictoryMergedState(t *testing.T) {
+	t.Parallel()
+	repo, floor, merge, _ := topicRepo(t, prMerge(1))
+	body := func(merged bool, mergedAt any) string {
+		encoded, err := json.Marshal(map[string]any{
+			"number": 1, "state": "closed", "merged": merged, "merged_at": mergedAt,
+			"merge_commit_sha": merge, "base": map[string]string{"ref": "main", "sha": ""},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
+	for name, answer := range map[string]string{
+		"merged false beside a merged_at":     body(false, "2026-12-01T00:00:00Z"),
+		"merged true beside a null merged_at": body(true, nil),
+	} {
+		env, stdout, _ := onlineWith(repo, map[int]string{1: answer})
+		code := cli.Run(context.Background(), env,
+			[]string{"admission", "--branch", "main", "--since", floor, "--repo", "example/repo", "--output", "json"})
+		if code != cli.ExitFailure {
+			t.Errorf("%s: exit = %d, want 1\n%s", name, code, stdout)
+			continue
+		}
+		if got := findingFor(t, decodeReport(t, stdout.String()), merge); got.Code != CodePullRequestState || got.Landed != 0 {
+			t.Errorf("%s: merge = %+v, want %s landing nothing", name, got, CodePullRequestState)
+		}
 	}
 }
 

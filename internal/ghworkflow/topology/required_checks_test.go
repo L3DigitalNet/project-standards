@@ -50,15 +50,19 @@ type run struct {
 	// url overrides the details_url derived from wfRun; htmlURL sets html_url.
 	url     string
 	htmlURL string
-	// noApp omits the app object entirely (round 3, EV2).
-	noApp bool
+	// noApp omits the app object entirely (round 3, EV2); emptyApp sends `"app":{}`.
+	noApp    bool
+	emptyApp bool
 }
 
 func (r run) json() map[string]any {
 	out := map[string]any{
 		"id": r.id, "name": r.name, "status": r.status, "check_suite": map[string]any{"id": r.suite},
 	}
-	if !r.noApp {
+	switch {
+	case r.emptyApp:
+		out["app"] = map[string]any{}
+	case !r.noApp:
 		app := map[string]any{"id": r.app}
 		if r.slug != "" {
 			app["slug"] = r.slug

@@ -489,11 +489,23 @@ func (v *prVerifier) verify(ctx context.Context, report *Report, selected func(F
 		sort.Ints(numbers)
 		for _, number := range numbers {
 			pr, err := v.client.GetPullRequest(ctx, v.repo.Owner, v.repo.Name, number)
+			// The getter refuses an answer about another pull request; here that answer is
+			// a domain verdict (judge's PR-UNVERIFIED), not an operational failure, so the
+			// number GitHub answered with is recorded and judged like any other answer.
+			if mismatch, ok := errors.AsType[*ghapi.NumberMismatchError](err); ok {
+				v.answers[number] = prAnswer{number: mismatch.Got}
+				continue
+			}
 			if err != nil {
 				return err
 			}
+			// Not pr.IsMerged(): that accepts either member because the LIST endpoint omits
+			// `merged`. This is the DETAIL endpoint, which carries both, so `merged:false`
+			// beside a non-null `merged_at` is a contradiction, and a contradiction must not
+			// read as merged and admit the commit.
 			v.answers[number] = prAnswer{
-				number: pr.Number, merged: pr.IsMerged(), mergeSHA: pr.MergeCommitSHA, base: pr.Base.Ref,
+				number: pr.Number, merged: pr.Merged && pr.MergedAt != nil,
+				mergeSHA: pr.MergeCommitSHA, base: pr.Base.Ref,
 			}
 		}
 	}
