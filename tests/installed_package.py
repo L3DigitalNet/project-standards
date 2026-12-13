@@ -5,16 +5,17 @@ without re-copying the payload projection into every test's scratch directory.
 fixture that wants a real installed distribution must dereference it: reconcile
 delivers payload file *content*, and `validate_payload_integrity` digests every
 manifest-listed file, so a pruned or still-symlinked projection fails integrity
-outright rather than degrading. Dereferencing costs ~109 MiB per copy against
-~2.8 MiB of actual Python source, because the eight `github-workflow` and six
-`agent-handoff` `bin/` binaries are ~99 MiB of committed bytes and every catalog
-version keeps its own.
+outright rather than degrading. Dereferencing costs ~146 MiB per copy against
+~2.8 MiB of actual Python source, because every catalog version of
+`github-workflow` and `agent-handoff` keeps its own committed Go binary, and
+those binaries alone are ~134 MiB (measured at agent-handoff 1.18; the figure
+grows by one binary with every cut of either family).
 
 That per-copy cost overran the gate's 16 GiB tmpfs when github-workflow 1.6 added
 a seventh ~9.9 MiB binary: the ordinary lane's `--basetemp` reached 14 GiB and
 fixtures began failing inside `shutil.copytree` with ENOSPC. `copy_installed_package`
 dereferences the farm ONCE per run into a shared tree and hardlinks it into each
-destination, so N distributions cost ~109 MiB + N x ~2.8 MiB instead of N x ~109 MiB.
+destination, so N distributions cost ~146 MiB + N x ~2.8 MiB instead of N x ~146 MiB.
 
 A hardlink is byte- and mode-identical to a copy because the destination entry is
 the same inode — the tracked 0755 on `bin/gh-workflow` is the original mode rather
@@ -94,7 +95,7 @@ def _materialize_shared_payloads() -> Path:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("w", encoding="utf-8") as handle:
         # Serializes the ~0.2 s materialization across xdist workers, which
-        # otherwise all start it at once and transiently multiply the 109 MiB
+        # otherwise all start it at once and transiently multiply the ~146 MiB
         # this whole module exists to spend only once.
         fcntl.flock(handle, fcntl.LOCK_EX)
         if not root.is_dir():

@@ -151,8 +151,8 @@ def test_agent_handoff_1_17__identity__is_complete_and_current() -> None:
         if package["id"] == "agent-handoff"
     }
     assert roles["1.16"] == "retained"
-    assert roles["1.17"] == "default"
-    assert "| [`agent-handoff`](agent-handoff/README.md) | active | 1.17 | default |" in (
+    assert roles["1.17"] == "retained"
+    assert "| [`agent-handoff`](agent-handoff/README.md) | active | 1.18 | default |" in (
         _ROOT / "standards/catalog.md"
     ).read_text(encoding="utf-8")
 

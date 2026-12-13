@@ -108,23 +108,23 @@ The recommended linting/formatting tools and settings for Markdown and the struc
 
 Tiered format (Light ⊂ Standard ⊂ Full), stable canonical numbering, typed IDs, and provider-backed `validate`/`lint`/`extract`/`next`/`new`/`upgrade` commands. The selected package manages a reusable or self-hosted validation workflow; authoring writes are applied only from typed plans through the unified executor.
 
-- **Standard:** [`standards/project-spec/versions/1.11/README.md`](standards/project-spec/versions/1.11/README.md)
-- **Templates:** [`templates/`](standards/project-spec/versions/1.11/templates/) · **Example:** [`examples/spec.example.md`](standards/project-spec/versions/1.11/examples/spec.example.md) · **Adopt:** [`adopt.md`](standards/project-spec/versions/1.11/adopt.md)
+- **Standard:** [`standards/project-spec/versions/1.12/README.md`](standards/project-spec/versions/1.12/README.md)
+- **Templates:** [`templates/`](standards/project-spec/versions/1.12/templates/) · **Example:** [`examples/spec.example.md`](standards/project-spec/versions/1.12/examples/spec.example.md) · **Adopt:** [`adopt.md`](standards/project-spec/versions/1.12/adopt.md)
 
 ### CLI Documentation Standard
 
 User-facing CLI usage documentation — help text, the canonical usage reference, man pages, shell completion, and CI checks that catch drift. A strict profile ladder (**Script ⊂ Packaged ⊂ Packaged-deep**) scales the requirement to a CLI's distribution shape across Python, Go, and other implementations. The V5 package creates the usage scaffold once and verifies a reviewed consumer-owned workflow rendered by its selected provider.
 
-- **Standard:** [`standards/cli-documentation/versions/1.6/README.md`](standards/cli-documentation/versions/1.6/README.md)
-- **Templates:** [`templates/`](standards/cli-documentation/versions/1.6/templates/) · **Example:** [`examples/usage.example.md`](standards/cli-documentation/versions/1.6/examples/usage.example.md) · **Adopt:** [`adopt.md`](standards/cli-documentation/versions/1.6/adopt.md)
+- **Standard:** [`standards/cli-documentation/versions/1.7/README.md`](standards/cli-documentation/versions/1.7/README.md)
+- **Templates:** [`templates/`](standards/cli-documentation/versions/1.7/templates/) · **Example:** [`examples/usage.example.md`](standards/cli-documentation/versions/1.7/examples/usage.example.md) · **Adopt:** [`adopt.md`](standards/cli-documentation/versions/1.7/adopt.md)
 
 ### Agent Handoff Standard
 
 Repository-local project knowledge and bounded session continuity for coding agents. Agent Handoff creates consumer-owned status, task, and lifetime-routed knowledge under `docs/`; installs a repo-local `agent-handoff` skill; optionally registers one shared SessionStart hook for Claude Code and Codex; and validates layout, drift, provenance, document budgets, and credential references without owning workstation-global state.
 
-- **Standard:** [`standards/agent-handoff/versions/1.17/README.md`](standards/agent-handoff/versions/1.17/README.md)
-- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.17/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
-- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.17/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.17/resources/legacy-migration.md)
+- **Standard:** [`standards/agent-handoff/versions/1.18/README.md`](standards/agent-handoff/versions/1.18/README.md)
+- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.18/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
+- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.18/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.18/resources/legacy-migration.md)
 
 ### GitHub Workflow Standard
 
@@ -194,9 +194,9 @@ The path must be one exact repo-relative, non-glob path with exclusive whole-fil
 | ADR | `1.6` | [`standards/adr/versions/1.6/adopt.md`](standards/adr/versions/1.6/adopt.md) |
 | Python Tooling | `1.18` | [`standards/python-tooling/versions/1.18/adopt.md`](standards/python-tooling/versions/1.18/adopt.md) |
 | Markdown Tooling | `1.17` | [`standards/markdown-tooling/versions/1.17/adopt.md`](standards/markdown-tooling/versions/1.17/adopt.md) |
-| Project Specification | `1.11` | [`standards/project-spec/versions/1.11/adopt.md`](standards/project-spec/versions/1.11/adopt.md) |
-| CLI Documentation | `1.6` | [`standards/cli-documentation/versions/1.6/adopt.md`](standards/cli-documentation/versions/1.6/adopt.md) |
-| Agent Handoff | `1.17` | [`standards/agent-handoff/versions/1.17/adopt.md`](standards/agent-handoff/versions/1.17/adopt.md) |
+| Project Specification | `1.12` | [`standards/project-spec/versions/1.12/adopt.md`](standards/project-spec/versions/1.12/adopt.md) |
+| CLI Documentation | `1.7` | [`standards/cli-documentation/versions/1.7/adopt.md`](standards/cli-documentation/versions/1.7/adopt.md) |
+| Agent Handoff | `1.18` | [`standards/agent-handoff/versions/1.18/adopt.md`](standards/agent-handoff/versions/1.18/adopt.md) |
 | GitHub Workflow | `1.10` | [`standards/github-workflow/versions/1.10/adopt.md`](standards/github-workflow/versions/1.10/adopt.md) |
 | Project Toolbox | `1.1` | [`standards/project-toolbox/versions/1.1/adopt.md`](standards/project-toolbox/versions/1.1/adopt.md) |
 
