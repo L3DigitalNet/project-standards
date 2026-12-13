@@ -484,7 +484,7 @@ role = "retained"
 [[packages]]
 id = "project-spec"
 version = "1.12"
-digest = "sha256:869763e72960702987b30fa7c2fce9afeab73765036910a33e1700a11e7f96ad"
+digest = "sha256:2d6f125fc48847ca67b0a7f764e082cc588f95ab8b2b48a2681b7f18bf763aca"
 role = "default"
 
 [[packages]]

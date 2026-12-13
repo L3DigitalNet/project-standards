@@ -10,7 +10,8 @@ Issue #279 (project-spec share): the managed caller declares
 `permissions: contents: read` on its job, matching the Markdown Tooling callers, and
 the self-hosted workflow job sets `timeout-minutes: 15`. That self-hosted resource is
 also the source this repository renders its reusable `.github/workflows/validate-specs.yml`
-from, so the bound reaches every `@v5` caller once release prep reconciles.
+from; the root file carries those bytes now, so the bound reaches every `@v5` caller with
+the next release tag and the release reconcile leaves the file unchanged.
 
 Released payloads are immutable, so 1.11 must keep its constant condition and its
 unbounded job: a backport would be a released-payload mutation, not a fix. Every other
@@ -331,6 +332,20 @@ def test_project_spec_1_12__self_host_workflow__moves_nothing_but_the_timeout() 
     assert successor == predecessor
 
 
+def test_project_spec_1_12__root_reusable_workflow__is_the_1_12_self_host_resource() -> None:
+    """This repository runs project-spec in `self-hosted` mode, so the root file is the
+    rendered resource and the `workflow_call` definition every `@v5` caller runs.
+
+    Pinned to 1.12 by name, not catalog-derived like the reconstruction parity check:
+    the timeout reaches consumers only through these bytes, so a root file that kept
+    the unbounded 1.11 job must fail here even if a catalog edit moved the default.
+    """
+    root = (_ROOT / ".github/workflows/validate-specs.yml").read_bytes()
+
+    assert root == (_V112 / _SELF_HOST).read_bytes()
+    assert _job(root.decode("utf-8"))["timeout-minutes"] == 15
+
+
 def test_project_spec_1_12__predecessor_workflows__keep_their_released_bytes() -> None:
     """Guard the fix against a backport: 1.11 keeps both defects it shipped with."""
     assert _ENABLED_GATE_111 in _render_workflow(_V111, {})
@@ -391,6 +406,13 @@ def test_project_spec_1_12__records_what_the_cut_changed() -> None:
     consuming = versioning.split("\n## Consuming repositories\n", 1)[1]
     assert "deliberate upgrade channel" in consuming
     assert "commit SHA" in consuming
+    # The freeze is only usable with both halves of the procedure: advancing the refs
+    # together (a lone `uses:` bump installs a mismatched CLI), and the minimum version
+    # that has `workflow_ownership` at all — retained 1.1 and 1.2 reject the option.
+    assert "advancing every pinned ref together" in consuming
+    assert "Project Specification 1.3" in consuming
+    assert "advance the two together" in adopt
+    assert "available from package 1.3" in adopt
 
     assert "# Project Specification 1.12 summary" in (_V112 / "agent-summary.md").read_text(
         encoding="utf-8"

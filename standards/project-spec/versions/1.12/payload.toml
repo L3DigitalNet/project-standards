@@ -29,14 +29,14 @@ id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:d29b31d9b0217c279d17241aebd809303089a6b0516d295a6c8579193a9989c8"
+digest = "sha256:7d37b972a55293f041f4d5ce154fe743f055513a4f0af3e778ae7fb47a488ad3"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:db4d851709730ad9c13250687d1497f9f1f696b92fc02eb8c01a9c3da2fd94e6"
+digest = "sha256:c721f185e444300d6017ab63b12a0a7a9ceaea15c9c9ac91695279ee7fefd095"
 
 [[resources]]
 id = "config-schema"

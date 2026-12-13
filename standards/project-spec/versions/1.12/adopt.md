@@ -13,7 +13,7 @@ project-standards reconcile
 project-standards reconcile --apply
 ```
 
-The package has seven closed options in `.standards/config.toml`:
+The package has eight closed options in `.standards/config.toml`:
 
 ```toml
 [standards.project-spec]
@@ -28,6 +28,7 @@ include_patterns = ["docs/specs/**/*.md"]
 reference_prefixes = ["RQ", "GAP"]
 default_profile = "standard"
 ci = true
+runner_labels = []
 ```
 
 - `contract_version` selects the document contract independently of package version `1.12`.
@@ -103,11 +104,11 @@ Exact conformance does not replace semantic review. A human or agent must still 
 
 Reconciliation manages `.github/workflows/validate-specs.yml`. The caller invokes the reusable workflow at `v5`, declares `permissions: contents: read` on its job, and requests strict linting. With `ci = true` the job carries no `if:` condition, so the managed caller passes `actionlint`; with `ci = false` it keeps an explicit `if: ${{ false }}` gate, which `actionlint` reports as a constant condition. The reusable workflow bounds its job with `timeout-minutes: 15`. Both caller and self-hosted modes run bare `spec validate` and `spec lint --strict` commands; the CLI resolves `.standards/` authority and the selected package without an explicit legacy `--config` override.
 
-The movable `@v5` ref on `uses:` and `standards-ref: "v5"` are a deliberate upgrade channel, not an oversight: both follow each v5 release, so a managed caller inherits workflow and CLI fixes automatically (see the [consumer pin policy](https://github.com/L3DigitalNet/project-standards/blob/v5/meta/versioning.md#consuming-repositories)). For immutability instead, own the caller with `workflow_ownership = "consumer-owned"`, pin both refs to the same release tag or commit SHA, and advance the two together when you upgrade.
+The movable `@v5` ref on `uses:` and `standards-ref: "v5"` are a deliberate upgrade channel, not an oversight: both follow each v5 release, so a managed caller inherits workflow and CLI fixes automatically (see the [consumer pin policy](https://github.com/L3DigitalNet/project-standards/blob/v5/meta/versioning.md#consuming-repositories)). For immutability instead, own the caller with `workflow_ownership = "consumer-owned"` (available from package 1.3; retained 1.1 and 1.2 reject the option, so upgrade first), pin both refs to the same release tag or commit SHA, and advance the two together when you upgrade.
 
 The workflow accepts an optional `runner-labels` reusable-workflow input carrying a JSON array of runner labels; the empty default keeps the GitHub-hosted runner. The runner is allocated from the calling repository's context, so this input serves private same-organization callers selecting their own runner pool and never attaches a runner to the standards repository.
 
-Package 1.8 makes that selection reachable from `caller` mode through the `runner_labels` option. When it is non-empty the managed caller gains a `runner-labels` entry in its `with:` block, carrying the labels as a JSON-array string because a reusable-workflow input cannot be typed as a sequence. When it is empty — the default — the entry is omitted entirely and the caller renders byte-for-byte the workflow 1.7 produced, so a repository that sets nothing sees no reconciliation change. Opting in rewrites `.github/workflows/validate-specs.yml`.
+Package 1.8 makes that selection reachable from `caller` mode through the `runner_labels` option. When it is non-empty the managed caller gains a `runner-labels` entry in its `with:` block, carrying the labels as a JSON-array string because a reusable-workflow input cannot be typed as a sequence. When it is empty — the default — the entry is omitted entirely, so within 1.8 through 1.11 a repository that set nothing rendered byte-for-byte the caller 1.7 produced. That comparison does not carry across 1.12: upgrading from 1.11 to 1.12 rewrites every managed caller once, removing the enabled `if: ${{ true }}` line and adding `permissions: contents: read`, whatever `runner_labels` holds. Opting in to labels also rewrites `.github/workflows/validate-specs.yml`.
 
 The input reaches the job only over `workflow_call`. The self-hosted workflow also triggers directly on `push` and `pull_request`, and on those events `inputs` is empty, so `runs-on` falls through to `ubuntu-latest` and the job runs on the GitHub-hosted runner. A repository that must keep every run off hosted minutes cannot rely on the input alone; take `workflow_ownership = "consumer-owned"` and pin `runs-on` directly.
 
@@ -125,7 +126,7 @@ Validation findings exit `1`. Usage, selected-package, configuration, containmen
 
 ## Migration and disable behavior
 
-Automatic migration maps the legacy specification settings semantically into the seven closed package options and recognizes only the exact released validation caller bytes. A customized legacy caller blocks by default; setting `workflow_ownership: "consumer-owned"` in the legacy configuration preserves it without claiming the path. Settings owned by other selected packages are migrated by those packages; other modified or unclaimed state blocks apply without changing the repository.
+Automatic migration maps the legacy specification settings semantically into the closed package options and recognizes only the exact released validation caller bytes. A customized legacy caller blocks by default; setting `workflow_ownership: "consumer-owned"` in the legacy configuration preserves it without claiming the path. Settings owned by other selected packages are migrated by those packages; other modified or unclaimed state blocks apply without changing the repository.
 
 Preview and apply a repository migration through the generic boundary:
 

@@ -31,4 +31,4 @@ project-standards spec lint --strict
 project-standards reconcile --check
 ```
 
-An empty corpus, invalid profile, unsafe authoring path, schema overlap, or managed-workflow drift fails closed. Use `--stdout` to review scaffolds/upgrades without writing. See the [version-specific guide](versions/1.12/adopt.md) for exact options, commands, outputs, migration, disable semantics, and troubleshooting.
+An empty `include_patterns` list, invalid profile, unsafe authoring path, schema overlap, or managed-workflow drift fails closed; patterns that match no specification files are an informational success, not a failure. Use `--stdout` to review scaffolds/upgrades without writing. See the [version-specific guide](versions/1.12/adopt.md) for exact options, commands, outputs, migration, disable semantics, and troubleshooting.
