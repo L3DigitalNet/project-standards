@@ -37,6 +37,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Security
+
+- Four transitive Node dependencies of the pinned `markdownlint-cli2` 0.23.2 are overridden to releases without known advisories: `js-yaml` 5.4.3, `katex` 0.18.11, `markdown-it` 14.3.3, and `smol-toml` 1.9.1. `npm audit --package-lock-only` had reported seven advisories (three high), which failed the hosted Check on the v5.30.0 release commit. This is repository lint tooling only; no package payload, reusable workflow, or published artifact changes, and `markdownlint-cli2` stays at 0.23.2.
+
+### Fixed
+
+- `scripts/verify.sh` runs `npm audit --package-lock-only` in its statics lane, the audit the hosted Check gates on before its tests. The local battery could previously pass on a commit the hosted Check then rejected.
+
 ## [5.30.0] — 2026-12-13
 
 ### Security

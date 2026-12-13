@@ -10,9 +10,11 @@ package_lock_sha256 = "89d4d46fb71f50a731a375460ecb37f85a75d8a07ed96bfebc7022ca2
 # capture when 96b21bd added the temporary js-yaml 5.2.2 security override, again
 # when the v5.13.0 gate work added `--cache` to the Prettier scripts, and again
 # when the 2026-08-05 Dependabot supersession (#112/#113) advanced prettier to
-# 3.9.6 and markdownlint-cli2 to 0.23.2.
-current_package_json_sha256 = "a793726b8c9ee4b71ab75d78044aa94cda61ede5195e880dd2812d15d9038218"
-current_package_lock_sha256 = "8e55df7b65a6d9783e812fc1f722b1c183e10fcc3ecb143379dd734aca26b3fd"
+# 3.9.6 and markdownlint-cli2 to 0.23.2, and again when the v5.30.0 hosted Check
+# went red on `npm audit` and the overrides grew to js-yaml 5.4.3, katex 0.18.11,
+# markdown-it 14.3.3, and smol-toml 1.9.1.
+current_package_json_sha256 = "bac6f72004987be3f9a8c5cf6c99c7cec25377bb281863a23a49380e0b62f488"
+current_package_lock_sha256 = "9e85c5b4ced971b2bb3a2aea038cd233bba9d29994af9fc4fa75de1d94e90759"
 
 [[payloads]]
 id = "adr"

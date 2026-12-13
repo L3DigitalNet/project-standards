@@ -205,6 +205,21 @@ def test_repository_workflow_installs_node_dependencies_before_ordinary_tests() 
     )
 
 
+def test_verify_gate__statics_lane__runs_the_node_audit_the_hosted_check_gates_on() -> None:
+    """The local gate must see the audit the hosted Check runs before its tests.
+
+    v5.30.0 passed the full local battery and went red on the published commit
+    because only the hosted workflow ran this audit. The hermetic fixture cannot
+    exercise the step — it is smoke-only, and smoke skips every statics step but
+    ruff — so this pins the command text on both sides instead.
+    """
+    command = "npm audit --package-lock-only"
+
+    assert any(step.get("run") == command for step in _workflow_steps())
+    script = (_ROOT / "scripts" / "verify.sh").read_text(encoding="utf-8")
+    assert f'statics_step "npm audit" {command} || status=1' in script
+
+
 def test_repository_workflow__candidate_wheel__reused_for_compatibility() -> None:
     steps = _workflow_steps()
     build_index = next(

@@ -346,13 +346,17 @@ lane_statics() {
     statics_step "ruff check" "$VENV_BIN/ruff" check . || status=1
     if [[ "$SMOKE" == "1" ]]; then
         # Smoke proves lane plumbing; ruff alone is enough signal in seconds.
-        printf '\n(smoke: basedpyright/prettier/markdownlint/pip-audit skipped)\n'
+        printf '\n(smoke: basedpyright/prettier/markdownlint/pip-audit/npm audit skipped)\n'
         return "$status"
     fi
     statics_step "basedpyright" "$VENV_BIN/basedpyright" || status=1
     statics_step "prettier" "$NODE_BIN/prettier" --check . --cache || status=1
     statics_step "markdownlint" "$NODE_BIN/markdownlint-cli2" || status=1
     statics_step "pip-audit" "$VENV_BIN/pip-audit" || status=1
+    # The hosted Check gates on this before anything else. Without it here a
+    # release passes the whole local battery and goes red on the published
+    # commit, where no rollback exists (v5.30.0). Reads the lockfile only.
+    statics_step "npm audit" npm audit --package-lock-only || status=1
     return "$status"
 }
 
