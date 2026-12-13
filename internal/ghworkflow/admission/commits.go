@@ -167,6 +167,7 @@ func parseLog(stream string) ([]Commit, error) {
 		if !ok {
 			return nil, fmt.Errorf("commit %s: no body terminator in the log stream", fields[0])
 		}
+		parents := strings.Fields(fields[2])
 		paths, pathErr := splitPaths(tail)
 		if pathErr != nil {
 			return nil, fmt.Errorf("commit %s: %w", fields[0], pathErr)
@@ -176,7 +177,8 @@ func parseLog(stream string) ([]Commit, error) {
 			Subject: fields[1],
 			Body:    body,
 			Paths:   paths,
-			IsMerge: len(strings.Fields(fields[2])) > 1,
+			Parents: parents,
+			IsMerge: len(parents) > 1,
 		})
 	}
 	return commits, nil

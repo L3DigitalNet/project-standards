@@ -406,7 +406,10 @@ func TestAdmissionReportsHowManyCommitsTheFloorExcluded(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("exit = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stdout, "(exclusive; 2 commits excluded)") {
+	// #273: the floor is an exclusive lower bound, and the report says so in words an
+	// adopter choosing a floor value can act on — including that the floor is exempt.
+	if !strings.Contains(stdout, "(exclusive lower bound: enforcement starts after this commit; "+
+		"2 commits exempt, the floor itself included)") {
 		t.Errorf("report does not state what the floor excluded:\n%s", stdout)
 	}
 }

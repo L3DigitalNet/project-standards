@@ -89,11 +89,16 @@ var pullRequestTrailer = regexp.MustCompile(`^PR #(\d+)$`)
 // asked to pick a parent, and a merge authors no content of its own. The consequence is
 // deliberate — a merge commit can never be classified as handoff, so a promotion or a
 // GitHub merge commit is admitted by its trailer or not at all.
+//
+// Parents is the commit's parent SHAs in git's order, first parent first. Classify never
+// reads it; landing.go uses it to attribute each commit to the mainline merge that
+// landed it, which is how a `PR #N` merge admits the topic commits it brought in.
 type Commit struct {
 	SHA     string
 	Subject string
 	Body    string
 	Paths   []string
+	Parents []string
 	IsMerge bool
 }
 
@@ -110,6 +115,13 @@ type Rules struct {
 
 // Finding is one commit's classification. A Finding whose Class is not ClassUnadmitted
 // and whose Code is empty is an admission; every other Finding blocks.
+//
+// LandedBy and Landed are the two ends of one merge admission (#275), both additive to
+// the 1.9 JSON shape. A commit admitted because a verified `PR #N` merge commit brought
+// it in through a non-first parent has Class pull-request, that merge's PullRequest
+// number, and LandedBy set to the merge's SHA; the merge's own Finding carries Landed,
+// the number of commits it admitted that way. Counts.PullRequest counts only findings
+// with an empty LandedBy, so one landed pull request is still one PR admission.
 type Finding struct {
 	SHA           string `json:"sha"`
 	Subject       string `json:"subject"`
@@ -119,6 +131,8 @@ type Finding struct {
 	Remediation   string `json:"remediation,omitempty"`
 	PullRequest   int    `json:"pull_request,omitempty"`
 	OffendingPath string `json:"offending_path,omitempty"`
+	LandedBy      string `json:"landed_by,omitempty"`
+	Landed        int    `json:"landed,omitempty"`
 }
 
 // Admitted reports whether the commit needs no further action.
