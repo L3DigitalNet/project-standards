@@ -89,15 +89,37 @@ go-verify-binary-stamped:
 go-check: go-format-check go-mod-check go-vet go-lint go-test go-build go-audit go-verify-binary-stamped
 
 # `make handoff-validate` and `make handoff-drift-check` are read-only grants in
-# .agents/command-guard-allow.txt, and the guard matches a grant as a token PREFIX
-# (agentguard command.go grantMatches). Without this refusal, `make handoff-validate
-# go-tools` is admitted by the read-only grant while actually running an arbitrary
-# second goal — go-tools reaches the network, go-format rewrites files, githooks
-# rewrites .git/hooks. Refusing any co-invoked goal is what keeps the grant honest;
-# it must stay in place for as long as those grants exist.
-HANDOFF_TARGETS := handoff-validate handoff-drift-check
-HANDOFF_EXTRA_GOALS = $(filter-out $(HANDOFF_TARGETS),$(MAKECMDGOALS))
-handoff-goal-guard = $(if $(HANDOFF_EXTRA_GOALS),$(error handoff targets must be invoked alone; refusing co-invoked goal(s): $(HANDOFF_EXTRA_GOALS)))
+# .agents/command-guard-allow.txt. Without this refusal, an invocation that names a
+# handoff target beside another goal (`make handoff-validate go-tools`) runs an
+# arbitrary second goal under a read-only grant — go-tools reaches the network,
+# go-format rewrites files, githooks rewrites .git/hooks. The deployed command guard
+# now refuses extra goals itself, but this Makefile check stays as the second line of
+# defence for any guard build or allow-file line that still matches by prefix (#223).
+#
+# Every input is unreachable from the command line, because GNU make lets a
+# command-line or environment assignment replace any non-`override` makefile
+# variable (#263):
+#   - HANDOFF_TARGETS and HANDOFF_EXTRA_GOALS are `override` definitions, so
+#     `HANDOFF_TARGETS=` / `HANDOFF_EXTRA_GOALS=` are silently ignored.
+#   - MAKECMDGOALS cannot be pinned the same way: make skips setting it when the
+#     command line or environment already defines it, so `MAKECMDGOALS=` would hide
+#     the real goals from the check. Any origin other than make's own (`default`, or
+#     `undefined` with no goals) is refused outright, for every target, because once
+#     it is overridden nothing in the makefile can tell whether a handoff target is
+#     among the goals. Nothing legitimate sets it.
+#   - The check runs at parse time, not inside the recipes: a recipe-time check only
+#     fires when make reaches the handoff target, after `make go-tools
+#     handoff-validate` (or a parallel `-j` build) has already run the other goal.
+override HANDOFF_TARGETS := handoff-validate handoff-drift-check
+ifeq ($(filter default undefined,$(origin MAKECMDGOALS)),)
+$(error MAKECMDGOALS must not be assigned (origin: $(origin MAKECMDGOALS)); it would hide co-invoked goals from the handoff-target guard)
+endif
+override HANDOFF_EXTRA_GOALS := $(filter-out $(HANDOFF_TARGETS),$(MAKECMDGOALS))
+ifneq ($(filter $(HANDOFF_TARGETS),$(MAKECMDGOALS)),)
+ifneq ($(HANDOFF_EXTRA_GOALS),)
+$(error handoff targets must be invoked alone; refusing co-invoked goal(s): $(HANDOFF_EXTRA_GOALS))
+endif
+endif
 
 # SINCE reaches the recipe through the environment and is never interpolated into the
 # command line, so a value like `abc;id` cannot become a second shell command; the hex
@@ -113,7 +135,6 @@ export SINCE
 # README "Developing this repository". These targets wrap that requirement so
 # a fresh session doesn't have to rediscover it.
 handoff-validate:
-	@$(handoff-goal-guard)
 	@if [ -n "$${SINCE:-}" ] && ! printf '%s' "$${SINCE}" | grep -Eq '^[0-9a-fA-F]{7,40}$$'; then \
 		echo "SINCE must be a 7-40 character hex object id; refusing: $${SINCE}" >&2; exit 2; \
 	fi
@@ -121,7 +142,6 @@ handoff-validate:
 	PYTHONPATH=$(CURDIR)/build/wheel-runtime uv run project-standards agent-handoff validate --repo . $${SINCE:+--since "$${SINCE}"}
 
 handoff-drift-check:
-	@$(handoff-goal-guard)
 	@test -d build/wheel-runtime || { echo "build/wheel-runtime missing: see README 'Developing this repository'"; exit 1; }
 	PYTHONPATH=$(CURDIR)/build/wheel-runtime uv run project-standards agent-handoff drift-check --repo .
 
