@@ -425,6 +425,12 @@ role = "retained"
 id = "markdown-tooling"
 version = "1.16"
 digest = "sha256:78264cc6f3ebcc0f0aafeeb8bbe155ddb41b9c7d1c3ce902086f56893dd5b146"
+role = "retained"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.17"
+digest = "sha256:4234b3d40a583ff460a2f37bab37e466ad1d77ff40823afcbb43b1e0da787ea3"
 role = "default"
 
 [[packages]]
