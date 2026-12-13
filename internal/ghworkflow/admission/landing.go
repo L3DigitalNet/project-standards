@@ -28,12 +28,13 @@ package admission
 import "fmt"
 
 // landers returns, for each commit that is NOT on the mainline, the SHA of the mainline
-// merge that introduced it. Mainline commits are absent from the map.
+// merge that introduced it (mainline commits are absent from the map), and the mainline
+// itself oldest first — the order in which a pull-request number is first claimed.
 //
 // The graph is built from the range alone: a parent outside the range is an ancestor of
 // the floor (or of nothing fetched, in a shallow clone) and is treated as absent, which
 // is exactly what "outside the range" means for attribution.
-func landers(commits []Commit) (map[string]string, error) {
+func landers(commits []Commit) (map[string]string, []string, error) {
 	inRange := make(map[string]Commit, len(commits))
 	for _, commit := range commits {
 		inRange[commit.SHA] = commit
@@ -60,21 +61,27 @@ func landers(commits []Commit) (map[string]string, error) {
 			// Unreachable for a `floor..branch` range. Refusing rather than guessing a
 			// mainline keeps a malformed history from producing an attribution that
 			// could admit commits no merge actually landed.
-			return nil, fmt.Errorf("the range has more than one tip (%s and %s); cannot determine the mainline",
+			return nil, nil, fmt.Errorf("the range has more than one tip (%s and %s); cannot determine the mainline",
 				shortSHA(tip), shortSHA(commit.SHA))
 		}
 		tip = commit.SHA
 	}
 	if tip == "" {
-		return map[string]string{}, nil
+		return map[string]string{}, nil, nil
 	}
 
+	// The parent lists were validated by the reader (hex ids, no self-parent, no repeat)
+	// and come from content-addressed objects, so the graph is acyclic; onMainline is a
+	// second guard so a malformed graph from any other caller ends the walk instead of
+	// looping forever.
 	mainline := make([]Commit, 0, len(commits))
+	onMainline := make(map[string]bool, len(commits))
 	for sha := tip; ; {
 		commit, ok := inRange[sha]
-		if !ok {
+		if !ok || onMainline[sha] {
 			break
 		}
+		onMainline[sha] = true
 		mainline = append(mainline, commit)
 		if len(commit.Parents) == 0 {
 			break
@@ -90,8 +97,10 @@ func landers(commits []Commit) (map[string]string, error) {
 	// introduced, and vouch for them under the wrong pull request.
 	claimed := make(map[string]bool, len(commits))
 	landedBy := make(map[string]string)
+	oldestFirst := make([]string, 0, len(mainline))
 	for i := len(mainline) - 1; i >= 0; i-- {
 		merge := mainline[i]
+		oldestFirst = append(oldestFirst, merge.SHA)
 		claimed[merge.SHA] = true
 		if len(merge.Parents) < 2 {
 			continue
@@ -109,5 +118,5 @@ func landers(commits []Commit) (map[string]string, error) {
 			stack = append(stack, commit.Parents...)
 		}
 	}
-	return landedBy, nil
+	return landedBy, oldestFirst, nil
 }

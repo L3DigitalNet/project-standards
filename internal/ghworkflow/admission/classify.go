@@ -61,7 +61,14 @@ const (
 	CodeTrailerConflict  = "GHW-ADMISSION-TRAILER-CONFLICT"
 	CodePullRequestState = "GHW-ADMISSION-PR-NOT-MERGED"
 	CodeEmptyRange       = "GHW-ADMISSION-EMPTY-RANGE"
-	CodeFloorUnrelated   = "GHW-ADMISSION-FLOOR-UNRELATED"
+	// CodePullRequestDuplicate: a second commit in the range declaring a `PR #N` an
+	// older commit already declared. One pull request lands once; `merge` writes the
+	// trailer into one merge or squash commit, and a rebase landing writes none.
+	CodePullRequestDuplicate = "GHW-ADMISSION-PR-DUPLICATE"
+	// CodePullRequestBase: an online run found the cited pull request merged into a
+	// branch this repository does not govern, so its merge commit is not a landing.
+	CodePullRequestBase = "GHW-ADMISSION-PR-BASE"
+	CodeFloorUnrelated  = "GHW-ADMISSION-FLOOR-UNRELATED"
 )
 
 // HandoffPrefixes and HandoffFiles are the exempt path set, fixed by the standard as
@@ -217,6 +224,14 @@ func Trailer(body string) (string, error) {
 // finalParagraph returns the commit message's last blank-line-separated block, with each
 // line right-trimmed. Trailing blank lines are ignored so a message ending in a newline
 // still resolves to the block above it.
+//
+// The block is nil when it is also the message's FIRST paragraph. That paragraph is the
+// subject, and a trailer block is by definition one that follows it: without this rule
+// a commit whose whole message is `Workflow-Admission: PR #7` declared a class from its
+// subject line, and as a merge it would vouch for every commit it landed (#275 review
+// A1). Every producer of the trailer — `merge` (mutate/merge.go admissionCommitText)
+// and an author's own `git commit -m "subject" -m "trailer"` — writes the trailer as a
+// separate paragraph, so no legitimate declaration is lost.
 func finalParagraph(body string) []string {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	end := len(lines)
@@ -226,6 +241,16 @@ func finalParagraph(body string) []string {
 	start := end
 	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
 		start--
+	}
+	subjectOnly := true
+	for _, line := range lines[:start] {
+		if strings.TrimSpace(line) != "" {
+			subjectOnly = false
+			break
+		}
+	}
+	if subjectOnly {
+		return nil
 	}
 	paragraph := make([]string, 0, end-start)
 	for _, line := range lines[start:end] {

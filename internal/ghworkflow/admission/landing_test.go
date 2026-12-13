@@ -337,15 +337,15 @@ func TestAdmissionHelpStatesTheFloorIsAnExclusiveLowerBound(t *testing.T) {
 }
 
 // onlineEnv serves `GET /repos/example/repo/pulls/N` for each entry of mergeSHAs, as a
-// merged pull request whose merge commit is that SHA; every other request is a 404,
-// which the client reports as an error and the run aborts on.
-func onlineEnv(repo *gitRepo, mergeSHAs map[int]string) (*cli.Env, *bytes.Buffer, *ghtest.Transport) {
+// pull request merged into base whose merge commit is that SHA; every other request is
+// a 404, which the client reports as an error and the run aborts on.
+func onlineEnv(repo *gitRepo, mergeSHAs map[int]string, base string) (*cli.Env, *bytes.Buffer, *ghtest.Transport) {
 	routes := map[string]ghtest.Response{}
 	for number, sha := range mergeSHAs {
 		routes[fmt.Sprintf("GET /repos/example/repo/pulls/%d", number)] = ghtest.Response{
 			Status: http.StatusOK,
 			Body: fmt.Sprintf(`{"number":%d,"state":"closed","merged":true,"merged_at":"2026-12-01T00:00:00Z",`+
-				`"merge_commit_sha":%q}`, number, sha),
+				`"merge_commit_sha":%q,"base":{"ref":%q,"sha":""}}`, number, sha, base),
 		}
 	}
 	transport := &ghtest.Transport{Routes: routes}
@@ -372,7 +372,7 @@ func TestAdmissionOnlineAndOfflineAgreeOnAMergeLanding(t *testing.T) {
 	_, offline, _ := repo.exec(t, append(args, "--offline")...)
 	offlineReport := decodeReport(t, offline)
 
-	env, stdout, transport := onlineEnv(repo, map[int]string{1: merge, 2: second})
+	env, stdout, transport := onlineEnv(repo, map[int]string{1: merge, 2: second}, "main")
 	if code := cli.Run(context.Background(), env, args); code != cli.ExitOK {
 		t.Fatalf("online exit = %d, want 0\n%s", code, stdout)
 	}
@@ -395,7 +395,7 @@ func TestAdmissionOnlineAndOfflineAgreeOnAMergeLanding(t *testing.T) {
 
 	// GitHub names a different merge commit for PR #1: the merge is demoted, and the
 	// two commits it would have landed fall back to their own (absent) trailers.
-	env, stdout, _ = onlineEnv(repo, map[int]string{1: topic[0], 2: second})
+	env, stdout, _ = onlineEnv(repo, map[int]string{1: topic[0], 2: second}, "main")
 	if code := cli.Run(context.Background(), env, args); code != cli.ExitFailure {
 		t.Fatalf("online exit = %d with an unbound PR #1, want 1\n%s", code, stdout)
 	}

@@ -49,8 +49,9 @@ type Report struct {
 // CodeEmptyRange — but the census still shows a reader *what* was attested.
 //
 // LandedByMerge (additive in 1.11) counts the commits admitted by a verified `PR #N`
-// merge commit rather than by a trailer of their own, so the six buckets still sum to
-// Report.Commits while PullRequest keeps meaning "pull requests that landed".
+// merge commit rather than by a trailer of their own, so for a nonempty range the six
+// buckets still sum to Report.Commits (an empty range reports its one range-level
+// finding as unadmitted) while PullRequest keeps meaning "pull requests that landed".
 type Counts struct {
 	T0            int `json:"t0"`
 	PullRequest   int `json:"pull_request"`
@@ -104,6 +105,11 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	// A truncated history is refused before anything else reads it: the floor's
+	// ancestry check and the commit graph would both be answered from a partial graph.
+	if err := RequireCompleteHistory(ctx, env.WorkDir); err != nil {
+		return err
+	}
 	// The floor is validated before the history is read, so an unrelated floor is
 	// reported as the configuration error it is rather than as a surprising range.
 	excluded, err := ExcludedByFloor(ctx, env.WorkDir, settings.Range)
@@ -114,7 +120,7 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	landedBy, err := landers(commits)
+	landedBy, mainline, err := landers(commits)
 	if err != nil {
 		return err
 	}
@@ -125,19 +131,25 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 	// cannot see. A failure here is operational and aborts, rather than silently
 	// degrading to the offline answer under a name that promised more.
 	//
-	// ORDERING CONTRACT, in three steps. Mainline trailers are verified first, because a
-	// merge may vouch for the commits it landed only once its own trailer is proven;
-	// applyLandings then admits those commits; and only the introduced commits no
-	// verified merge vouched for are verified last, on their own trailers. Verifying
-	// everything up front would query GitHub for trailers on ungoverned topic commits —
-	// and abort the whole run on a stale or foreign number there — although a verified
-	// merge makes those trailers irrelevant.
-	verifier := &prVerifier{env: env, repoFlag: *repoFlag}
+	// ORDERING CONTRACT. Mainline trailers are verified first, because a merge may vouch
+	// for the commits it landed only once its own trailer is proven; duplicate numbers
+	// on the mainline are refused next, so a repeated declaration cannot vouch either;
+	// applyLandings then admits the landed commits; and only the introduced commits no
+	// merge vouched for are verified and de-duplicated last, on their own trailers.
+	// Verifying everything up front would query GitHub for trailers on ungoverned topic
+	// commits — and abort the whole run on a stale or foreign number there — although a
+	// verified merge makes those trailers irrelevant.
+	verifier := &prVerifier{
+		env: env, repoFlag: *repoFlag,
+		governed: governedBranches(settings, remotes(ctx, env.WorkDir)),
+	}
 	if !*offline {
 		if err := verifier.verify(ctx, report, func(f Finding) bool { return landedBy[f.SHA] == "" }); err != nil {
 			return err
 		}
 	}
+	claims := map[int]string{}
+	rejectDuplicates(report, mainline, claims)
 	applyLandings(report, landedBy)
 	if !*offline {
 		if err := verifier.verify(ctx, report, func(f Finding) bool {
@@ -146,6 +158,13 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 			return err
 		}
 	}
+	introduced := make([]string, 0, len(landedBy))
+	for i := len(report.Findings) - 1; i >= 0; i-- {
+		if sha := report.Findings[i].SHA; landedBy[sha] != "" {
+			introduced = append(introduced, sha)
+		}
+	}
+	rejectDuplicates(report, introduced, claims)
 	report.Counts = tally(report.Findings)
 
 	if err := write(report, mode, env); err != nil {
@@ -163,9 +182,12 @@ func run(ctx context.Context, env *cli.Env, args []string) error {
 }
 
 // settings is the resolved configuration for one run: which range, under which rules.
+// IntegrationBranch is the policy's value even when --branch overrides the range,
+// because it names a governed branch whatever branch this run classifies.
 type settings struct {
-	Range Range
-	Rules Rules
+	Range             Range
+	Rules             Rules
+	IntegrationBranch string
 }
 
 // loadSettings resolves flags against the rendered policy.
@@ -189,7 +211,8 @@ func loadSettings(env *cli.Env, policyPath, branch, since string) (*settings, er
 		since = resolved.AdmissionFloor
 	}
 	return &settings{
-		Range: Range{Branch: branch, Since: since},
+		IntegrationBranch: resolved.IntegrationBranch,
+		Range:             Range{Branch: branch, Since: since},
 		Rules: Rules{
 			HandoffEnabled:       resolved.HandoffAdmission != policy.HandoffAdmissionNone,
 			ReleaseSubjectPrefix: resolved.ReleaseSubjectPrefix,
@@ -234,9 +257,10 @@ func classifyAll(commits []Commit, rules Rules, rng Range, offline bool) *Report
 			Code:    CodeEmptyRange,
 			Message: "the range resolves to zero commits, so this run attests nothing; the floor is an " +
 				"exclusive lower bound, so a floor at the branch tip selects nothing",
-			Remediation: "If the floor is the branch tip, the range stays empty until the first commit after " +
-				"it lands; otherwise check the branch and the enforcement floor, because a range that " +
-				"selects no commits cannot demonstrate that the admission rule holds.",
+			Remediation: "The floor is an exclusive lower bound. A fixed floor (a commit SHA) at the branch " +
+				"tip leaves the range empty until the first commit after it lands; a floor that is itself " +
+				"a moving ref such as the branch name stays empty forever. Otherwise check the branch and " +
+				"the floor: a range that selects no commits cannot demonstrate that the admission rule holds.",
 		})
 		report.Counts = tally(report.Findings)
 		return report
@@ -246,6 +270,84 @@ func classifyAll(commits []Commit, rules Rules, rng Range, offline bool) *Report
 	}
 	report.Counts = tally(report.Findings)
 	return report
+}
+
+// rejectDuplicates refuses every admitted pull-request declaration, in order, whose
+// number an earlier commit already claimed (#275 review A6). claims persists across the
+// two calls so an introduced commit cannot re-use a number a mainline commit holds.
+//
+// One pull request reaches the branch once: `merge` writes its trailer into the single
+// merge or squash commit it creates, and a rebase landing writes no trailer at all
+// (mutate/merge.go admissionCommitText), so a legitimate history never repeats one.
+// Without this an offline run counted two merges declaring `PR #7` as two pull requests
+// and let both vouch for topic commits. Online the SHA binding already leaves at most
+// one admitted commit per number, so the check is a no-op there.
+func rejectDuplicates(report *Report, order []string, claims map[int]string) {
+	index := make(map[string]int, len(report.Findings))
+	for i, finding := range report.Findings {
+		index[finding.SHA] = i
+	}
+	for _, sha := range order {
+		i, ok := index[sha]
+		if !ok {
+			continue
+		}
+		finding := report.Findings[i]
+		if finding.Class != ClassPullRequest || !finding.Admitted() || finding.LandedBy != "" {
+			continue
+		}
+		first, taken := claims[finding.PullRequest]
+		if !taken {
+			claims[finding.PullRequest] = sha
+			continue
+		}
+		report.Findings[i].Class = ClassUnadmitted
+		report.Findings[i].Code = CodePullRequestDuplicate
+		report.Findings[i].Message = fmt.Sprintf(
+			"pull request #%d is already declared by the older commit %s; one pull request lands once",
+			finding.PullRequest, shortSHA(first))
+		report.Findings[i].Remediation = "Correct the trailer to the pull request that actually admitted this commit."
+	}
+}
+
+// governedBranches is the set of base refs a pull request may have been merged into for
+// its merge commit to count as a landing (#275 review A3): the branch being classified
+// and the policy's integration_branch. The second is what lets `--branch main` accept
+// this repository's pull requests, which merge into `testing` and reach `main` by
+// fast-forward. The repository default branch is NOT included: the PR object the
+// verifier already fetches does not carry it, and learning it costs a further API call
+// per run. A pull request merged straight into an undeclared default branch is still
+// accepted when that branch is the one being classified.
+func governedBranches(cfg *settings, remoteNames []string) map[string]bool {
+	governed := map[string]bool{}
+	for _, name := range []string{cfg.Range.Branch, cfg.IntegrationBranch} {
+		if name = branchName(name, remoteNames); name != "" {
+			governed[name] = true
+		}
+	}
+	return governed
+}
+
+// branchName reduces a revision naming a branch to the bare name GitHub reports as a
+// pull request's base ref: `refs/heads/x`, `refs/remotes/origin/x`, and `origin/x` (for
+// a configured remote) all become `x`. Anything else — a SHA, a tag — is kept as given
+// and simply matches no base ref, which can only reject, never admit.
+func branchName(revision string, remoteNames []string) string {
+	if name, ok := strings.CutPrefix(revision, "refs/heads/"); ok {
+		return name
+	}
+	if rest, ok := strings.CutPrefix(revision, "refs/remotes/"); ok {
+		if _, name, found := strings.Cut(rest, "/"); found {
+			return name
+		}
+		return rest
+	}
+	for _, remote := range remoteNames {
+		if name, ok := strings.CutPrefix(revision, remote+"/"); ok {
+			return name
+		}
+	}
+	return revision
 }
 
 // applyLandings admits each commit a verified `PR #N` merge brought in through a
@@ -334,11 +436,14 @@ func tally(findings []Finding) Counts {
 type prVerifier struct {
 	env      *cli.Env
 	repoFlag string
+	// governed is the set of base refs a merge counts as a landing on (governedBranches).
+	governed map[string]bool
 	repo     render.Repository
 	client   *ghapi.Client
 	// merged maps each pull request number already queried to its merge commit SHA,
-	// or "" when it is not merged.
+	// or "" when it is not merged; base maps it to the branch it was merged into.
 	merged map[int]string
+	base   map[int]string
 }
 
 // verify checks every admitted pull-request finding that selected accepts and demotes
@@ -371,6 +476,7 @@ func (v *prVerifier) verify(ctx context.Context, report *Report, selected func(F
 			if pr.IsMerged() {
 				v.merged[number] = pr.MergeCommitSHA
 			}
+			v.base[number] = pr.Base.Ref
 		}
 	}
 	for i, finding := range report.Findings {
@@ -379,6 +485,19 @@ func (v *prVerifier) verify(ctx context.Context, report *Report, selected func(F
 		}
 		merged := v.merged[finding.PullRequest]
 		if merged != "" && merged == finding.SHA {
+			// SHA equality proves this commit is the pull request's merge commit; the
+			// base ref proves where it was merged. Without the second check a pull
+			// request merged into an ungoverned topic branch, then fast-forwarded onto
+			// a governed one, would vouch for whatever history its merge brought in.
+			if base := v.base[finding.PullRequest]; !v.governed[base] {
+				report.Findings[i].Class = ClassUnadmitted
+				report.Findings[i].Code = CodePullRequestBase
+				report.Findings[i].Message = fmt.Sprintf(
+					"pull request #%d was merged into %q, which is not a governed branch here",
+					finding.PullRequest, safetext.SanitizeText(base))
+				report.Findings[i].Remediation = "Land the change through a pull request whose base is the " +
+					"integration branch or the branch being classified."
+			}
 			continue
 		}
 		message := fmt.Sprintf(
@@ -417,6 +536,7 @@ func (v *prVerifier) connect(ctx context.Context) error {
 	v.repo, v.client = repo, client
 	if v.merged == nil {
 		v.merged = map[int]string{}
+		v.base = map[int]string{}
 	}
 	return nil
 }
