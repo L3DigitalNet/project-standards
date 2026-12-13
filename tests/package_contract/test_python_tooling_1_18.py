@@ -20,6 +20,12 @@ the package-owned `addopts` carries `--strict-config`.
 Nothing else in the payload moves, so the remaining contract is that 1.18 renders
 byte-identical output to 1.17 for every unit and offers the identical option
 surface.
+
+1.18 retired to `retained` when 1.19 was cut (issue #274). The family-root
+navigation assertion this module used to carry was dropped there, because it
+re-pinned which sibling currently holds `default` and so went red on that cut
+rather than on a regression of its own; `test_catalog_roles.py` owns that
+invariant catalog-derived.
 """
 
 from __future__ import annotations
@@ -411,10 +417,13 @@ def test_python_tooling_1_18__predecessor_tree_and_activation_stay_exact() -> No
     }
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024),
     # so every predecessor stays advertised and only its role moves to `retained`.
-    assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(1, 18)},
-        "1.18": "default",
-    }
+    # 1.18 itself retired to `retained` when 1.19 was activated (issue #274); a
+    # released role never moves backwards, which is the whole of what this module
+    # can still prove. Which version currently holds `default`, and the full
+    # membership of this family's catalog rows, both move on every later cut and
+    # are asserted catalog-derived in test_catalog_roles.py instead.
+    assert roles["1.17"] == "retained"
+    assert roles["1.18"] == "retained"
 
 
 def test_python_tooling_1_18__versioned_guidance__records_the_behavior_change() -> None:
@@ -503,10 +512,3 @@ def test_python_tooling_1_18__projection_and_index__are_complete() -> None:
     assert versions["1.18"]["payload"] == "versions/1.18/payload.toml"
     assert versions["1.18"]["digest"] == _payload(_V118).integrity.aggregate_digest.value
     assert "python-tooling@1.18" in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")
-
-
-def test_python_tooling_1_18__mutable_navigation__names_the_new_authority() -> None:
-    for name in ("README.md", "adopt.md", "agent-summary.md"):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert f"versions/1.18/{name}" in content
-        assert "versions/1.17/" not in content
