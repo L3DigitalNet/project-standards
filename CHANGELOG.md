@@ -44,6 +44,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Fixed
 
 - `scripts/verify.sh` runs `npm audit --package-lock-only` in its statics lane, the audit the hosted Check gates on before its tests. The local battery could previously pass on a commit the hosted Check then rejected.
+- `reconcile --apply` converges when a managed file was deleted by hand and its declarations were then withdrawn. Files holding managed sections (Markdown, JSON, JSONC, TOML, YAML, EditorConfig) stopped with `removal scope is not present` and exit 2; wholly managed files stopped with `CP-VERIFY`. Neither could be cleared without restoring the file. Reconcile now leaves the path absent and drops its lock records.
 - A Markdown Tooling 1.17 test that selects a Prettier release past a different local install no longer requires a warm npm cache. It passed on developer machines and failed `ENOTCACHED` on a clean hosted runner; it now prefers the cache and reaches the registry only on a miss. The package payload is unchanged.
 
 ## [5.30.0] — 2026-12-13

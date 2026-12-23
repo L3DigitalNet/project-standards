@@ -2012,20 +2012,28 @@ def _render_targets(
         platform_created_container = bool(previous) and all(
             item.created_container for item in previous
         )
-        changes = tuple(
-            _change(
-                unit,
-                desired_map.get((adapter_kind, unit.scope)),
-                prune_empty_ancestors=platform_created_container,
+        container_missing = entry.kind is EntryKind.MISSING
+        if container_missing and not desired:
+            # The consumer already deleted a container whose every unit is now
+            # withdrawn: only the lock has to forget it. Rendering would abort on
+            # removing an absent scope, or resurrect the file from the empty `{}`
+            # scaffold that JSON and YAML adapters start from.
+            rendered = b""
+        else:
+            changes = tuple(
+                _change(
+                    unit,
+                    desired_map.get((adapter_kind, unit.scope)),
+                    prune_empty_ancestors=platform_created_container,
+                )
+                for unit in sorted(target_units, key=lambda item: item.scope.encode("utf-8"))
+                # A withdrawn unit went with the deleted file that a remaining
+                # unit is about to recreate, so there is no scope left to remove.
+                if not (container_missing and unit.kind is ActionKind.REMOVE)
             )
-            for unit in sorted(target_units, key=lambda item: item.scope.encode("utf-8"))
-        )
-        rendered = adapter.render(adapter.inspect(current_content, scopes), changes)
-        if entry.kind is EntryKind.MISSING and adapter_kind in {
-            AdapterKind.JSON,
-            AdapterKind.JSONC,
-        }:
-            rendered = format_fresh_json_container(rendered, adapter_kind)
+            rendered = adapter.render(adapter.inspect(current_content, scopes), changes)
+            if container_missing and adapter_kind in {AdapterKind.JSON, AdapterKind.JSONC}:
+                rendered = format_fresh_json_container(rendered, adapter_kind)
         # `created_container` alone is insufficient: consumers may have added
         # unrelated units after adoption. Prune only the exact empty scaffold
         # left by removing every managed unit, and preserve any comment or value.
