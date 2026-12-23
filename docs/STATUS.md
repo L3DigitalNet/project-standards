@@ -52,6 +52,12 @@
   - #298: a Markdown Tooling 1.17 test needed a warm npm cache and failed `ENOTCACHED` on a hosted dispatch (run `49170904723`).
   - Hosted `Check` on `testing` `aafecf84` (run `49173359763`): green on every step, compatibility and performance included.
   - `main` stays red until a later release moves it.
+- 2026-12-23, on `testing` and unreleased: a repository can keep `AGENTS.md` as its only instruction file.
+  - `instruction_files = "agents-md"` at config `schema_version = "1.2"` (#301, ADR 0032); the default is unchanged.
+  - Agent Handoff 1.19 and GitHub Workflow 1.12 validate that mode; 1.12 also closes #299 (#302).
+  - #300: `reconcile` converges when a managed file was deleted before its declaration was withdrawn.
+  - Gate at `5b0c8c23`: ordinary 5,930 passed, 4 failed; the four pass after a rehearsed release reconcile.
+  - Statics, compatibility and performance were green at `83e18a84`; hosted `Check` was not run on these commits.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
 - Consumer-pin rollout has not started for 5.28.0, 5.29.0 or 5.30.0; `@v5` trackers inherit automatically.

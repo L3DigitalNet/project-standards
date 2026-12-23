@@ -54,6 +54,11 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 ### Maintenance
 
+- [ ] After the next release: finish the move to `AGENTS.md` as the only instruction file.
+
+  Remove the "One exception remains" paragraph from `agent-configs` `global/AGENTS.md`, and tell the `agent-configs`
+  session the setting name and release version; its pilot and rollout are queued in that repository's `docs/TODO.md`.
+
 - [ ] Provide total-count truncation evidence for array-shaped list endpoints (security finding 4, deferred
   beyond NFR-007's server-misbehavior precondition).
 
@@ -74,9 +79,9 @@ This document is the user-visible and agent-visible work queue for the repo-loca
   brief at `docs/design/adr-conformance/2026-08-05-adr-mechanical-guardrails-v5.17-feature-proposal.md` is preserved
   as historical input, but a formal specification still needs owner decisions and current-state re-derivation.
 
-- [ ] Owner: decide whether to cut a patch release so hosted `Check` on `main` is green.
+- [ ] Owner: decide when to release `testing`. It is a minor release: #301 adds a config key and #302 cuts two packages.
 
-  #297 and #298 change repository tooling and one test only. Also open: review the `mcp==2.2.0` pin move (#295), start consumer-pin rollout, and direct #294 (MCP catalog grows about 1.7 KB per retained version).
+  It also turns hosted `Check` on `main` green (#297, #298). Also open: review the `mcp==2.2.0` pin move (#295), start consumer-pin rollout, and direct #294 (MCP catalog grows about 1.7 KB per retained version).
 
 - [ ] Fill the v5.30.0 row of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
 
