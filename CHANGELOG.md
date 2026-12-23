@@ -37,6 +37,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+
+- `instruction_files = "agents-md"` in the `[project_standards]` header of `.standards/config.toml` makes `AGENTS.md` the only file that receives managed instruction blocks, for repositories where every harness reads it. The default, `per-harness`, is today's behavior, and existing lock digests do not move. The key needs config `schema_version = "1.2"`. Reconcile deletes a `CLAUDE.md` that held only managed blocks and refuses the plan with `CP-INSTRUCTION-FILE-SHADOWED` while other text in `CLAUDE.md`, or a `.claude/CLAUDE.md`, would make Claude Code ignore `AGENTS.md`. See [ADR 0032](docs/adr/adr-0032-repository-level-instruction-file-target.md) and [the usage guide](docs/usage.md#use-agentsmd-as-the-only-instruction-file).
+
 ### Security
 
 - Four transitive Node dependencies of the pinned `markdownlint-cli2` 0.23.2 are overridden to releases without known advisories: `js-yaml` 5.4.3, `katex` 0.18.11, `markdown-it` 14.3.3, and `smol-toml` 1.9.1. `npm audit --package-lock-only` had reported seven advisories (three high), which failed the hosted Check on the v5.30.0 release commit. This is repository lint tooling only; no package payload, reusable workflow, or published artifact changes, and `markdownlint-cli2` stays at 0.23.2.

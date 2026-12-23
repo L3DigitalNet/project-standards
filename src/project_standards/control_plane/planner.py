@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import glob
 import os
+import posixpath
 import shlex
 import stat
 from collections import defaultdict
@@ -67,6 +68,7 @@ from project_standards.control_plane.models import (
     AcceptedTrack,
     CentralLock,
     CreateOnlyAbsence,
+    InstructionFiles,
     LockedInput,
     LockedUnit,
     LockHeader,
@@ -313,6 +315,9 @@ class ReconciliationPlan:
     # filesystem shape, not a public plan fact, so plan output and the plan
     # fingerprint stay byte-identical for repositories that track no such link.
     alias_followers: tuple[str, ...] = ()
+    # Carried only so post-apply verification can tell validators which file to
+    # expect their block in; public plan output already shows the resulting targets.
+    instruction_files: InstructionFiles = InstructionFiles.PER_HARNESS
 
     def proposed_content(self, target: str) -> bytes:
         """Return the complete proposed bytes for one declared target."""
@@ -688,6 +693,51 @@ def _contribution_content(
     return result.content, UnitProvenance.PROVIDER
 
 
+_AGENTS_FILE = "AGENTS.md"
+_CLAUDE_FILE = "CLAUDE.md"
+_CLAUDE_LOCAL_FILE = "CLAUDE.local.md"
+# Every repository-root file whose presence makes Claude Code skip AGENTS.md
+# (https://code.claude.com/docs/en/memory#agents-md). A CLAUDE.md in a
+# subdirectory only affects sessions started there and is not checked.
+_SHADOWING_FILES = (_CLAUDE_FILE, ".claude/CLAUDE.md", _CLAUDE_LOCAL_FILE)
+
+
+def _instruction_files(request: PlannerRequest) -> InstructionFiles:
+    return request.resolution.desired.project_standards.instruction_files
+
+
+def _materialized_contributions(
+    payload: InstalledPayload,
+    config: JsonObject,
+    instruction_files: InstructionFiles,
+) -> tuple[ContributionDeclaration, ...]:
+    """Return active contributions, moving CLAUDE.md blocks to AGENTS.md when chosen.
+
+    A package that declares one block for both files keeps its AGENTS.md
+    declaration, active or not: a Claude-only selection still needs the block, and
+    using one declaration everywhere is what makes the text independent of the
+    selected harnesses. Reading the target instead of a package ID keeps the
+    planner generic, so retained payloads need no new version to be retargeted.
+    """
+    active = tuple(item for item in payload.manifest.contributions if item.materializes(config))
+    if instruction_files is not InstructionFiles.AGENTS_MD:
+        return active
+    declared_for_agents = {
+        (item.adapter, item.scope): item
+        for item in payload.manifest.contributions
+        if item.target.original == _AGENTS_FILE
+    }
+    result: dict[tuple[str, AdapterKind, str], ContributionDeclaration] = {}
+    for item in active:
+        if item.target.original == _CLAUDE_FILE:
+            item = declared_for_agents.get(
+                (item.adapter, item.scope),
+                item.model_copy(update={"target": SafeRelativePath.parse(_AGENTS_FILE)}),
+            )
+        result[(item.target.original, item.adapter, item.scope)] = item
+    return tuple(result.values())
+
+
 def _desired_intents(
     request: PlannerRequest,
     selected: tuple[tuple[ResolvedPackage, InstalledPayload], ...],
@@ -711,9 +761,9 @@ def _desired_intents(
             for artifact in payload.manifest.artifacts
             if artifact.materializes(package.effective_config)
         )
-        for contribution in payload.manifest.contributions:
-            if not contribution.materializes(package.effective_config):
-                continue
+        for contribution in _materialized_contributions(
+            payload, package.effective_config, _instruction_files(request)
+        ):
             content, provenance = _contribution_content(
                 request=request,
                 package=package,
@@ -761,6 +811,55 @@ def _target_paths(
         for contribution in payload.manifest.contributions:
             paths[contribution.target.original] = contribution.target
     return tuple(sorted(paths.values(), key=lambda item: item.original.encode("utf-8")))
+
+
+def _shadowing_instruction_findings(
+    snapshot: RepositorySnapshot,
+    removed: frozenset[str],
+    reported: frozenset[str],
+) -> tuple[ControlFinding, ...]:
+    """Refuse AGENTS.md-only while another file would make Claude Code ignore it.
+
+    An error, not a warning: applying anyway would withdraw the managed blocks
+    from a CLAUDE.md that Claude Code still reads in place of AGENTS.md, so the
+    managed instructions would vanish from its context with nothing to show for it.
+    """
+    findings: list[ControlFinding] = []
+    for path in _SHADOWING_FILES:
+        entry = snapshot.entry(SafeRelativePath.parse(path))
+        if entry.kind is EntryKind.MISSING or path in removed or path in reported:
+            continue
+        if (
+            entry.link_target is not None
+            and posixpath.normpath(posixpath.join(posixpath.dirname(path), entry.link_target))
+            == _AGENTS_FILE
+        ):
+            # The link and AGENTS.md are the same text, so nothing is hidden.
+            continue
+        finding = _finding(
+            "CP-INSTRUCTION-FILE-SHADOWED",
+            target=path,
+            identity="$file",
+            standard_id="project-standards",
+            version="",
+            message=(
+                f"{path} would remain, and Claude Code ignores AGENTS.md while it exists; "
+                'instruction_files = "agents-md" cannot take effect'
+            ),
+            hint=(
+                "move the text outside the managed blocks into AGENTS.md, delete any "
+                f"@AGENTS.md line, then reconcile again; an otherwise empty {_CLAUDE_FILE} "
+                "is removed for you"
+                if path == _CLAUDE_FILE
+                else f"move its text into AGENTS.md and delete {path}"
+            ),
+        )
+        if path == _CLAUDE_LOCAL_FILE:
+            # Personal and usually uncommitted: it affects one person's sessions,
+            # so it must not block the shared repository.
+            finding = replace(finding, severity="warning")
+        findings.append(finding)
+    return tuple(findings)
 
 
 def _finding(
@@ -1873,6 +1972,7 @@ def _render_targets(
         _SelectedDeclarationKey,
         tuple[str, ...] | None,
     ],
+    retired_containers: frozenset[str],
 ) -> tuple[
     tuple[ControlAction, ...],
     tuple[PlannedUnit, ...],
@@ -2037,11 +2137,15 @@ def _render_targets(
         # `created_container` alone is insufficient: consumers may have added
         # unrelated units after adoption. Prune only the exact empty scaffold
         # left by removing every managed unit, and preserve any comment or value.
+        # Choosing AGENTS.md-only is the consumer's consent to lose a CLAUDE.md that
+        # holds nothing else, so a file that predates adoption goes too: left empty,
+        # it would still make Claude Code ignore AGENTS.md.
         remove_container = (
             not desired
             and bool(previous)
             and all(
-                item.created_container and item.policy is ArtifactPolicy.MANAGED
+                (item.created_container or target in retired_containers)
+                and item.policy is ArtifactPolicy.MANAGED
                 for item in previous
             )
             and _container_is_package_empty(adapter_kind, rendered, scopes)
@@ -2927,6 +3031,15 @@ def _plan_reconciliation(request: PlannerRequest) -> ReconciliationPlan:
     selected = _selected_payloads(resolution, payloads)
     selected_declarations = _selected_declaration_governing_options(selected)
     paths = _target_paths(selected, request.resolution.previous_lock)
+    agents_only = _instruction_files(request) is InstructionFiles.AGENTS_MD
+    if agents_only:
+        # Shadowing files are captured with the targets so apply also refuses if one
+        # appears between planning and writing. AGENTS.md is a target here even when
+        # the selected packages declare their blocks for CLAUDE.md alone.
+        watched = {path.original: path for path in paths} | {
+            path: SafeRelativePath.parse(path) for path in (_AGENTS_FILE, *_SHADOWING_FILES)
+        }
+        paths = tuple(sorted(watched.values(), key=lambda item: item.original.encode("utf-8")))
     if prepared_transform is not None:
         paths = tuple(
             sorted(
@@ -3085,8 +3198,17 @@ def _plan_reconciliation(request: PlannerRequest) -> ReconciliationPlan:
         migration_catalog=request.migration_catalog,
         historical_create_only=historical_create_only,
         selected_declarations=selected_declarations,
+        retired_containers=frozenset({_CLAUDE_FILE} if agents_only else ()),
     )
     findings.extend(target_findings)
+    if agents_only:
+        findings.extend(
+            _shadowing_instruction_findings(
+                snapshot,
+                frozenset(item.target for item in actions if item.kind is ActionKind.REMOVE),
+                frozenset(finding.path for finding in findings),
+            )
+        )
     if request.catalog_refresh is not None and request.catalog_refresh.changed:
         catalog_action, catalog_target, catalog_finding = _catalog_refresh_target(
             request.catalog_refresh,
@@ -3165,6 +3287,7 @@ def _plan_reconciliation(request: PlannerRequest) -> ReconciliationPlan:
         ),
         restore_targets=restore_targets,
         alias_followers=alias_followers,
+        instruction_files=_instruction_files(request),
     )
 
 
