@@ -10,7 +10,6 @@ gate stayed green (issue #299).
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import platform
 import re
 import stat
@@ -24,6 +23,7 @@ import pytest
 from project_standards.package_contract.integrity import validate_payload_integrity
 from project_standards.package_contract.payload import load_payload_manifest
 from project_standards.package_contract.repository import build_package_repository
+from tests.module_loading import load_module_from_path
 from tests.package_contract.helpers import assert_schema_payload_references
 from tests.payload_tree import payload_tree
 
@@ -71,11 +71,7 @@ def _default_payload() -> Path:
 
 
 def _block_body(payload: Path, organization: str = "ExampleOrg") -> str:
-    spec = importlib.util.spec_from_file_location("gh_workflow_provider", payload / _PROVIDER)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_module_from_path("gh_workflow_provider", payload / _PROVIDER)
     return cast("str", module._block_body(organization))  # pyright: ignore[reportPrivateUsage]
 
 
