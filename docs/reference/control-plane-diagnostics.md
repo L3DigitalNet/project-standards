@@ -6,7 +6,7 @@ description: 'Reference for every CP- diagnostic code the reconcile, init, rende
 doc_type: 'reference'
 status: 'active'
 created: '2026-08-26'
-updated: '2026-08-29'
+updated: '2026-12-23'
 reviewed: '2026-08-26'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -67,6 +67,7 @@ These are reported by `reconcile` (and by `reconcile --check`) before anything i
 | `CP-SHARED-CONFLICT` | A shared identity resolves inconsistently across its contributors. | Contributors to one shared identity declare incompatible semantic addresses, values, or lifecycle metadata. | Align the contributing packages' options so the shared identity resolves to one address, value, and lifecycle. |
 | `CP-ADAPTER-CONFLICT` | One target is claimed through incompatible semantic adapters. | Two declarations disagree on a target's adapter, or the desired adapter disagrees with the locked one. | Correct the package selection or configuration so one adapter governs the target. |
 | `CP-ALIAS-CONFLICT` | Two declared targets are the same repository file through a symlink. | A symlink makes distinct declared paths resolve to one file, and the declarations require different content. | Replace the symlink with a real file, or stop declaring both aliases; the finding names the first divergent pair. |
+| `CP-INSTRUCTION-FILE-SHADOWED` | A file would make Claude Code ignore `AGENTS.md`. | `instruction_files = "agents-md"` is set and `CLAUDE.md` would keep text of its own, or `.claude/CLAUDE.md` exists. `CLAUDE.local.md` raises it as a warning that does not block the plan. | Move the text into `AGENTS.md`, delete any `@AGENTS.md` line, and reconcile again. Reconcile removes a `CLAUDE.md` with nothing else in it; delete the other two files yourself. |
 | `CP-LOCK-INCONSISTENT` | The central lock does not describe one exclusive, matching target. | Overlapping locked scopes, a lock record that does not describe one exclusive target, or a locked identity that does not match the current declaration without a migration. | Reconcile from a clean lock: restore `.standards/lock.toml` from version control, or run the documented recovery, then reconcile again. |
 | `CP-MALFORMED-CONTAINER` | A target cannot be parsed as the container its adapter declares. | Managed TOML, JSON, or YAML at the target is syntactically invalid. | Repair the file's syntax and rerun the preview. Reconciliation never rewrites an unparsable container. |
 | `CP-CREATE-ONLY-ABSENT` | A create-only unit recorded in the lock is gone from the repository. | A scaffold the package creates once was deleted after adoption. | None required: reconciliation records the removal in the lock and never recreates it. Restore the file yourself if it was deleted by mistake. |
@@ -169,6 +170,8 @@ Not every deliberate control-plane behavior has a code, and the most consequenti
 - **V4 migration.** The legacy migration builder (`src/project_standards/control_plane/migration.py`) records claimed whole-file targets and their historical units with `created_container = false`, because those files predate the unified control plane by definition. Migration _recovery_ separately normalizes the bit to `false` on both sides of a lock comparison; that normalization is a comparison device only and never reaches a published lock.
 
 **Owner decision (issue [#198](https://github.com/L3DigitalNet/project-standards/issues/198)): relinquishment never removes a whole-file container the lock recorded as `created_container = false`.** Adopted pre-existing content and residual V4-migration containers stay on disk and are preserved silently when their declaration is withdrawn; removing such a file is the operator's manual act. This is permanent intended behavior, not a deferred gap. Preservation is silent by design — no finding, no warning — because the file was the consumer's before project-standards touched it, so there is nothing to report. The alternative of removing the file when the consumer's bytes still match the last-applied digest was considered and rejected: matching bytes prove only that the consumer never edited an adopted file, not that they consented to its deletion.
+
+**One exception: `CLAUDE.md` under `instruction_files = "agents-md"`** ([ADR 0032](../adr/adr-0032-repository-level-instruction-file-target.md)). Once its managed blocks are withdrawn, a `CLAUDE.md` with only whitespace left is deleted whatever `created_container` says, because choosing that mode asks for the file to be gone. Any other text left in it blocks the plan instead.
 
 Two neighboring rules are easy to confuse with this one:
 

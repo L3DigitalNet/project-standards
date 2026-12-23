@@ -6,7 +6,7 @@ description: 'Index of the project-standards Architecture Decision Records, incl
 doc_type: 'index'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-09-01'
+updated: '2026-12-23'
 reviewed: '2026-08-10'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -32,6 +32,7 @@ related:
   - 'docs/adr/adr-0029-agents-root-allocation.md'
   - 'docs/adr/adr-0030-command-provider-execution-boundary.md'
   - 'docs/adr/adr-0031-integration-branch-admission-model.md'
+  - 'docs/adr/adr-0032-repository-level-instruction-file-target.md'
 ---
 
 # Architecture Decision Records
@@ -81,3 +82,4 @@ That discipline is now applied rather than merely intended. The [2026-08-05 conf
 | [0029](adr-0029-agents-root-allocation.md) | .agents Root Allocation | local | active |
 | [0030](adr-0030-command-provider-execution-boundary.md) | Command Provider Execution Boundary | local | active |
 | [0031](adr-0031-integration-branch-admission-model.md) | Integration-Branch Admission Model and Its Enforcement | local | review |
+| [0032](adr-0032-repository-level-instruction-file-target.md) | Repository-Level Instruction File Target | local | active |

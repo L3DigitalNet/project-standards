@@ -6,7 +6,7 @@ description: 'Canonical man-style usage reference for the project-standards comm
 doc_type: 'reference'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-12-13'
+updated: '2026-12-23'
 reviewed: '2026-08-11'
 owner: ''
 consumer: 'mix'
@@ -177,6 +177,28 @@ Plan verbs are `create`, `adopt`, `update`, `remove`, `preserve`, and `no-op`. `
 Exit status: `0` reconciled or apply succeeded · `1` drift (pending mutations or a lock change, even with no finding)/error findings/apply failure · `2` invocation, authority, package, or filesystem boundary error.
 
 Every finding, refusal, and apply failure carries a stable `CP-` diagnostic code, in human output and as the `code` field under `--json`. [`docs/reference/control-plane-diagnostics.md`](reference/control-plane-diagnostics.md) documents the complete vocabulary — each code's meaning, the condition that raises it, and its remediation — for `reconcile`, `init`, `render`, managed restore, and sanctioned recovery.
+
+#### Use `AGENTS.md` as the only instruction file
+
+By default each package writes its instruction block to the file its harness reads: `AGENTS.md`, `CLAUDE.md`, or both. A repository can send every block to `AGENTS.md` instead:
+
+```toml
+[project_standards]
+schema_version = "1.2"
+catalog = "5"
+instruction_files = "agents-md"
+```
+
+Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` exists in the working directory or above it. To switch an existing repository:
+
+1. Move your own text from `CLAUDE.md` to `AGENTS.md`, outside the managed blocks. Leave the managed blocks in `CLAUDE.md` alone, and delete an `@AGENTS.md` line if there is one.
+2. Set the two keys above. Keep any other key in the header, such as `role`.
+3. Run `project-standards reconcile` and review the plan, then run it with `--apply`. Reconcile removes the blocks from `CLAUDE.md` and deletes the file.
+4. Start a new Claude Code session and check with `/memory` that `AGENTS.md` is listed.
+
+If text of your own is still in `CLAUDE.md`, or `.claude/CLAUDE.md` exists, the plan stops with `CP-INSTRUCTION-FILE-SHADOWED` and changes nothing. `CLAUDE.local.md` only produces a warning, but it hides `AGENTS.md` for whoever has it. A `CLAUDE.md` in a subdirectory is not checked; it affects sessions started there. Hooks and skills are not affected by this setting.
+
+The setting needs Agent Handoff 1.19 and GitHub Workflow 1.12 or later where those packages are pinned. To go back, remove `instruction_files` and reconcile; `CLAUDE.md` is created again with its managed blocks.
 
 ### `render`
 
