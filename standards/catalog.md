@@ -31,7 +31,8 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | [`agent-handoff`](agent-handoff/README.md) | active | 1.15 | retained | consumer | 28 | 8 | 19 |
 | [`agent-handoff`](agent-handoff/README.md) | active | 1.16 | retained | consumer | 28 | 8 | 19 |
 | [`agent-handoff`](agent-handoff/README.md) | active | 1.17 | retained | consumer | 28 | 8 | 19 |
-| [`agent-handoff`](agent-handoff/README.md) | active | 1.18 | default | consumer | 28 | 8 | 19 |
+| [`agent-handoff`](agent-handoff/README.md) | active | 1.18 | retained | consumer | 28 | 8 | 19 |
+| [`agent-handoff`](agent-handoff/README.md) | active | 1.19 | default | consumer | 28 | 8 | 19 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.1 | retained | consumer | 13 | 3 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.2 | retained | consumer | 13 | 3 | 1 |
 | [`cli-documentation`](cli-documentation/README.md) | active | 1.3 | retained | consumer | 13 | 3 | 1 |
@@ -50,7 +51,8 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | [`github-workflow`](github-workflow/README.md) | active | 1.8 | retained | consumer | 11 | 5 | 20 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.9 | retained | consumer | 11 | 5 | 20 |
 | [`github-workflow`](github-workflow/README.md) | active | 1.10 | retained | consumer | 11 | 5 | 20 |
-| [`github-workflow`](github-workflow/README.md) | active | 1.11 | default | consumer | 11 | 5 | 20 |
+| [`github-workflow`](github-workflow/README.md) | active | 1.11 | retained | consumer | 11 | 5 | 20 |
+| [`github-workflow`](github-workflow/README.md) | active | 1.12 | default | consumer | 11 | 5 | 20 |
 | [`markdown-frontmatter`](markdown-frontmatter/README.md) | active | 1.2 | retained | consumer | 29 | 5 | 8 |
 | [`markdown-frontmatter`](markdown-frontmatter/README.md) | active | 1.3 | retained | consumer | 29 | 5 | 9 |
 | [`markdown-frontmatter`](markdown-frontmatter/README.md) | active | 1.4 | retained | consumer | 30 | 5 | 9 |
@@ -154,6 +156,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `agent-handoff@1.16` | `agent-handoff.drift-check`, `agent-handoff.extract`, `agent-handoff.scaffold`, `agent-handoff.session-context`, `agent-handoff.upgrade`, `agent-handoff.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `agent-handoff@1.17` | `agent-handoff.drift-check`, `agent-handoff.extract`, `agent-handoff.scaffold`, `agent-handoff.session-context`, `agent-handoff.upgrade`, `agent-handoff.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `agent-handoff@1.18` | `agent-handoff.drift-check`, `agent-handoff.extract`, `agent-handoff.scaffold`, `agent-handoff.session-context`, `agent-handoff.upgrade`, `agent-handoff.validate` | `project-standards.authoring`, `project-standards.reconcile` |
+| `agent-handoff@1.19` | `agent-handoff.drift-check`, `agent-handoff.extract`, `agent-handoff.scaffold`, `agent-handoff.session-context`, `agent-handoff.upgrade`, `agent-handoff.validate` | `project-standards.authoring`, `project-standards.reconcile` |
 | `cli-documentation@1.1` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.2` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
 | `cli-documentation@1.3` | `cli.docs.usage`, `cli.docs.workflow-render`, `cli.docs.workflow-verify` | `project-standards.reconcile` |
@@ -173,6 +176,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `github-workflow@1.9` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.10` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `github-workflow@1.11` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
+| `github-workflow@1.12` | `github-workflow.audit`, `github-workflow.drift-check`, `github-workflow.validate` | `project-standards.reconcile` |
 | `markdown-frontmatter@1.2` | `markdown.frontmatter.format`, `markdown.frontmatter.schema`, `markdown.id.validate`, `markdown.references.validate` | `project-standards.reconcile` |
 | `markdown-frontmatter@1.3` | `markdown.frontmatter.format`, `markdown.frontmatter.schema`, `markdown.id.validate`, `markdown.references.validate` | `project-standards.reconcile` |
 | `markdown-frontmatter@1.4` | `markdown.frontmatter.format`, `markdown.frontmatter.schema`, `markdown.id.validate`, `markdown.references.validate` | `project-standards.reconcile` |
@@ -270,6 +274,7 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `github-workflow@1.9` | companion | `agent-handoff` |
 | `github-workflow@1.10` | companion | `agent-handoff` |
 | `github-workflow@1.11` | companion | `agent-handoff` |
+| `github-workflow@1.12` | companion | `agent-handoff` |
 | `markdown-frontmatter@1.2` | companion | `adr` |
 | `markdown-frontmatter@1.2` | companion | `markdown-tooling` |
 | `markdown-frontmatter@1.3` | companion | `adr` |
@@ -941,6 +946,34 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `agent-handoff@1.18` | `provider-findings` | `provider-resource` | `standards://agent-handoff/1.18/resources/provider-findings` | `schemas/findings.schema.json` |
 | `agent-handoff@1.18` | `provider-mutation-plan` | `provider-resource` | `standards://agent-handoff/1.18/resources/provider-mutation-plan` | `schemas/mutation-plan.schema.json` |
 | `agent-handoff@1.18` | `provider-migration-report` | `provider-resource` | `standards://agent-handoff/1.18/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
+| `agent-handoff@1.19` | `readme` | `canonical-standard` | `standards://agent-handoff/1.19/resources/readme` | `README.md` |
+| `agent-handoff@1.19` | `adopt` | `adoption-guide` | `standards://agent-handoff/1.19/resources/adopt` | `adopt.md` |
+| `agent-handoff@1.19` | `agent-summary` | `agent-summary` | `standards://agent-handoff/1.19/resources/agent-summary` | `agent-summary.md` |
+| `agent-handoff@1.19` | `config-schema` | `config-schema` | `standards://agent-handoff/1.19/resources/config-schema` | `config.schema.json` |
+| `agent-handoff@1.19` | `legacy-guidance` | `standard-reference` | `standards://agent-handoff/1.19/resources/legacy-guidance` | `resources/legacy-migration.md` |
+| `agent-handoff@1.19` | `legacy-instructions-source` | `legacy-reference` | `standards://agent-handoff/1.19/resources/legacy-instructions-source` | `resources/integration/agent-instructions.md` |
+| `agent-handoff@1.19` | `legacy-claude-source` | `legacy-reference` | `standards://agent-handoff/1.19/resources/legacy-claude-source` | `resources/integration/claude-session-start.json` |
+| `agent-handoff@1.19` | `legacy-codex-source` | `legacy-reference` | `standards://agent-handoff/1.19/resources/legacy-codex-source` | `resources/integration/codex-session-start.toml` |
+| `agent-handoff@1.19` | `legacy-config-source` | `legacy-reference` | `standards://agent-handoff/1.19/resources/legacy-config-source` | `resources/integration/project-config.yml` |
+| `agent-handoff@1.19` | `skill` | `provider-resource` | `standards://agent-handoff/1.19/resources/skill` | `provider-resources/managed/skill.md` |
+| `agent-handoff@1.19` | `skill-openai` | `provider-resource` | `standards://agent-handoff/1.19/resources/skill-openai` | `provider-resources/managed/openai.yaml` |
+| `agent-handoff@1.19` | `policy` | `provider-resource` | `standards://agent-handoff/1.19/resources/policy` | `provider-resources/managed/policy.toml` |
+| `agent-handoff@1.19` | `template-status` | `template` | `standards://agent-handoff/1.19/resources/template-status` | `provider-resources/templates/STATUS.md` |
+| `agent-handoff@1.19` | `template-todo` | `template` | `standards://agent-handoff/1.19/resources/template-todo` | `provider-resources/templates/TODO.md` |
+| `agent-handoff@1.19` | `template-architecture` | `template` | `standards://agent-handoff/1.19/resources/template-architecture` | `provider-resources/templates/architecture.md` |
+| `agent-handoff@1.19` | `template-bugs-keep` | `template` | `standards://agent-handoff/1.19/resources/template-bugs-keep` | `provider-resources/templates/bugs.gitkeep` |
+| `agent-handoff@1.19` | `template-conventions` | `template` | `standards://agent-handoff/1.19/resources/template-conventions` | `provider-resources/templates/conventions.md` |
+| `agent-handoff@1.19` | `template-credentials` | `template` | `standards://agent-handoff/1.19/resources/template-credentials` | `provider-resources/templates/credentials.md` |
+| `agent-handoff@1.19` | `template-deployed` | `template` | `standards://agent-handoff/1.19/resources/template-deployed` | `provider-resources/templates/deployed.md` |
+| `agent-handoff@1.19` | `template-sessions-keep` | `template` | `standards://agent-handoff/1.19/resources/template-sessions-keep` | `provider-resources/templates/sessions.gitkeep` |
+| `agent-handoff@1.19` | `template-specs-plans` | `template` | `standards://agent-handoff/1.19/resources/template-specs-plans` | `provider-resources/templates/specs-plans.md` |
+| `agent-handoff@1.19` | `template-state` | `template` | `standards://agent-handoff/1.19/resources/template-state` | `provider-resources/templates/state.md` |
+| `agent-handoff@1.19` | `provider-code` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-code` | `providers/agent_handoff.py` |
+| `agent-handoff@1.19` | `provider-input` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-input` | `schemas/provider-input.schema.json` |
+| `agent-handoff@1.19` | `provider-content` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-content` | `schemas/content.schema.json` |
+| `agent-handoff@1.19` | `provider-findings` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-findings` | `schemas/findings.schema.json` |
+| `agent-handoff@1.19` | `provider-mutation-plan` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-mutation-plan` | `schemas/mutation-plan.schema.json` |
+| `agent-handoff@1.19` | `provider-migration-report` | `provider-resource` | `standards://agent-handoff/1.19/resources/provider-migration-report` | `schemas/migration-report.schema.json` |
 | `cli-documentation@1.1` | `readme` | `canonical-standard` | `standards://cli-documentation/1.1/resources/readme` | `README.md` |
 | `cli-documentation@1.1` | `adopt` | `adoption-guide` | `standards://cli-documentation/1.1/resources/adopt` | `adopt.md` |
 | `cli-documentation@1.1` | `agent-summary` | `agent-summary` | `standards://cli-documentation/1.1/resources/agent-summary` | `agent-summary.md` |
@@ -1161,6 +1194,17 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `github-workflow@1.11` | `provider-findings` | `provider-resource` | `standards://github-workflow/1.11/resources/provider-findings` | `schemas/findings.schema.json` |
 | `github-workflow@1.11` | `cli-envelope` | `tool-contract` | `standards://github-workflow/1.11/resources/cli-envelope` | `schemas/cli-envelope.schema.json` |
 | `github-workflow@1.11` | `provider-mutation-plan` | `provider-resource` | `standards://github-workflow/1.11/resources/provider-mutation-plan` | `schemas/mutation-plan.schema.json` |
+| `github-workflow@1.12` | `readme` | `canonical-standard` | `standards://github-workflow/1.12/resources/readme` | `README.md` |
+| `github-workflow@1.12` | `agent-summary` | `agent-summary` | `standards://github-workflow/1.12/resources/agent-summary` | `agent-summary.md` |
+| `github-workflow@1.12` | `config-schema` | `config-schema` | `standards://github-workflow/1.12/resources/config-schema` | `config.schema.json` |
+| `github-workflow@1.12` | `adopt` | `adoption-guide` | `standards://github-workflow/1.12/resources/adopt` | `adopt.md` |
+| `github-workflow@1.12` | `policy-template` | `template` | `standards://github-workflow/1.12/resources/policy-template` | `resources/policy.toml` |
+| `github-workflow@1.12` | `provider-code` | `provider-resource` | `standards://github-workflow/1.12/resources/provider-code` | `providers/gh_workflow.py` |
+| `github-workflow@1.12` | `provider-input` | `provider-resource` | `standards://github-workflow/1.12/resources/provider-input` | `schemas/provider-input.schema.json` |
+| `github-workflow@1.12` | `provider-content` | `provider-resource` | `standards://github-workflow/1.12/resources/provider-content` | `schemas/content.schema.json` |
+| `github-workflow@1.12` | `provider-findings` | `provider-resource` | `standards://github-workflow/1.12/resources/provider-findings` | `schemas/findings.schema.json` |
+| `github-workflow@1.12` | `cli-envelope` | `tool-contract` | `standards://github-workflow/1.12/resources/cli-envelope` | `schemas/cli-envelope.schema.json` |
+| `github-workflow@1.12` | `provider-mutation-plan` | `provider-resource` | `standards://github-workflow/1.12/resources/provider-mutation-plan` | `schemas/mutation-plan.schema.json` |
 | `markdown-frontmatter@1.2` | `readme` | `canonical-standard` | `standards://markdown-frontmatter/1.2/resources/readme` | `README.md` |
 | `markdown-frontmatter@1.2` | `agent-summary` | `agent-summary` | `standards://markdown-frontmatter/1.2/resources/agent-summary` | `agent-summary.md` |
 | `markdown-frontmatter@1.2` | `config-schema` | `config-schema` | `standards://markdown-frontmatter/1.2/resources/config-schema` | `config.schema.json` |
@@ -2701,6 +2745,14 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `agent-handoff@1.18` | `scaffold` | `scaffold` | `authoring` | `mutation-plan` | `payload:provider-code#run_scaffold` |
 | `agent-handoff@1.18` | `upgrade` | `upgrade` | `authoring` | `mutation-plan` | `payload:provider-code#run_upgrade` |
 | `agent-handoff@1.18` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
+| `agent-handoff@1.19` | `render-semantic` | `render` | `plan` | `content` | `payload:provider-code#run_render_semantic` |
+| `agent-handoff@1.19` | `validate` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
+| `agent-handoff@1.19` | `verify` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
+| `agent-handoff@1.19` | `drift-check` | `drift-check` | `validate` | `findings` | `payload:provider-code#run_drift_check` |
+| `agent-handoff@1.19` | `extract` | `extract` | `inspect` | `content` | `payload:provider-code#run_extract` |
+| `agent-handoff@1.19` | `scaffold` | `scaffold` | `authoring` | `mutation-plan` | `payload:provider-code#run_scaffold` |
+| `agent-handoff@1.19` | `upgrade` | `upgrade` | `authoring` | `mutation-plan` | `payload:provider-code#run_upgrade` |
+| `agent-handoff@1.19` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
 | `cli-documentation@1.1` | `render-workflow` | `render` | `plan` | `content` | `payload:provider-code#run_render` |
 | `cli-documentation@1.1` | `verify-workflow` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
 | `cli-documentation@1.1` | `migrate-legacy` | `migrate` | `plan` | `migration-report` | `payload:provider-code#run_migrate` |
@@ -2786,6 +2838,11 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `github-workflow@1.11` | `verify` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
 | `github-workflow@1.11` | `drift-check` | `drift-check` | `validate` | `findings` | `payload:provider-code#run_drift_check` |
 | `github-workflow@1.11` | `upgrade` | `upgrade` | `authoring` | `mutation-plan` | `payload:provider-code#run_upgrade` |
+| `github-workflow@1.12` | `render-semantic` | `render` | `plan` | `content` | `payload:provider-code#run_render_semantic` |
+| `github-workflow@1.12` | `validate` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
+| `github-workflow@1.12` | `verify` | `verify` | `verify` | `findings` | `payload:provider-code#run_verify` |
+| `github-workflow@1.12` | `drift-check` | `drift-check` | `validate` | `findings` | `payload:provider-code#run_drift_check` |
+| `github-workflow@1.12` | `upgrade` | `upgrade` | `authoring` | `mutation-plan` | `payload:provider-code#run_upgrade` |
 | `markdown-frontmatter@1.2` | `render-workflow-job` | `render` | `plan` | `content` | `payload:provider-code#run_render_workflow` |
 | `markdown-frontmatter@1.2` | `validate-frontmatter` | `validate` | `validate` | `findings` | `payload:provider-code#run_validate` |
 | `markdown-frontmatter@1.2` | `id-next` | `id-next` | `inspect` | `content` | `payload:provider-code#run_id_next` |
@@ -3501,6 +3558,25 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `agent-handoff@1.18` | contribution | `claude-instructions` | `CLAUDE.md` | `managed` | `markdown-block` / `block:agent-handoff` |
 | `agent-handoff@1.18` | contribution | `claude-session-start` | `.claude/settings.json` | `managed` | `jsonc` / `keyed-set:/hooks/SessionStart#matcher=startup\|resume\|clear\|compact` |
 | `agent-handoff@1.18` | contribution | `codex-session-start` | `.codex/config.toml` | `managed` | `toml` / `keyed-set:/hooks/SessionStart#matcher=startup\|resume\|clear\|compact` |
+| `agent-handoff@1.19` | artifact | `status` | `docs/STATUS.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `todo` | `docs/TODO.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `architecture` | `docs/handoff/architecture.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `bugs-keep` | `docs/handoff/bugs/.gitkeep` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `conventions` | `docs/handoff/conventions.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `credentials` | `docs/handoff/credentials.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `deployed` | `docs/handoff/deployed.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `sessions-keep` | `docs/handoff/sessions/.gitkeep` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `specs-plans` | `docs/handoff/specs-plans.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `state` | `docs/handoff/state.md` | `create-only` | whole-file |
+| `agent-handoff@1.19` | artifact | `hook` | `.agents/hooks/agent-handoff/session-start` | `managed` | whole-file |
+| `agent-handoff@1.19` | artifact | `skill` | `.agents/skills/agent-handoff/SKILL.md` | `managed` | whole-file |
+| `agent-handoff@1.19` | artifact | `skill-openai` | `.agents/skills/agent-handoff/agents/openai.yaml` | `managed` | whole-file |
+| `agent-handoff@1.19` | artifact | `skill-claude` | `.claude/skills/agent-handoff/SKILL.md` | `managed` | whole-file |
+| `agent-handoff@1.19` | artifact | `policy` | `.standards/packages/agent-handoff/policy.toml` | `managed` | whole-file |
+| `agent-handoff@1.19` | contribution | `agents-instructions` | `AGENTS.md` | `managed` | `markdown-block` / `block:agent-handoff` |
+| `agent-handoff@1.19` | contribution | `claude-instructions` | `CLAUDE.md` | `managed` | `markdown-block` / `block:agent-handoff` |
+| `agent-handoff@1.19` | contribution | `claude-session-start` | `.claude/settings.json` | `managed` | `jsonc` / `keyed-set:/hooks/SessionStart#matcher=startup\|resume\|clear\|compact` |
+| `agent-handoff@1.19` | contribution | `codex-session-start` | `.codex/config.toml` | `managed` | `toml` / `keyed-set:/hooks/SessionStart#matcher=startup\|resume\|clear\|compact` |
 | `cli-documentation@1.1` | artifact | `usage-document` | `docs/usage.md` | `create-only` | whole-file |
 | `cli-documentation@1.2` | artifact | `usage-document` | `docs/usage.md` | `create-only` | whole-file |
 | `cli-documentation@1.3` | artifact | `usage-document` | `docs/usage.md` | `create-only` | whole-file |
@@ -3726,6 +3802,26 @@ Validated V2 family, payload, channel, relationship, resource, provider, and out
 | `github-workflow@1.11` | contribution | `agents-instructions` | `AGENTS.md` | `managed` | `markdown-block` / `block:github-workflow` |
 | `github-workflow@1.11` | contribution | `claude-instructions` | `CLAUDE.md` | `managed` | `markdown-block` / `block:github-workflow` |
 | `github-workflow@1.11` | contribution | `policy` | `.standards/packages/github-workflow/policy.toml` | `managed` | `whole-file` / `$file` |
+| `github-workflow@1.12` | artifact | `skill` | `.agents/skills/github-workflow/SKILL.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `skill-openai` | `.agents/skills/github-workflow/agents/openai.yaml` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `tool-binary` | `.agents/skills/github-workflow/bin/gh-workflow` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-field-vocabulary` | `.agents/skills/github-workflow/references/field-vocabulary.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-issue-structure` | `.agents/skills/github-workflow/references/issue-structure.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-org-schema` | `.agents/skills/github-workflow/references/org-schema.yaml` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-pr-standard` | `.agents/skills/github-workflow/references/pr-standard.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-review-checklist` | `.agents/skills/github-workflow/references/review-checklist.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-summary-format` | `.agents/skills/github-workflow/references/summary-format.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `skill-claude` | `.claude/skills/github-workflow/SKILL.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `tool-binary-claude` | `.claude/skills/github-workflow/bin/gh-workflow` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-field-vocabulary-claude` | `.claude/skills/github-workflow/references/field-vocabulary.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-issue-structure-claude` | `.claude/skills/github-workflow/references/issue-structure.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-org-schema-claude` | `.claude/skills/github-workflow/references/org-schema.yaml` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-pr-standard-claude` | `.claude/skills/github-workflow/references/pr-standard.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-review-checklist-claude` | `.claude/skills/github-workflow/references/review-checklist.md` | `managed` | whole-file |
+| `github-workflow@1.12` | artifact | `reference-summary-format-claude` | `.claude/skills/github-workflow/references/summary-format.md` | `managed` | whole-file |
+| `github-workflow@1.12` | contribution | `agents-instructions` | `AGENTS.md` | `managed` | `markdown-block` / `block:github-workflow` |
+| `github-workflow@1.12` | contribution | `claude-instructions` | `CLAUDE.md` | `managed` | `markdown-block` / `block:github-workflow` |
+| `github-workflow@1.12` | contribution | `policy` | `.standards/packages/github-workflow/policy.toml` | `managed` | `whole-file` / `$file` |
 | `markdown-frontmatter@1.2` | artifact | `agent-summary-package` | `.standards/packages/markdown-frontmatter/agent-summary.md` | `managed` | whole-file |
 | `markdown-frontmatter@1.2` | artifact | `skill` | `.agents/skills/markdown-frontmatter/SKILL.md` | `managed` | whole-file |
 | `markdown-frontmatter@1.2` | artifact | `skill-openai` | `.agents/skills/markdown-frontmatter/agents/openai.yaml` | `managed` | whole-file |

@@ -198,7 +198,9 @@ Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.m
 
 If text of your own is still in `CLAUDE.md`, or `.claude/CLAUDE.md` exists, the plan stops with `CP-INSTRUCTION-FILE-SHADOWED` and changes nothing. `CLAUDE.local.md` only produces a warning, but it hides `AGENTS.md` for whoever has it. A `CLAUDE.md` in a subdirectory is not checked; it affects sessions started there. Hooks and skills are not affected by this setting.
 
-The setting needs Agent Handoff 1.19 and GitHub Workflow 1.12 or later where those packages are pinned. To go back, remove `instruction_files` and reconcile; `CLAUDE.md` is created again with its managed blocks.
+The setting needs Agent Handoff 1.19 and GitHub Workflow 1.12 or later where those packages are pinned. With an older pin the preview looks normal, but `--apply` writes the files and then fails with `CP-VERIFY`. Raise the pin and run `--apply` again to finish the change.
+
+To go back, remove `instruction_files` and reconcile; `CLAUDE.md` is created again with its managed blocks.
 
 ### `render`
 

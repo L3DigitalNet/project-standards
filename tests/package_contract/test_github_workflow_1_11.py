@@ -14,6 +14,10 @@ are the ones built from that source, that the payload is wired as the family def
 that 1.10 is untouched, and that the delivered documentation names every finding code
 the corrections introduce, since an agent reading a refusal has only the skill and its
 references to look the code up in.
+
+1.11 is a retained predecessor from the 1.12 cut: 1.12 took the default and
+`scripts/build-gh-workflow.sh` moved with it. The 1.11 payload's own bytes are unchanged
+and still proven here.
 """
 
 from __future__ import annotations
@@ -112,19 +116,19 @@ def test_github_workflow_1_11__skill__stays_within_its_budget() -> None:
     assert len(skill) <= _SKILL_MAX_BYTES
 
 
-def test_github_workflow_1_11__build_script__targets_this_version_and_strips_the_artifact() -> None:
-    """The build script names the payload under development and carries `-s -w`.
+def test_github_workflow_1_11__build_script__no_longer_targets_this_version() -> None:
+    """The build script must not point back at a released payload.
 
-    A script left pointing at a released payload would rebuild over immutable bytes and
-    stamp them with the wrong version, and `go-verify-binary` would still pass because it
-    compares the file it just wrote.
+    `scripts/build-gh-workflow.sh` targets the successor from the moment it is cut. A
+    script pointed back here would rebuild over immutable bytes and stamp them with the
+    wrong version. The positive pin lives in the test file of the cut under development.
     """
     build_script = (_ROOT / "scripts/build-gh-workflow.sh").read_text(encoding="utf-8")
 
-    assert f'ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.11/{_BINARY}"' in (
+    assert f'ARTIFACT_OUTPUT_PATH="standards/github-workflow/versions/1.11/{_BINARY}"' not in (
         build_script
     )
-    assert 'ARTIFACT_LDFLAGS="-s -w -buildid= -X main.version=1.11"' in build_script
+    assert '-X main.version=1.11"' not in build_script
 
 
 def test_github_workflow_1_11__binary__is_declared_by_the_payload_it_ships_in() -> None:
@@ -207,8 +211,8 @@ def test_github_workflow_1_11__predecessor_bytes_and_catalog_roles__stay_exact()
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024), so
     # every predecessor stays advertised and only its role moves to `retained`.
     assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(11)},
-        "1.11": "default",
+        **{f"1.{minor}": "retained" for minor in range(12)},
+        "1.12": "default",
     }
 
 

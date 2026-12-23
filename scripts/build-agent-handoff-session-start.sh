@@ -28,7 +28,7 @@ BUILD_SCRIPT_NAME="scripts/build-agent-handoff-session-start.sh"
 # `.agents/hooks/agent-handoff/session-start` fixes the installed depth that
 # sessionstart.repositoryRoot walks up, and the Makefile reaches the file only through
 # this script. Moving it means editing all of them together.
-ARTIFACT_OUTPUT_PATH="standards/agent-handoff/versions/1.18/hooks/session-start/session-start"
+ARTIFACT_OUTPUT_PATH="standards/agent-handoff/versions/1.19/hooks/session-start/session-start"
 ARTIFACT_PACKAGE="./cmd/agent-handoff-session-start"
 
 # The version stamp is pinned to the payload version rather than a VCS describe string; a
@@ -57,7 +57,7 @@ ARTIFACT_PACKAGE="./cmd/agent-handoff-session-start"
 # this script without the flags. Published payload bytes stay unstripped — only versions
 # cut from agent-handoff 1.17 onward are stripped, so a size step between neighbouring
 # retained versions is expected and is not drift.
-ARTIFACT_LDFLAGS="-buildid= -s -w -X main.version=1.18"
+ARTIFACT_LDFLAGS="-buildid= -s -w -X main.version=1.19"
 
 # shellcheck source=scripts/lib/go-reproducible-build.sh
 source "$REPO_ROOT/scripts/lib/go-reproducible-build.sh"

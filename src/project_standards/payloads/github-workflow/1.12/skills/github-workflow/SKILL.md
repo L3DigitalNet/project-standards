@@ -1,0 +1,1 @@
+../../../../../../../standards/github-workflow/versions/1.12/skills/github-workflow/SKILL.md

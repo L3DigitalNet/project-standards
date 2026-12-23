@@ -825,8 +825,8 @@ def test_github_workflow_1_9__predecessor_tree_and_activation_stay_exact() -> No
     # Withdrawing an advertised package is a catalog-major transition (ADR 0024), so
     # every predecessor stays advertised and only its role moves to `retained`.
     assert roles == {
-        **{f"1.{minor}": "retained" for minor in range(11)},
-        "1.11": "default",
+        **{f"1.{minor}": "retained" for minor in range(12)},
+        "1.12": "default",
     }
 
 

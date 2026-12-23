@@ -143,6 +143,12 @@ role = "retained"
 id = "agent-handoff"
 version = "1.18"
 digest = "sha256:8f2d8c736e4e64baf2ec5901d8fd254cd3fe0e799f29e4aa334e6a090e3135c1"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.19"
+digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
 role = "default"
 
 [[packages]]
@@ -257,6 +263,12 @@ role = "retained"
 id = "github-workflow"
 version = "1.11"
 digest = "sha256:b613f6c9280b79fee9e996934c45dcf24ce7afe3ed83a318a79b8eee9da1e3d3"
+role = "retained"
+
+[[packages]]
+id = "github-workflow"
+version = "1.12"
+digest = "sha256:833a0a20e15522db8c2b464ce683655fa831986c822c1f0b20ca32b495536342"
 role = "default"
 
 [[packages]]
