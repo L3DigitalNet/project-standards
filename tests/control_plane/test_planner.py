@@ -1203,6 +1203,96 @@ def test_disabled_package_with_already_missing_target_only_updates_lock(
     assert plan.next_lock.artifacts == []
 
 
+@pytest.mark.parametrize("created", [True, False], ids=["created", "preexisting"])
+@pytest.mark.parametrize(
+    ("target", "adapter", "scope"),
+    [
+        pytest.param("CLAUDE.md", "markdown-block", "block:demo", id="markdown"),
+        pytest.param("settings.json", "json", "key:/tool/demo", id="json"),
+        pytest.param("settings.jsonc", "jsonc", "key:/tool/demo", id="jsonc"),
+        pytest.param("settings.toml", "toml", "key:/tool/demo", id="toml"),
+        pytest.param("settings.yaml", "yaml", "key:/tool/demo", id="yaml"),
+        pytest.param(".editorconfig", "editorconfig", "property:*#indent_size", id="editorconfig"),
+    ],
+)
+def test_plan_reconciliation__withdrawn_unit_in_deleted_container__only_updates_lock(
+    tmp_path: Path,
+    target: str,
+    adapter: str,
+    scope: str,
+    created: bool,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    payload = write_payload(tmp_path / "payload", "demo")
+    lock = previous_lock(
+        locked_unit(
+            path=target,
+            adapter=adapter,
+            scope=scope,
+            owners=["demo"],
+            semantic_digest=digest(b"managed"),
+            content_digest=digest(b"managed"),
+            created_container=created,
+        )
+    )
+
+    plan = plan_reconciliation(_request(repo, [payload], lock=lock))
+
+    assert plan.applicable
+    assert plan.findings == ()
+    action = _action(plan, target)
+    assert action.kind is ActionKind.NOOP
+    assert action.after_digest is None
+    assert plan.next_lock.artifacts == []
+
+
+def test_plan_reconciliation__one_of_two_units_withdrawn_from_deleted_file__recreates_the_other(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    kept: ContributionFixture = {
+        "id": "instructions",
+        "target": "CLAUDE.md",
+        "adapter": "markdown-block",
+        "scope": "block:kept",
+        "content": (
+            b"<!-- prettier-ignore-start -->\n\n"
+            b"<!-- BEGIN project-standards:kept -->\n"
+            b"Kept.\n"
+            b"<!-- END project-standards:kept -->\n\n"
+            b"<!-- prettier-ignore-end -->\n"
+        ),
+    }
+    payloads = [
+        write_payload(tmp_path / "kept", "kept", contributions=[kept]),
+        write_payload(tmp_path / "withdrawn", "withdrawn"),
+    ]
+    lock = previous_lock(
+        *(
+            locked_unit(
+                path="CLAUDE.md",
+                adapter="markdown-block",
+                scope=f"block:{owner}",
+                owners=[owner],
+                semantic_digest=digest(content),
+                content_digest=digest(content),
+            )
+            for owner, content in (("kept", b"Kept.\n"), ("withdrawn", b"Withdrawn.\n"))
+        )
+    )
+
+    plan = plan_reconciliation(_request(repo, payloads, lock=lock))
+
+    assert plan.findings == ()
+    assert _action(plan, "CLAUDE.md").kind is ActionKind.CREATE
+    rendered = plan.proposed_content("CLAUDE.md").decode()
+    assert "BEGIN project-standards:kept" in rendered
+    assert "project-standards:withdrawn" not in rendered
+    assert [artifact.scope for artifact in plan.next_lock.artifacts] == ["block:kept"]
+
+
 def test_shared_equal_unit_combines_owners_and_last_reference_stays_materialized(
     tmp_path: Path,
 ) -> None:

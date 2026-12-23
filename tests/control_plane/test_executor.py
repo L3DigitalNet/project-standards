@@ -819,6 +819,55 @@ def test_apply_creates_an_empty_managed_artifact_and_locks_it_live(
     assert [unit.path.original for unit in published.artifacts] == ["py.typed"]
 
 
+@pytest.mark.parametrize(
+    ("target", "adapter", "scope"),
+    [
+        pytest.param("tool.txt", "whole-file", "$file", id="whole-file"),
+        pytest.param("CLAUDE.md", "markdown-block", "block:demo", id="markdown"),
+        pytest.param("settings.json", "json", "key:/tool/demo", id="json"),
+    ],
+)
+def test_apply__withdrawn_target_already_deleted__forgets_it_and_converges(
+    tmp_path: Path,
+    target: str,
+    adapter: str,
+    scope: str,
+) -> None:
+    """Deleting a managed file by hand must not block withdrawing its declaration.
+
+    Planning alone is not proof: the plan can be a clean no-op while post-apply
+    verification still demands the file the consumer deleted.
+    """
+    repo = tmp_path / "repo"
+    control = repo / ".standards"
+    control.mkdir(parents=True)
+    payload = write_payload(tmp_path / "payload", "demo")
+    lock = previous_lock(
+        locked_unit(
+            path=target,
+            adapter=adapter,
+            scope=scope,
+            owners=["demo"],
+            semantic_digest=digest(b"managed"),
+            content_digest=digest(b"managed"),
+        )
+    )
+    (control / "lock.toml").write_bytes(render_lock(lock))
+    planner = PlannerRequest(repo, resolution_request((payload,), previous_lock=lock), (payload,))
+
+    result = _apply(planner, plan_reconciliation(planner))
+
+    assert result.success, result.error_code
+    assert result.lock_written
+    assert not (repo / target).exists()
+    written = parse_lock((control / "lock.toml").read_bytes())
+    assert written.artifacts == []
+    settled = plan_reconciliation(
+        PlannerRequest(repo, resolution_request((payload,), previous_lock=written), (payload,))
+    )
+    assert settled.actions == ()
+
+
 def test_apply_converges_a_deleted_create_only_target_whose_policy_turned_managed(
     tmp_path: Path,
 ) -> None:

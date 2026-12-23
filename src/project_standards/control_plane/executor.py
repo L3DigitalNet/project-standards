@@ -894,10 +894,12 @@ def _publish_targets(
 def _disclaimed_targets(plan: ReconciliationPlan) -> frozenset[str]:
     """Return targets the plan asserts do not exist after apply, so none is staged.
 
-    A consumer-deleted create-only unit stages nothing yet still needs a
-    `PlannedTarget`, because `_locked_after` reads that entry to build the
-    `create_only_absences` record (issue #70). Verification must therefore accept
-    a missing path there, but the action shape alone is far too weak a licence:
+    Two deletions the consumer already made stage nothing yet still carry a
+    `PlannedTarget`: a create-only unit, whose entry `_locked_after` reads to
+    build the `create_only_absences` record (issue #70), and a file whose every
+    declaration is withdrawn, which the lock simply forgets. Verification must
+    therefore accept a missing path there, but the action shape alone is far too
+    weak a licence:
     `_target_action` also emits NOOP with no after-digest when a MANAGED artifact
     declares zero bytes over a missing path (`py.typed`, `.gitkeep`) because it
     tests `rendered` for truthiness, and when a deleted create-only unit's policy
@@ -907,19 +909,17 @@ def _disclaimed_targets(plan: ReconciliationPlan) -> frozenset[str]:
     than the CP-VERIFY these cases fail with today.
 
     The licence is therefore the lock itself, not the action: skip only a path the
-    plan records as a create-only absence AND does not record as a live artifact.
-    Nothing else may bypass a published-target check. That reading is independent
-    of which policy field classified the unit, so it survives the pending
-    `group.policy` / `previous.policy` correction in `_classify_desired`.
+    plan does not record as a live artifact. A lock that claims no bytes there
+    cannot claim bytes that were never written, whatever the reason. Requiring a
+    recorded create-only absence as well was too strict: withdrawal leaves no such
+    record, so deleting a managed file before withdrawing it could never apply.
     """
     live = {unit.path.original for unit in plan.next_lock.artifacts}
-    absent = {absence.path.original for absence in plan.next_lock.create_only_absences}
     return frozenset(
         action.target
         for action in plan.actions
         if action.kind is ActionKind.NOOP
         and action.after_digest is None
-        and action.target in absent
         and action.target not in live
     )
 
