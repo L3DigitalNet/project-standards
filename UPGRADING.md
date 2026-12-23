@@ -410,7 +410,7 @@ Both add support for the opt-in setting described next.
 This is opt-in, and nothing changes until you set it. From the first release after 5.30.0, `instruction_files = "agents-md"` in the `[project_standards]` header sends every managed instruction block to `AGENTS.md` and stops contributing to `CLAUDE.md`. Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.md` exists.
 
 - Update `project-standards` everywhere the repository is reconciled or validated first. The key needs `schema_version = "1.2"`, which older releases reject.
-- If you pin Agent Handoff or GitHub Workflow, move to 1.19 and 1.12 or later.
+- If you pin Agent Handoff or GitHub Workflow, move to 1.19 and 1.12 or later first. An older pin makes `reconcile --apply` fail with `CP-VERIFY` after it has written the files; raising the pin and applying again completes the change.
 - Text of your own in `CLAUDE.md` blocks the change with `CP-INSTRUCTION-FILE-SHADOWED` until you move it.
 
 [The usage guide](docs/usage.md#use-agentsmd-as-the-only-instruction-file) has the steps.
