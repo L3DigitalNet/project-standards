@@ -122,17 +122,17 @@ User-facing CLI usage documentation — help text, the canonical usage reference
 
 Repository-local project knowledge and bounded session continuity for coding agents. Agent Handoff creates consumer-owned status, task, and lifetime-routed knowledge under `docs/`; installs a repo-local `agent-handoff` skill; optionally registers one shared SessionStart hook for Claude Code and Codex; and validates layout, drift, provenance, document budgets, and credential references without owning workstation-global state.
 
-- **Standard:** [`standards/agent-handoff/versions/1.18/README.md`](standards/agent-handoff/versions/1.18/README.md)
-- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.18/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
-- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.18/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.18/resources/legacy-migration.md)
+- **Standard:** [`standards/agent-handoff/versions/1.19/README.md`](standards/agent-handoff/versions/1.19/README.md)
+- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.19/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
+- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.19/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.19/resources/legacy-migration.md)
 
 ### GitHub Workflow Standard
 
 GitHub work discipline for organization-owned repositories: typed issue contracts, field vocabulary, pull-request evidence, review expectations, and an attention-first operator summary. The package installs a mandatory repo-local `github-workflow` skill that keeps judgment with the agent, plus `gh-workflow` — a committed, reproducibly built static `linux/amd64` Go binary whose ten subcommands audit the organization schema, render operator summaries and creation receipts, apply validated issue mutations, and admit pull requests. Every subcommand reads the consumer's repository and writes none of it: 1.5 removed the `ledger` subcommand that generated `docs/GH-WORKFLOWS.md`, and a repository upgrading from 1.4 or earlier deletes that now-unowned file itself. The organization schema itself is skill-audited and human-applied; the tool never creates or retires an issue type, field, or value.
 
-- **Standard:** [`standards/github-workflow/versions/1.11/README.md`](standards/github-workflow/versions/1.11/README.md)
-- **Skill:** [`skills/github-workflow/`](standards/github-workflow/versions/1.11/skills/github-workflow/) — installed repo-local at `.agents/skills/github-workflow/` and `.claude/skills/github-workflow/`, with the tool at `bin/gh-workflow`.
-- **Adopt:** [`adopt.md`](standards/github-workflow/versions/1.11/adopt.md)
+- **Standard:** [`standards/github-workflow/versions/1.12/README.md`](standards/github-workflow/versions/1.12/README.md)
+- **Skill:** [`skills/github-workflow/`](standards/github-workflow/versions/1.12/skills/github-workflow/) — installed repo-local at `.agents/skills/github-workflow/` and `.claude/skills/github-workflow/`, with the tool at `bin/gh-workflow`.
+- **Adopt:** [`adopt.md`](standards/github-workflow/versions/1.12/adopt.md)
 
 ### Project Toolbox Standard
 
@@ -196,8 +196,8 @@ The path must be one exact repo-relative, non-glob path with exclusive whole-fil
 | Markdown Tooling | `1.17` | [`standards/markdown-tooling/versions/1.17/adopt.md`](standards/markdown-tooling/versions/1.17/adopt.md) |
 | Project Specification | `1.12` | [`standards/project-spec/versions/1.12/adopt.md`](standards/project-spec/versions/1.12/adopt.md) |
 | CLI Documentation | `1.7` | [`standards/cli-documentation/versions/1.7/adopt.md`](standards/cli-documentation/versions/1.7/adopt.md) |
-| Agent Handoff | `1.18` | [`standards/agent-handoff/versions/1.18/adopt.md`](standards/agent-handoff/versions/1.18/adopt.md) |
-| GitHub Workflow | `1.11` | [`standards/github-workflow/versions/1.11/adopt.md`](standards/github-workflow/versions/1.11/adopt.md) |
+| Agent Handoff | `1.19` | [`standards/agent-handoff/versions/1.19/adopt.md`](standards/agent-handoff/versions/1.19/adopt.md) |
+| GitHub Workflow | `1.12` | [`standards/github-workflow/versions/1.12/adopt.md`](standards/github-workflow/versions/1.12/adopt.md) |
 | Project Toolbox | `1.1` | [`standards/project-toolbox/versions/1.1/adopt.md`](standards/project-toolbox/versions/1.1/adopt.md) |
 
 For a V4 repository, do not create `.standards/` separately. Preview the complete migration, resolve every ambiguity, then apply the same command explicitly:

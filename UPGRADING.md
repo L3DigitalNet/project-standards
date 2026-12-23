@@ -6,7 +6,7 @@ description: 'Step-by-step runbook for migrating a consuming repository from pro
 doc_type: 'runbook'
 status: 'active'
 created: '2026-07-05'
-updated: '2026-12-13'
+updated: '2026-12-23'
 tags:
   - 'migration'
   - 'upgrade'
@@ -394,6 +394,16 @@ Each paragraph below is one package successor. A repository on a retained predec
 **Python Tooling 1.18 → 1.19 aligns the local gate with CI on one pytest selection.** The managed `markers` key now always registers `performance`, and `scripts/check.py`, the VS Code `check` task, and the agent-instructions gate run `pytest -m 'not performance'`, matching the rendered `check.yml` (project-standards issue [#274](https://github.com/L3DigitalNet/project-standards/issues/274)). Reconciling rewrites those units and needs no migration edge; a repository that already declares a `performance` marker keeps its own line as written. **Three consequences to check.** Performance-marked tests leave the main local gate and run only in the optional CI lane or with `uv run pytest -m performance`. A suite that contains only performance tests now exits `5`, because the gate needs at least one test without that marker. And with `ci.performance = false` those tests run in neither managed gate, so enable the lane or run them yourself. Separately, the `PT-DECLARED-ROOT-MISSING` hint no longer implies that an empty test root passes: it clears the warning, but the gate still needs one collected test (project-standards issue [#277](https://github.com/L3DigitalNet/project-standards/issues/277)).
 
 **GitHub Workflow 1.10 → 1.11 corrects `gh-workflow` admission, required-check, disposition, and relayed-text behavior, and some corrections fail a command or block a merge that 1.10 passed.** The binary is rebuilt on go1.26.12, clearing the 14 standard-library vulnerabilities of the 1.10 build. Refreshing rewrites the skill, its references, and both binary copies; the rendered `policy.toml` moves by `package_version` only, and no option changes. `admission` now admits the topic commits a `PR #N` merge commit landed (project-standards issue [#275](https://github.com/L3DigitalNet/project-standards/issues/275)), so a floor you advanced past such a merge can move back, and it states that `admission_floor` is an exclusive lower bound (issue [#273](https://github.com/L3DigitalNet/project-standards/issues/273)). **Check before the first run:** `admission --branch` refuses a revision expression such as `main~1..main` (`GHW-ADMISSION-BRANCH-INVALID`) and a shallow checkout (`GHW-ADMISSION-SHALLOW`), so a CI job on `actions/checkout`'s default depth needs `fetch-depth: 0`; a repeated `PR #N` trailer, and online a pull request merged into an ungoverned branch or a GitHub answer about a different pull request, are new findings. The Merge gate now blocks on a failing commit status that shares a required check's name, on `workflow_dispatch`-only evidence, and on a non-success run it cannot classify (`GHW-PR-MERGE-CHECK-AMBIGUOUS`), and a 404 or incomplete evidence read exits 3 instead of reading as no evidence (issue [#261](https://github.com/L3DigitalNet/project-standards/issues/261)). A `Final-Disposition:` comment counts only as its first two lines (issue [#264](https://github.com/L3DigitalNet/project-standards/issues/264)). An issue whose state, Issue Type, or field values carry control characters or exceed their display budget makes `check --issue`, `close`, `reopen`, `merge`, `land`, and `close --pr` exit 3 until the value is corrected on GitHub (issue [#265](https://github.com/L3DigitalNet/project-standards/issues/265)). The package README records the residuals accepted for single-operator, personal-token use (issue [#254](https://github.com/L3DigitalNet/project-standards/issues/254)).
+
+### What the first release after 5.30.0 rewrites on refresh: Agent Handoff 1.19 and GitHub Workflow 1.12
+
+Neither cut adds an option, and there is nothing to decide.
+
+**Agent Handoff 1.18 → 1.19** replaces the installed `session-start` launcher, whose version stamp changed. The injected session context is identical to 1.18.
+
+**GitHub Workflow 1.11 → 1.12** rewrites the managed instruction block, which now names `land` and no longer states a wrong subcommand count (project-standards issue [#299](https://github.com/L3DigitalNet/project-standards/issues/299)), and replaces both installed copies of `SKILL.md` and the `gh-workflow` binary.
+
+Both add support for the opt-in setting described next.
 
 ### Moving to `AGENTS.md` as the only instruction file
 

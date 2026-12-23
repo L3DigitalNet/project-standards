@@ -6,7 +6,7 @@ description: 'Notable changes to the project-standards repository.'
 doc_type: 'log'
 status: 'active'
 created: '2026-06-02'
-updated: '2026-12-13'
+updated: '2026-12-23'
 reviewed: '2026-07-27'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -40,6 +40,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Added
 
 - `instruction_files = "agents-md"` in the `[project_standards]` header of `.standards/config.toml` makes `AGENTS.md` the only file that receives managed instruction blocks, for repositories where every harness reads it. The default, `per-harness`, is today's behavior, and existing lock digests do not move. The key needs config `schema_version = "1.2"`. Reconcile deletes a `CLAUDE.md` that held only managed blocks and refuses the plan with `CP-INSTRUCTION-FILE-SHADOWED` while other text in `CLAUDE.md`, or a `.claude/CLAUDE.md`, would make Claude Code ignore `AGENTS.md`. See [ADR 0032](docs/adr/adr-0032-repository-level-instruction-file-target.md) and [the usage guide](docs/usage.md#use-agentsmd-as-the-only-instruction-file).
+- `Agent Handoff 1.19` and `GitHub Workflow 1.12` support that setting. Their validators expect the managed block in `AGENTS.md` for every harness when it is set, and report a block left in `CLAUDE.md` as `AH-PROFILE-DRIFT` or `GHW-PROFILE-DRIFT`. Without the setting they validate as before. Both binaries are relinked from unchanged source to carry their version stamps.
 
 ### Security
 
@@ -47,6 +48,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Fixed
 
+- **`GitHub Workflow 1.12`'s managed block names every `gh-workflow` subcommand** ([#299](https://github.com/L3DigitalNet/project-standards/issues/299)). The 1.11 block said "All ten accept `--output human|json`" and never mentioned `land`, while the skill said twelve. The block now names `land` in its merge row, neither text carries a count, and a test compares the block, the skill, and the binary's help for whichever version is the catalog default.
 - `scripts/verify.sh` runs `npm audit --package-lock-only` in its statics lane, the audit the hosted Check gates on before its tests. The local battery could previously pass on a commit the hosted Check then rejected.
 - `reconcile --apply` converges when a managed file was deleted by hand and its declarations were then withdrawn. Files holding managed sections (Markdown, JSON, JSONC, TOML, YAML, EditorConfig) stopped with `removal scope is not present` and exit 2; wholly managed files stopped with `CP-VERIFY`. Neither could be cleared without restoring the file. Reconcile now leaves the path absent and drops its lock records.
 - A Markdown Tooling 1.17 test that selects a Prettier release past a different local install no longer requires a warm npm cache. It passed on developer machines and failed `ENOTCACHED` on a clean hosted runner; it now prefers the cache and reaches the registry only on a miss. The package payload is unchanged.

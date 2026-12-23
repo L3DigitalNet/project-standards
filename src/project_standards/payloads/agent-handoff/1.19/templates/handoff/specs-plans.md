@@ -1,0 +1,1 @@
+../../../../../../../standards/agent-handoff/versions/1.19/templates/handoff/specs-plans.md
