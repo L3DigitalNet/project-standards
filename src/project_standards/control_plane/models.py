@@ -85,10 +85,20 @@ class ControlRole(StrEnum):
     PRODUCER = "producer"
 
 
-class ControlHeader(StrictModel):
-    """Consumer-owned schema, catalog-major intent, and repository role."""
+# One repository-wide choice rather than an option on each package (ADR 0032):
+# Claude Code ignores AGENTS.md wherever a CLAUDE.md exists, so a single package
+# left on the old target would hide every other package's instructions from it.
+class InstructionFiles(StrEnum):
+    """Name the root instruction files that receive managed blocks."""
 
-    schema_version: Literal["1.0", "1.1"]
+    PER_HARNESS = "per-harness"
+    AGENTS_MD = "agents-md"
+
+
+class ControlHeader(StrictModel):
+    """Consumer-owned schema, catalog-major intent, and repository-wide choices."""
+
+    schema_version: Literal["1.0", "1.1", "1.2"]
     catalog: CatalogMajor
     # Excluded from serialization on purpose. `config_digest` hashes this model's
     # dump, so a serialized role would move every existing consumer's lock digest
@@ -96,13 +106,22 @@ class ControlHeader(StrictModel):
     # role is a local statement about who owns the installed catalog, not applied
     # state, so it stays out of every digest basis.
     role: ControlRole = Field(default=ControlRole.CONSUMER, exclude=True)
+    # Unlike `role` this IS desired state, so a chosen value must move the config
+    # digest. Only the default is left out, which keeps every existing consumer's
+    # lock digest where it was before the key existed.
+    instruction_files: InstructionFiles = Field(
+        default=InstructionFiles.PER_HARNESS,
+        exclude_if=lambda value: value is InstructionFiles.PER_HARNESS,
+    )
 
     @model_validator(mode="after")
-    def _role_requires_its_own_schema_version(self) -> ControlHeader:
-        # The default keeps 1.0 headers valid unchanged; writing the key is what
-        # 1.1 introduces, so an explicit `role = "consumer"` is gated too.
+    def _keys_require_their_own_schema_version(self) -> ControlHeader:
+        # The defaults keep older headers valid unchanged; writing a key is what
+        # its schema version introduces, so an explicit default is gated too.
         if self.schema_version == "1.0" and "role" in self.model_fields_set:
             raise ValueError("role requires config schema_version 1.1")
+        if self.schema_version != "1.2" and "instruction_files" in self.model_fields_set:
+            raise ValueError("instruction_files requires config schema_version 1.2")
         return self
 
 

@@ -2,12 +2,16 @@
   "$defs": {
     "ControlHeader": {
       "additionalProperties": false,
-      "description": "Consumer-owned schema, catalog-major intent, and repository role.",
+      "description": "Consumer-owned schema, catalog-major intent, and repository-wide choices.",
       "properties": {
         "catalog": {
           "pattern": "^[1-9][0-9]*$",
           "title": "Catalog",
           "type": "string"
+        },
+        "instruction_files": {
+          "$ref": "#/$defs/InstructionFiles",
+          "default": "per-harness"
         },
         "role": {
           "$ref": "#/$defs/ControlRole",
@@ -16,7 +20,8 @@
         "schema_version": {
           "enum": [
             "1.0",
-            "1.1"
+            "1.1",
+            "1.2"
           ],
           "title": "Schema Version",
           "type": "string"
@@ -63,6 +68,15 @@
       ],
       "title": "DesiredPackage",
       "type": "object"
+    },
+    "InstructionFiles": {
+      "description": "Name the root instruction files that receive managed blocks.",
+      "enum": [
+        "per-harness",
+        "agents-md"
+      ],
+      "title": "InstructionFiles",
+      "type": "string"
     },
     "JsonScalar": {
       "anyOf": [

@@ -59,6 +59,7 @@ from project_standards.control_plane.command_resolution import (
     managed_markdown_unit_snapshot,
     managed_unit_snapshot,
 )
+from project_standards.control_plane.models import InstructionFiles
 from project_standards.control_plane.planner import ReconciliationPlan
 from project_standards.control_plane.providers import read_locked_input_bytes
 from project_standards.control_plane.snapshot import RepositorySnapshot, SnapshotEntry
@@ -509,6 +510,24 @@ def _walk_handoff_paths(selected: SelectedCommandPackage) -> tuple[str, ...]:
     return tuple(sorted(discovered, key=str.encode))
 
 
+def _instruction_files_input(instruction_files: InstructionFiles) -> JsonObject:
+    """Tell validators which root file holds managed blocks, when it is not the default.
+
+    Absent in the default mode on purpose: retained payload versions predate the
+    key, and their provider input must stay exactly what they were released against.
+    """
+    if instruction_files is InstructionFiles.PER_HARNESS:
+        return {}
+    return {"instruction_files": instruction_files.value}
+
+
+def _selected_instruction_files(selected: SelectedCommandPackage) -> InstructionFiles:
+    config = selected.state.config
+    if config is None:
+        return InstructionFiles.PER_HARNESS
+    return config.project_standards.instruction_files
+
+
 def _handoff_input(selected: SelectedCommandPackage) -> JsonObject:
     """Build the path-keyed handoff snapshot map plus its managed-unit facts.
 
@@ -539,6 +558,7 @@ def _handoff_input(selected: SelectedCommandPackage) -> JsonObject:
         snapshots.update(capture_command_snapshot(selected.repo, missing))
     snapshots["managed_units"] = managed_unit_snapshot(selected.lock, "agent-handoff")
     snapshots["managed_markdown_units"] = managed_markdown_unit_snapshot(selected.lock)
+    snapshots.update(_instruction_files_input(_selected_instruction_files(selected)))
     return snapshots
 
 
@@ -565,6 +585,7 @@ def _gh_workflow_input(selected: SelectedCommandPackage) -> JsonObject:
     """
     snapshots = capture_command_snapshot(selected.repo, _declared_target_paths(selected))
     snapshots["managed_units"] = managed_unit_snapshot(selected.lock, "github-workflow")
+    snapshots.update(_instruction_files_input(_selected_instruction_files(selected)))
     return snapshots
 
 
@@ -617,6 +638,7 @@ def _verification_input(
         for item in plan.next_lock.artifacts
         if standard_id in item.owners
     ]
+    result.update(_instruction_files_input(plan.instruction_files))
     return result
 
 
