@@ -1,8 +1,8 @@
 [project_standards]
 schema_version = "1.1"
 catalog = "5"
-release = "5.30.0"
-catalog_digest = "sha256:0c0d4158bf124b9cfcd06899483f7cdeb87027bb5027de9057d22ddf1055211e"
+release = "5.31.0"
+catalog_digest = "sha256:d4e34c6937756a8515ee30ecf7f7a7b5af13e49c06584b7fba1e8adea34396d8"
 config_digest = "sha256:66212b5cbcc58392091971be9eaea61f5711e5a90c483413a8625e019aa5258c"
 
 [standards.adr]
@@ -14,9 +14,9 @@ effective_config_digest = "sha256:9738d53d42ac9c6ac8ed6afa8bd6ae817100080d9dadaf
 
 [standards.agent-handoff]
 requested = "latest"
-resolved = "1.18"
+resolved = "1.19"
 selection = "stable"
-payload_digest = "sha256:8f2d8c736e4e64baf2ec5901d8fd254cd3fe0e799f29e4aa334e6a090e3135c1"
+payload_digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
 effective_config_digest = "sha256:7d8ffcf355d1948151d6988e6b8cb809fcbeae2cc28cd3cd0bcd665563eef80f"
 
 [standards.cli-documentation]
@@ -28,9 +28,9 @@ effective_config_digest = "sha256:0b2b3f5566e54fa67026f602e34e1d2a60833fa5b8b3f4
 
 [standards.github-workflow]
 requested = "latest"
-resolved = "1.11"
+resolved = "1.12"
 selection = "stable"
-payload_digest = "sha256:b613f6c9280b79fee9e996934c45dcf24ce7afe3ed83a318a79b8eee9da1e3d3"
+payload_digest = "sha256:833a0a20e15522db8c2b464ce683655fa831986c822c1f0b20ca32b495536342"
 effective_config_digest = "sha256:9f9aa8ac337ff6ed46875d9b35a0324d8a317a3df9ff942d911e5ca3c62ec859"
 
 [standards.markdown-frontmatter]
@@ -73,11 +73,11 @@ path = ".agents/hooks/agent-handoff/session-start"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:85eaa4090521afce8ad6023c4a65275b434f381080b6c6741ec4e137d3acfb82"
-content_digest = "sha256:85eaa4090521afce8ad6023c4a65275b434f381080b6c6741ec4e137d3acfb82"
+semantic_digest = "sha256:288a6621a16cf96ccd73fe1b48130a3cb8949c54a1c17534c157cbc740f446b2"
+content_digest = "sha256:288a6621a16cf96ccd73fe1b48130a3cb8949c54a1c17534c157cbc740f446b2"
 mode = "0755"
 created_container = true
 
@@ -86,7 +86,7 @@ path = ".agents/skills/agent-handoff/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
@@ -98,7 +98,7 @@ path = ".agents/skills/agent-handoff/agents/openai.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:1b78fb94b81aad4df0bbf149a6d4c47b887fbe31e19818723bde5579ec33413c"
@@ -110,11 +110,11 @@ path = ".agents/skills/github-workflow/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
-content_digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
+semantic_digest = "sha256:4957c2fd6d23250639a0896adaee9927244958d6643a886adf14ecfcbb7b7542"
+content_digest = "sha256:4957c2fd6d23250639a0896adaee9927244958d6643a886adf14ecfcbb7b7542"
 created_container = true
 
 [[artifacts]]
@@ -122,7 +122,7 @@ path = ".agents/skills/github-workflow/agents/openai.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:b4a95c41144530b3694e71ab4662de3031bca3c7ef9b9b7a963a5038003998f1"
@@ -134,11 +134,11 @@ path = ".agents/skills/github-workflow/bin/gh-workflow"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
-content_digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
+semantic_digest = "sha256:69190383ee6b2b12ce8e35de26f14d646aa1f27cb879707db08f6e3b7479f344"
+content_digest = "sha256:69190383ee6b2b12ce8e35de26f14d646aa1f27cb879707db08f6e3b7479f344"
 mode = "0755"
 created_container = true
 
@@ -147,7 +147,7 @@ path = ".agents/skills/github-workflow/references/field-vocabulary.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:4600470727d00ea16c0cde3233175b9aaf830ec3dec57fd1f7bf4b7523b7993c"
@@ -159,7 +159,7 @@ path = ".agents/skills/github-workflow/references/issue-structure.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:1a0d0c7fbcc01a3e9d255e1c1f2cad83d85fc28be6766e758baf66544068f465"
@@ -171,7 +171,7 @@ path = ".agents/skills/github-workflow/references/org-schema.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:b8170049e40fd944a3dd78a8b7ab9d153feda90b6df42445863fae5ece03da99"
@@ -183,7 +183,7 @@ path = ".agents/skills/github-workflow/references/pr-standard.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:18cfe909144fb89c6acc18c4b9b32fb9bd8859c0f9f0269831dbe7a1a066efc6"
@@ -195,7 +195,7 @@ path = ".agents/skills/github-workflow/references/review-checklist.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:95ca943ecfc018b7b07f942b7c452cca1a218fc9a7068a951080d363062a808b"
@@ -207,7 +207,7 @@ path = ".agents/skills/github-workflow/references/summary-format.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:64046d2d820865ffc47a9f9d4d765d29300d95c7dc4eaaad080940c003ef8b3a"
@@ -280,7 +280,7 @@ path = ".claude/settings.json"
 adapter = "jsonc"
 scope = "keyed-set:/hooks/SessionStart#matcher=startup|resume|clear|compact"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:86c0a62eb0efcfc7dd62b639b088f79629886f867c567a6e2eaf18b9062ff736"
@@ -292,7 +292,7 @@ path = ".claude/skills/agent-handoff/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
@@ -304,11 +304,11 @@ path = ".claude/skills/github-workflow/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
-content_digest = "sha256:f54550ea6a2413a224b2cdb054a96386fa54548ba74db5157b999ab08afae98f"
+semantic_digest = "sha256:4957c2fd6d23250639a0896adaee9927244958d6643a886adf14ecfcbb7b7542"
+content_digest = "sha256:4957c2fd6d23250639a0896adaee9927244958d6643a886adf14ecfcbb7b7542"
 created_container = false
 
 [[artifacts]]
@@ -316,11 +316,11 @@ path = ".claude/skills/github-workflow/bin/gh-workflow"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
-content_digest = "sha256:ce462622c20a0e9349a2ff7722611e3174554bac2079c4049cc3f8df52c2d996"
+semantic_digest = "sha256:69190383ee6b2b12ce8e35de26f14d646aa1f27cb879707db08f6e3b7479f344"
+content_digest = "sha256:69190383ee6b2b12ce8e35de26f14d646aa1f27cb879707db08f6e3b7479f344"
 mode = "0755"
 created_container = false
 
@@ -329,7 +329,7 @@ path = ".claude/skills/github-workflow/references/field-vocabulary.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:4600470727d00ea16c0cde3233175b9aaf830ec3dec57fd1f7bf4b7523b7993c"
@@ -341,7 +341,7 @@ path = ".claude/skills/github-workflow/references/issue-structure.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:1a0d0c7fbcc01a3e9d255e1c1f2cad83d85fc28be6766e758baf66544068f465"
@@ -353,7 +353,7 @@ path = ".claude/skills/github-workflow/references/org-schema.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:b8170049e40fd944a3dd78a8b7ab9d153feda90b6df42445863fae5ece03da99"
@@ -365,7 +365,7 @@ path = ".claude/skills/github-workflow/references/pr-standard.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:18cfe909144fb89c6acc18c4b9b32fb9bd8859c0f9f0269831dbe7a1a066efc6"
@@ -377,7 +377,7 @@ path = ".claude/skills/github-workflow/references/review-checklist.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:95ca943ecfc018b7b07f942b7c452cca1a218fc9a7068a951080d363062a808b"
@@ -389,7 +389,7 @@ path = ".claude/skills/github-workflow/references/summary-format.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:64046d2d820865ffc47a9f9d4d765d29300d95c7dc4eaaad080940c003ef8b3a"
@@ -438,7 +438,7 @@ path = ".codex/config.toml"
 adapter = "toml"
 scope = "keyed-set:/hooks/SessionStart#matcher=startup|resume|clear|compact"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b730710515d57f945b9541a89d2ee3c2482a37b4f1781c09fa6b9763ce6bef05"
@@ -783,7 +783,7 @@ path = ".standards/packages/agent-handoff/policy.toml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:ca67fa9232375073d9dec834af6053057f31069ca83054e61948d2738a6e3e92"
@@ -795,11 +795,11 @@ path = ".standards/packages/github-workflow/policy.toml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:84c1c46831f2efad1c3749a9c428d440372e64f9a86e9169204dbd2a92cfcc7f"
-content_digest = "sha256:84c1c46831f2efad1c3749a9c428d440372e64f9a86e9169204dbd2a92cfcc7f"
+semantic_digest = "sha256:a70a68d8e355e913c9e69963d507bcc2bc50efce06e41ee0b19b65fbc2fe9074"
+content_digest = "sha256:a70a68d8e355e913c9e69963d507bcc2bc50efce06e41ee0b19b65fbc2fe9074"
 created_container = true
 
 [[artifacts]]
@@ -1253,7 +1253,7 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:agent-handoff"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:632f927e3f1b4e9b02ab5d86cfbd4d802fe8079db8bfd77f42a63a92fbdb095d"
@@ -1265,11 +1265,11 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:github-workflow"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:1d65608be99e8e69b92d7009532c7c1b841269f5307f73f9faf2d45c1ed5fb13"
-content_digest = "sha256:1d65608be99e8e69b92d7009532c7c1b841269f5307f73f9faf2d45c1ed5fb13"
+semantic_digest = "sha256:69296c411696e6af0cc290930d8a6008525ad4721751cdb81fbd3564279123cd"
+content_digest = "sha256:69296c411696e6af0cc290930d8a6008525ad4721751cdb81fbd3564279123cd"
 created_container = false
 
 [[artifacts]]
@@ -1313,7 +1313,7 @@ path = "CLAUDE.md"
 adapter = "markdown-block"
 scope = "block:agent-handoff"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:632f927e3f1b4e9b02ab5d86cfbd4d802fe8079db8bfd77f42a63a92fbdb095d"
@@ -1325,11 +1325,11 @@ path = "CLAUDE.md"
 adapter = "markdown-block"
 scope = "block:github-workflow"
 owners = ["github-workflow"]
-versions = { github-workflow = "1.11" }
+versions = { github-workflow = "1.12" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:1d65608be99e8e69b92d7009532c7c1b841269f5307f73f9faf2d45c1ed5fb13"
-content_digest = "sha256:1d65608be99e8e69b92d7009532c7c1b841269f5307f73f9faf2d45c1ed5fb13"
+semantic_digest = "sha256:69296c411696e6af0cc290930d8a6008525ad4721751cdb81fbd3564279123cd"
+content_digest = "sha256:69296c411696e6af0cc290930d8a6008525ad4721751cdb81fbd3564279123cd"
 created_container = false
 
 [[artifacts]]
@@ -1373,7 +1373,7 @@ path = "docs/STATUS.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:9fdf203c0676749cb86cc125891c4a2370fd763d6b7524e8a7fc9b822c2dfc2b"
@@ -1385,7 +1385,7 @@ path = "docs/TODO.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:6c48a00a7f5d9a067b4a2afa6dd935b80188088ac5fb8be11a4e5c04ff0a9ea3"
@@ -1409,7 +1409,7 @@ path = "docs/handoff/architecture.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:7171be6b164ff146eeea45a290e1fac14325e6749bc1e58b46fea1ae01f84865"
@@ -1421,7 +1421,7 @@ path = "docs/handoff/bugs/.gitkeep"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
@@ -1433,7 +1433,7 @@ path = "docs/handoff/conventions.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:623e17e93a9a05f3f20aec0cda2e14264973b67653dbd08bd859d94630877494"
@@ -1445,7 +1445,7 @@ path = "docs/handoff/credentials.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:c74a663b902d14e5a28686ff9cbb9a22853f5bc0834de4b18e05415e467f29e8"
@@ -1457,7 +1457,7 @@ path = "docs/handoff/deployed.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:aca21ef703073ed26866875c197c5d7529ae5e5d711f57f5f6618ac329b488cc"
@@ -1469,7 +1469,7 @@ path = "docs/handoff/sessions/.gitkeep"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
@@ -1481,7 +1481,7 @@ path = "docs/handoff/specs-plans.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:bc9bd77c76a636b627df3b51e1921ea3f47527abe133b551eb347a2725bb9405"
@@ -1493,7 +1493,7 @@ path = "docs/handoff/state.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.18" }
+versions = { agent-handoff = "1.19" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:a509f70983a3f770632fd79c513dba072355188a5d90ddcb7f35dbf02cc9cd69"

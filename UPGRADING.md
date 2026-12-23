@@ -30,14 +30,14 @@ The v5 tool keeps a warned fallback for a repository that still has only `.proje
 
 - Upgrade on a branch with a clean, reviewed working tree.
 - Use Python 3.14 or newer.
-- Install or invoke the exact v5 release you intend to pin. For 5.30.0:
+- Install or invoke the exact v5 release you intend to pin. For 5.31.0:
 
   ```bash
-  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.30.0"
+  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.31.0"
   project-standards --version || project-standards --version
   ```
 
-  Confirm that the command reports `project-standards 5.30.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
+  Confirm that the command reports `project-standards 5.31.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
 
 - Preserve `.project-standards.yml`, recognized package locks, and managed artifacts until migration apply succeeds.
 - Review the current package-specific [adoption guide](standards/README.md) for option and output changes.
@@ -395,7 +395,7 @@ Each paragraph below is one package successor. A repository on a retained predec
 
 **GitHub Workflow 1.10 → 1.11 corrects `gh-workflow` admission, required-check, disposition, and relayed-text behavior, and some corrections fail a command or block a merge that 1.10 passed.** The binary is rebuilt on go1.26.12, clearing the 14 standard-library vulnerabilities of the 1.10 build. Refreshing rewrites the skill, its references, and both binary copies; the rendered `policy.toml` moves by `package_version` only, and no option changes. `admission` now admits the topic commits a `PR #N` merge commit landed (project-standards issue [#275](https://github.com/L3DigitalNet/project-standards/issues/275)), so a floor you advanced past such a merge can move back, and it states that `admission_floor` is an exclusive lower bound (issue [#273](https://github.com/L3DigitalNet/project-standards/issues/273)). **Check before the first run:** `admission --branch` refuses a revision expression such as `main~1..main` (`GHW-ADMISSION-BRANCH-INVALID`) and a shallow checkout (`GHW-ADMISSION-SHALLOW`), so a CI job on `actions/checkout`'s default depth needs `fetch-depth: 0`; a repeated `PR #N` trailer, and online a pull request merged into an ungoverned branch or a GitHub answer about a different pull request, are new findings. The Merge gate now blocks on a failing commit status that shares a required check's name, on `workflow_dispatch`-only evidence, and on a non-success run it cannot classify (`GHW-PR-MERGE-CHECK-AMBIGUOUS`), and a 404 or incomplete evidence read exits 3 instead of reading as no evidence (issue [#261](https://github.com/L3DigitalNet/project-standards/issues/261)). A `Final-Disposition:` comment counts only as its first two lines (issue [#264](https://github.com/L3DigitalNet/project-standards/issues/264)). An issue whose state, Issue Type, or field values carry control characters or exceed their display budget makes `check --issue`, `close`, `reopen`, `merge`, `land`, and `close --pr` exit 3 until the value is corrected on GitHub (issue [#265](https://github.com/L3DigitalNet/project-standards/issues/265)). The package README records the residuals accepted for single-operator, personal-token use (issue [#254](https://github.com/L3DigitalNet/project-standards/issues/254)).
 
-### What the first release after 5.30.0 rewrites on refresh: Agent Handoff 1.19 and GitHub Workflow 1.12
+### What the 5.31.0 defaults rewrite on refresh: Agent Handoff 1.19 and GitHub Workflow 1.12
 
 Neither cut adds an option, and there is nothing to decide.
 
@@ -407,7 +407,7 @@ Both add support for the opt-in setting described next.
 
 ### Moving to `AGENTS.md` as the only instruction file
 
-This is opt-in, and nothing changes until you set it. From the first release after 5.30.0, `instruction_files = "agents-md"` in the `[project_standards]` header sends every managed instruction block to `AGENTS.md` and stops contributing to `CLAUDE.md`. Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.md` exists.
+This is opt-in, and nothing changes until you set it. From 5.31.0, `instruction_files = "agents-md"` in the `[project_standards]` header sends every managed instruction block to `AGENTS.md` and stops contributing to `CLAUDE.md`. Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.md` exists.
 
 - Update `project-standards` everywhere the repository is reconciled or validated first. The key needs `schema_version = "1.2"`, which older releases reject.
 - If you pin Agent Handoff or GitHub Workflow, move to 1.19 and 1.12 or later first. An older pin makes `reconcile --apply` fail with `CP-VERIFY` after it has written the files; raising the pin and applying again completes the change.

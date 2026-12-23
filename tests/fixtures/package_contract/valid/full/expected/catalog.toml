@@ -1,8 +1,8 @@
 [project_standards]
 schema_version = "1.0"
 catalog = "5"
-release = "5.30.0"
-digest = "sha256:84f4a187e845eeb9faa7dda7e97cf66c5dea0af8ca64766b28e32665fbc89c93"
+release = "5.31.0"
+digest = "sha256:1cb4d039e8446ab2148f5f1f0c3924944901ac781e687295c26d850a17c04522"
 
 [standards.alpha]
 status = "active"

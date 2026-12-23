@@ -1,8 +1,8 @@
 [project_standards]
 schema_version = "1.0"
 catalog = "5"
-release = "5.30.0"
-digest = "sha256:0c0d4158bf124b9cfcd06899483f7cdeb87027bb5027de9057d22ddf1055211e"
+release = "5.31.0"
+digest = "sha256:d4e34c6937756a8515ee30ecf7f7a7b5af13e49c06584b7fba1e8adea34396d8"
 
 [standards.adr]
 status = "active"
@@ -42,8 +42,8 @@ payload_digest = "sha256:12b9490be7cf3284bfb7f510b03b2cd555ab7c57f0a7628c9f95c65
 
 [standards.agent-handoff]
 status = "active"
-available = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17", "1.18"]
-default = "1.18"
+available = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19"]
+default = "1.19"
 candidates = []
 
 [standards.agent-handoff.versions."1.1"]
@@ -132,9 +132,14 @@ availability = "consumer"
 payload_digest = "sha256:d70b2ef33c5de487f36fba445b33f7bb51196cb2770cd96cb1eff08d558007e8"
 
 [standards.agent-handoff.versions."1.18"]
-channel = "stable"
+channel = "retained"
 availability = "consumer"
 payload_digest = "sha256:8f2d8c736e4e64baf2ec5901d8fd254cd3fe0e799f29e4aa334e6a090e3135c1"
+
+[standards.agent-handoff.versions."1.19"]
+channel = "stable"
+availability = "consumer"
+payload_digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
 
 [standards.cli-documentation]
 status = "active"
@@ -179,8 +184,8 @@ payload_digest = "sha256:6bfdc287c841bb0ef8c54829ecdc47dbbddf672a7514df59645e9ad
 
 [standards.github-workflow]
 status = "active"
-available = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11"]
-default = "1.11"
+available = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12"]
+default = "1.12"
 candidates = []
 
 [standards.github-workflow.versions."1.0"]
@@ -239,9 +244,14 @@ availability = "consumer"
 payload_digest = "sha256:93c2d40b83875ea82f98cec17567c667eca5327e68b81006a661e3cfa4ad2b99"
 
 [standards.github-workflow.versions."1.11"]
-channel = "stable"
+channel = "retained"
 availability = "consumer"
 payload_digest = "sha256:b613f6c9280b79fee9e996934c45dcf24ce7afe3ed83a318a79b8eee9da1e3d3"
+
+[standards.github-workflow.versions."1.12"]
+channel = "stable"
+availability = "consumer"
+payload_digest = "sha256:833a0a20e15522db8c2b464ce683655fa831986c822c1f0b20ca32b495536342"
 
 [standards.markdown-frontmatter]
 status = "active"
