@@ -47,19 +47,22 @@
 - Hosted `Check` on the release commit failed at "Audit Node dependencies" (run `49168017320`).
   - Seven advisories in `markdownlint-cli2` transitive dependencies; lint tooling only, not shipped.
   - Later steps were skipped, so the hosted job gave no test evidence.
-- Fix PRs #297 and #298 are on `testing` (`aafecf84`), unreleased.
-  - `package.json` overrides for four packages; `npm audit --package-lock-only` added to the `verify.sh` statics lane.
-  - #298: a Markdown Tooling 1.17 test needed a warm npm cache and failed `ENOTCACHED` on a hosted dispatch (run `49170904723`).
-  - Hosted `Check` on `testing` `aafecf84` (run `49173359763`): green on every step, compatibility and performance included.
-  - `main` stays red until a later release moves it.
-- 2026-12-23, on `testing` and unreleased: a repository can keep `AGENTS.md` as its only instruction file.
-  - `instruction_files = "agents-md"` at config `schema_version = "1.2"` (#301, ADR 0032); the default is unchanged.
+- 5.31.0 is published (2026-12-23, MINOR): release commit `c95b507b` on `main`, signed `v5.31.0` and re-pointed `v5` tags (GOODSIG).
+  - GitHub release is Latest; details in `docs/handoff/deployed.md`.
+  - `instruction_files = "agents-md"` at config `schema_version = "1.2"` keeps `AGENTS.md` as the only instruction file (#301, ADR 0032); the default is unchanged.
   - Agent Handoff 1.19 and GitHub Workflow 1.12 validate that mode; 1.12 also closes #299 (#302).
   - #300: `reconcile` converges when a managed file was deleted before its declaration was withdrawn.
-  - Gate at `5b0c8c23`: ordinary 5,930 passed, 4 failed; the four pass after a rehearsed release reconcile.
-  - Statics, compatibility and performance were green at `83e18a84`; hosted `Check` was not run on these commits.
+  - #297 and #298 clear the `npm audit` advisories and a cold-cache test failure that left 5.30.0's hosted `Check` red.
+- Full battery on `c95b507b`: exit 0, every lane green, 29:37 total.
+  - Lanes: statics 1:39, ordinary 11:45, compatibility 14:44, performance 1:26.
+  - Ordinary 5,934 passed, compatibility 129, performance 5, coverage 90%. `check-release --baseline v5.30.0`: minor, no findings.
+  - Raising the ordinary lane from 16 to 24 workers did not shorten the run (5.30.0 took 25:54).
+  - Hosted CI on `c95b507b`: all eight workflows green; `Check` (run `51449703604`) took 1:48, 1:09 of it compatibility.
+- `agent-configs` runs on the `agents-md` setting since 2026-12-23 (its PR #172); a real Claude Code session loads `AGENTS.md` once. No other repository has switched.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
-- Consumer-pin rollout has not started for 5.28.0, 5.29.0 or 5.30.0; `@v5` trackers inherit automatically.
+- All 21 consumer repositories on the workstation moved to 5.31.0 on 2026-12-23.
+  - `scripts` and `doc-proc-scripts` carry it on `dev`; their `main` branches have diverged and wait for the owner.
+  - Dependency findings left open there: Pillow (robotics), yanked crates (fuzzy-dedupe), several packages (doc-proc-scripts).
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

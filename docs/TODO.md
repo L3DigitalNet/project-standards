@@ -54,10 +54,15 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 ### Maintenance
 
-- [ ] After the next release: finish the move to `AGENTS.md` as the only instruction file.
+- [ ] Owner: decide when to switch this repository to `instruction_files = "agents-md"` (released in v5.31.0).
 
-  Remove the "One exception remains" paragraph from `agent-configs` `global/AGENTS.md`, and tell the `agent-configs`
-  session the setting name and release version; its pilot and rollout are queued in that repository's `docs/TODO.md`.
+  The `agent-configs` pilot landed 2026-12-23 (its PR #172). The rollout to other repositories needs the owner's
+  approval. The procedure is in `docs/usage.md` under "Use `AGENTS.md` as the only instruction file".
+
+- [ ] Add two pilot findings to that `docs/usage.md` section (needs a PR).
+
+  First search the repository for code that reads the root `CLAUDE.md`. Where CLI Documentation is enabled, run
+  `reconcile --apply` again after editing the usage index, or `--check` reports drift.
 
 - [ ] Provide total-count truncation evidence for array-shaped list endpoints (security finding 4, deferred
   beyond NFR-007's server-misbehavior precondition).
@@ -79,11 +84,11 @@ This document is the user-visible and agent-visible work queue for the repo-loca
   brief at `docs/design/adr-conformance/2026-08-05-adr-mechanical-guardrails-v5.17-feature-proposal.md` is preserved
   as historical input, but a formal specification still needs owner decisions and current-state re-derivation.
 
-- [ ] Owner: decide when to release `testing`. It is a minor release: #301 adds a config key and #302 cuts two packages.
+- [ ] Owner: review the `mcp==2.2.0` pin move (#295) and direct #294.
 
-  It also turns hosted `Check` on `main` green (#297, #298). Also open: review the `mcp==2.2.0` pin move (#295), start consumer-pin rollout, and direct #294 (MCP catalog grows about 1.7 KB per retained version).
+  #294: the MCP catalog grows about 1.7 KB per retained version.
 
-- [ ] Fill the v5.30.0 row of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
+- [ ] Fill the v5.30.0 and v5.31.0 rows of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
 
   Owner question for the same PR: dispatch hosted `Check` on `testing` before R9? It alone runs on a cold npm cache.
 
