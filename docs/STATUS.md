@@ -6,10 +6,6 @@
   signed `v5.29.0` and re-pointed `v5` tags are live, both `GOODSIG`, and all eight hosted checks on that commit
   concluded `success` (Validate project standards, Validate Specs, Format, Lint Markdown, Validate standards graph,
   Go, Dependency graph, Check).
-- 5.28.0 (backfilled here, never previously recorded) shipped python-tooling 1.18, markdown-tooling 1.16, and
-  github-workflow 1.9 with the ADR 0031 four-class admission model; release commit `25e0094a`, GOODSIG, Latest at
-  the time; closed [#203](https://github.com/L3DigitalNet/project-standards/issues/203) and
-  [#218](https://github.com/L3DigitalNet/project-standards/issues/218). Full details in `docs/handoff/deployed.md`.
 - 5.29.0 is an efficiency/hardening train, no new payload capability: agent-handoff 1.17
   ([#235](https://github.com/L3DigitalNet/project-standards/issues/235),
   [#229](https://github.com/L3DigitalNet/project-standards/issues/229)), github-workflow 1.10
@@ -58,11 +54,14 @@
   - Ordinary 5,934 passed, compatibility 129, performance 5, coverage 90%. `check-release --baseline v5.30.0`: minor, no findings.
   - Raising the ordinary lane from 16 to 24 workers did not shorten the run (5.30.0 took 25:54).
   - Hosted CI on `c95b507b`: all eight workflows green; `Check` (run `51449703604`) took 1:48, 1:09 of it compatibility.
-- `agent-configs` runs on the `agents-md` setting since 2026-12-23 (its PR #172); a real Claude Code session loads `AGENTS.md` once. No other repository has switched.
+- `AGENTS.md` is the only instruction file since 2026-12-23 here (#304, `bb911148`) and in 20 consumer repositories.
+  - A real Claude Code session in each switched repository listed `AGENTS.md` as its instruction file.
+  - `apify-actors` keeps the default setting; it never had a `CLAUDE.md`.
+  - `ClaudeCodeStatusLine`, `l3digital`, `l3digital-assets` and `rexec` do not use these standards and keep theirs.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
 - All 21 consumer repositories on the workstation moved to 5.31.0 on 2026-12-23.
-  - `scripts` and `doc-proc-scripts` carry it on `dev`; their `main` branches have diverged and wait for the owner.
-  - Dependency findings left open there: Pillow (robotics), yanked crates (fuzzy-dedupe), several packages (doc-proc-scripts).
+  - `scripts` and `doc-proc-scripts` carry it on `dev`; their `main` branches wait for the owner's go-ahead.
+  - One dependency finding is open there: Pillow in robotics, CVE-2026-137940, without a fixed release.
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

@@ -54,29 +54,17 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 ### Maintenance
 
-- [ ] Owner: decide when to switch this repository to `instruction_files = "agents-md"` (released in v5.31.0).
-
-  The `agent-configs` pilot landed 2026-12-23 (its PR #172). The rollout to other repositories needs the owner's
-  approval. The procedure is in `docs/usage.md` under "Use `AGENTS.md` as the only instruction file".
-
-- [ ] Add two pilot findings to that `docs/usage.md` section (needs a PR).
-
-  First search the repository for code that reads the root `CLAUDE.md`. Where CLI Documentation is enabled, run
-  `reconcile --apply` again after editing the usage index, or `--check` reports drift.
-
 - [ ] Provide total-count truncation evidence for array-shaped list endpoints (security finding 4, deferred
   beyond NFR-007's server-misbehavior precondition).
 
 - [ ] Owner: disposition of #191. The post-1.10 re-measurement landed in #289 and answers SPEC-GHW1 OQ-004 in
   part; the issue stays open because its comparable-window criterion is not met. Close or re-scope it.
 
-- [ ] Owner: decide whether to trim `AGENTS.md` and `CLAUDE.md`, which exceed their agent-handoff byte budgets.
+- [ ] Owner: decide whether to trim `AGENTS.md`, which exceeds its agent-handoff byte budget.
 
-  `handoff-validate` reports `AGENTS.md` 5461 against a 4096 cap and `CLAUDE.md` 4036 against 2048 — warnings, not
-  errors, so nothing is blocked. Both grew again when the PR-admission rule landed (#208), which is the expected
-  cost of stating a non-negotiable precisely. The question is whether the eager budget is still the right size for
-  this repository or whether detail should move to a lazy document; both answers are defensible and it is a
-  judgment call, not a defect.
+  `handoff-validate` reports 15029 bytes against a cap of 4096. It is a warning, so nothing is blocked. The file grew
+  when it took over the text of `CLAUDE.md` (#304). Either the eager budget is wrong for this repository, or detail
+  should move to a document that is read on demand.
 
 - [ ] Owner: resolve SPEC-GSF3 OQ-001, which blocks that plan's T1.
 
