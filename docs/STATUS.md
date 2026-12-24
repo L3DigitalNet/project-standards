@@ -56,12 +56,13 @@
   - Hosted CI on `c95b507b`: all eight workflows green; `Check` (run `51449703604`) took 1:48, 1:09 of it compatibility.
 - `AGENTS.md` is the only instruction file since 2026-12-23 here (#304, `bb911148`) and in 20 consumer repositories.
   - A real Claude Code session in each switched repository listed `AGENTS.md` as its instruction file.
-  - `apify-actors` keeps the default setting; it never had a `CLAUDE.md`.
-  - `ClaudeCodeStatusLine`, `l3digital`, `l3digital-assets` and `rexec` do not use these standards; they switched by hand the same day.
+  - One consumer keeps the default setting; it never had a `CLAUDE.md`.
+  - Four repositories that do not use these standards switched by hand the same day.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
+  - #303: `reconcile --check` names unchanged files when only the lock is stale.
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
 - All 21 consumer repositories on the workstation moved to 5.31.0 on 2026-12-23.
-  - `scripts` and `doc-proc-scripts` carry it on `dev` and `main`; the two branches are level again in both.
-  - One dependency finding is open there: Pillow in robotics, CVE-2026-137940, without a fixed release.
+  - The two consumers with a `dev` branch carry it on `main` as well.
+  - Leftovers live in the consumers' own TODO files: one dependency finding, and one red specification check.
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

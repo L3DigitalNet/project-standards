@@ -62,7 +62,8 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 - [ ] Owner: decide whether to trim `AGENTS.md`, which exceeds its agent-handoff byte budget.
 
-  `handoff-validate` reports 15029 bytes against a cap of 4096. It is a warning, so nothing is blocked. The file grew
+  `handoff-validate` counts 8511 bytes outside the managed blocks against a cap of 4096; the whole file has 15029.
+  It is a warning, so nothing is blocked. The file grew
   when it took over the text of `CLAUDE.md` (#304). Either the eager budget is wrong for this repository, or detail
   should move to a document that is read on demand.
 
