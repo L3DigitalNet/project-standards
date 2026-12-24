@@ -57,11 +57,11 @@
 - `AGENTS.md` is the only instruction file since 2026-12-23 here (#304, `bb911148`) and in 20 consumer repositories.
   - A real Claude Code session in each switched repository listed `AGENTS.md` as its instruction file.
   - `apify-actors` keeps the default setting; it never had a `CLAUDE.md`.
-  - `ClaudeCodeStatusLine`, `l3digital`, `l3digital-assets` and `rexec` do not use these standards and keep theirs.
+  - `ClaudeCodeStatusLine`, `l3digital`, `l3digital-assets` and `rexec` do not use these standards; they switched by hand the same day.
 - Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
 - Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
 - All 21 consumer repositories on the workstation moved to 5.31.0 on 2026-12-23.
-  - `scripts` and `doc-proc-scripts` carry it on `dev`; their `main` branches wait for the owner's go-ahead.
+  - `scripts` and `doc-proc-scripts` carry it on `dev` and `main`; the two branches are level again in both.
   - One dependency finding is open there: Pillow in robotics, CVE-2026-137940, without a fixed release.
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).
