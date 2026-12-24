@@ -457,7 +457,7 @@ Six registries named the Agent Handoff hook; each failed a different gate when 1
 
 **Rule:** use the one schema-1 `.rexec.toml` at the Git root and verify a migration with `rexec config show`, `rexec doctor`, and `rexec setup --check`. The v0.2 client reads no user-level configuration and has no local fallback: run a command directly when it must be local. Run `rexec setup` only when deliberately converging the declared Debian packages and exact tools.
 
-**Gotcha:** `.git` is never synchronized, so commands that inspect history, branches, the index, or `git ls-files` must remain local. This repository's direct `.venv/bin` gate must not set `UV_PROJECT_ENVIRONMENT`; bootstrap excluded `.venv` and `node_modules` remotely after `rexec clean`.
+**Gotcha:** `.git` itself is never synchronized. Since rexec v0.3.0, `[sync] git_context = true` gives the worker a sanitized read-only copy of history, refs, `HEAD` and the index, so `git log` and `git ls-files` work there; commands that change Git state must remain local. This repository's direct `.venv/bin` gate must not set `UV_PROJECT_ENVIRONMENT`; bootstrap excluded `.venv` and `node_modules` remotely after `rexec clean`.
 
 **Why:** v0.2 replaced layered, fallback-capable v0.1 behavior in a hard cut. Treating an explicit rexec run as locally recoverable or Git-complete produces misleading verification evidence.
 

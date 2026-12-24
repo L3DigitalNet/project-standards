@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import posixpath
+import tomllib
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -588,6 +589,17 @@ def _oracle_spec_documents(entries: Sequence[tuple[Path, SnapshotEntry]]) -> Jso
     return {"documents": documents}
 
 
+def _oracle_instruction_files(repo: Path) -> JsonObject:
+    """Read the instruction-file mode from the raw config, present only when set.
+
+    The key must stay absent in the default mode: retained payload versions
+    predate it, and this oracle proves their input is unchanged.
+    """
+    raw = tomllib.loads((repo / ".standards/config.toml").read_text(encoding="utf-8"))
+    mode = raw["project_standards"].get("instruction_files", "per-harness")
+    return {} if mode == "per-harness" else {"instruction_files": mode}
+
+
 def _oracle_handoff_snapshots(selected: SelectedCommandPackage) -> JsonObject:
     """Rebuild the path-keyed handoff snapshot map plus its managed-unit facts."""
     root = selected.repo.resolve(strict=True)
@@ -622,6 +634,7 @@ def _oracle_handoff_snapshots(selected: SelectedCommandPackage) -> JsonObject:
         snapshots.update(capture_command_snapshot(selected.repo, missing))
     snapshots["managed_units"] = managed_unit_snapshot(selected.lock, "agent-handoff")
     snapshots["managed_markdown_units"] = managed_markdown_unit_snapshot(selected.lock)
+    snapshots.update(_oracle_instruction_files(selected.repo))
     return snapshots
 
 
@@ -637,6 +650,7 @@ def _oracle_gh_workflow_snapshots(selected: SelectedCommandPackage) -> JsonObjec
     """
     snapshots = capture_command_snapshot(selected.repo, _GH_WORKFLOW_DECLARED_PATHS)
     snapshots["managed_units"] = managed_unit_snapshot(selected.lock, "github-workflow")
+    snapshots.update(_oracle_instruction_files(selected.repo))
     return snapshots
 
 
@@ -683,6 +697,7 @@ def _oracle_verification_snapshot(
         for item in plan.next_lock.artifacts
         if standard_id in item.owners
     ]
+    result.update(_oracle_instruction_files(repo))
     return result
 
 

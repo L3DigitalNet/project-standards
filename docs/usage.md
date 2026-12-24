@@ -191,14 +191,17 @@ instruction_files = "agents-md"
 
 Claude Code reads `AGENTS.md` natively from 2.1.277, but only where no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` exists in the working directory or above it. To switch an existing repository:
 
-1. Move your own text from `CLAUDE.md` to `AGENTS.md`, outside the managed blocks. Leave the managed blocks in `CLAUDE.md` alone, and delete an `@AGENTS.md` line if there is one.
-2. Set the two keys above. Keep any other key in the header, such as `role`.
-3. Run `project-standards reconcile` and review the plan, then run it with `--apply`. Reconcile removes the blocks from `CLAUDE.md` and deletes the file.
-4. Start a new Claude Code session and check with `/memory` that `AGENTS.md` is listed.
+1. Search the repository for code that reads the root `CLAUDE.md`, such as gate runners, session hooks and tests, and for documents that link to it. Change those in the same commit.
+2. Move your own text from `CLAUDE.md` to `AGENTS.md`, outside the managed blocks. Leave the managed blocks in `CLAUDE.md` alone, and delete an `@AGENTS.md` line if there is one.
+3. Set the two keys above. Keep any other key in the header, such as `role`.
+4. Run `project-standards reconcile` and review the plan, then run it with `--apply`. Reconcile removes the blocks from `CLAUDE.md` and deletes the file.
+5. Start a new Claude Code session and check with `/memory` that `AGENTS.md` is listed.
 
-If text of your own is still in `CLAUDE.md`, or `.claude/CLAUDE.md` exists, the plan stops with `CP-INSTRUCTION-FILE-SHADOWED` and changes nothing. `CLAUDE.local.md` only produces a warning, but it hides `AGENTS.md` for whoever has it. A `CLAUDE.md` in a subdirectory is not checked; it affects sessions started there. Hooks and skills are not affected by this setting.
+If text of your own is still in `CLAUDE.md`, or `.claude/CLAUDE.md` exists, the plan stops with `CP-INSTRUCTION-FILE-SHADOWED` and changes nothing. `CLAUDE.local.md` only produces a warning, but it hides `AGENTS.md` for whoever has it. A `CLAUDE.md` in a subdirectory is not checked, but a session started there does not see the root `AGENTS.md`. Rename such files to `AGENTS.md` too; where Markdown Frontmatter is enabled, add `**/AGENTS.md` to its `exclude` list. Hooks and skills are not affected by this setting.
 
 The setting needs Agent Handoff 1.19 and GitHub Workflow 1.12 or later where those packages are pinned. With an older pin the preview looks normal, but `--apply` writes the files and then fails with `CP-VERIFY`. Raise the pin and run `--apply` again to finish the change.
+
+Where CLI Documentation is enabled, run `reconcile --apply` again after editing the usage index, or `--check` reports drift.
 
 To go back, remove `instruction_files` and reconcile; `CLAUDE.md` is created again with its managed blocks.
 
