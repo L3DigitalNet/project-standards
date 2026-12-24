@@ -46,8 +46,8 @@ def test_managed_markdown_snapshot_spans_all_packages_while_local_units_stay_loc
         "list[JsonObject]", command_resolution.managed_markdown_unit_snapshot(lock)
     )
     assert {(item["target"], item["scope"]) for item in markdown_units} == {
-        (target, f"block:{owner}")
-        for target in ("AGENTS.md", "CLAUDE.md")
+        # This repository sets `instruction_files = "agents-md"`, so no unit targets CLAUDE.md.
+        ("AGENTS.md", f"block:{owner}")
         for owner in (
             "agent-handoff",
             "github-workflow",

@@ -146,7 +146,7 @@ OBSERVABLE: pass 2 reports no mutations; `validate` reports OK over the managed 
 
 **The `.standards/catalog.toml` trap.** If reconcile refuses with `PC-RELEASE-PAYLOAD-MUTATED`, `PC-CATALOG-DIGEST-REPLACED`, `CP-CONTROL-STATE`, or `CP-MODIFIED-MANAGED`, diagnose before treating it as a payload defect: run `packages check-release --root . --baseline $PREV --json`. If it reports only `PC-RELEASE-PROJECTION`, the payloads are clean and some earlier commit rendered `.standards/catalog.toml` mid-train (never do that — the catalog and lock are release-time-only outputs). Recovery is restore-then-reconcile: `git show $PREV:.standards/catalog.toml > .standards/catalog.toml`, then the lock if `CP-CONTROL-STATE` persists, then every other managed file the offending commit touched together, then rerun `make release-reconcile`. Afterward, re-check consumer-owned workflows the restore may have reverted (any family declaring `workflow_ownership = "consumer-owned"` is never re-rendered by reconcile) — a stale pin there is a self-inflicted regression, not part of the recovery.
 
-ROLLBACK: `git checkout -- .standards .agents .claude .github/workflows AGENTS.md CLAUDE.md && git clean -fd`, then re-run R4 from the top (R2/R3 edits are in other files and survive).
+ROLLBACK: `git checkout -- .standards .agents .claude .github/workflows AGENTS.md && git clean -fd`, then re-run R4 from the top (R2/R3 edits are in other files and survive).
 
 ## R5 — re-render the synthetic golden catalog fixture
 

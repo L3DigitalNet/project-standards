@@ -11,8 +11,7 @@ def test_root_readme_names_format_workflow() -> None:
     assert "format.yml" in text  # the Markdown Tooling surface names the new workflow
 
 
-def test_agent_files_do_not_call_prettier_workflowless() -> None:
-    for name in ("CLAUDE.md", "AGENTS.md"):
-        text = (_REPO / name).read_text(encoding="utf-8")
-        assert "Prettier is copy-adopt (no workflow)" not in text
-        assert "Markdown Tooling" in text
+def test_agent_instructions_do_not_call_prettier_workflowless() -> None:
+    text = (_REPO / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Prettier is copy-adopt (no workflow)" not in text
+    assert "Markdown Tooling" in text

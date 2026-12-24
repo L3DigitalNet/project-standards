@@ -1,7 +1,8 @@
 [project_standards]
-schema_version = "1.1"
+schema_version = "1.2"
 role = "producer"
 catalog = "5"
+instruction_files = "agents-md"
 
 [standards.adr]
 enabled = true
