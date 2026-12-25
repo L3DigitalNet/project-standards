@@ -60,7 +60,7 @@ def installed_v5_distribution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> InstalledDistribution:
     installed = tmp_path / "installed/project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     distribution = InstalledDistribution(installed, tool_release="5.2.0")
     monkeypatch.setattr(
         InstalledDistribution,

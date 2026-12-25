@@ -227,7 +227,7 @@ def test_producer_still_asserts_release_policy_once_the_release_advances() -> No
     committed = _catalog("5.0.0", candidates=("2.0",))
     removed = _catalog("5.1.0")
 
-    with pytest.raises(ControlPlaneError, match="PC-RELEASE-PAYLOAD-DELETED"):
+    with pytest.raises(ControlPlaneError, match="PC-CATALOG-VERSION-REMOVED"):
         plan_catalog_refresh(
             committed,
             removed,

@@ -4,19 +4,19 @@ import os
 import shutil
 import subprocess
 import tarfile
-import tomllib
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
 from project_standards.package_contract import PackageContractError
+from project_standards.package_contract.catalog import load_catalog_source, newest_package_keys
 from project_standards.package_contract.projection import (
     plan_payload_projection,
     projection_findings,
     sync_payload_projection,
 )
-from tests.package_contract.helpers import copy_minimal_repository
+from tests.package_contract.helpers import clone_demo_family, copy_minimal_repository
 from tests.payload_tree import payload_tree
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +110,44 @@ def test_cli_documentation_1_2_projection__canonical_sources__match_symlinks() -
     for relative, link in projected_links.items():
         assert not link.readlink().is_absolute()
         assert link.resolve(strict=True).read_bytes() == source_files[relative]
+
+
+def test_projection__unadvertised_payload__retains_source_link_and_excludes_distribution(
+    tmp_path: Path,
+) -> None:
+    root = _prepare_repository(tmp_path)
+    clone_demo_family(root, "second")
+    config = root / "pyproject.toml"
+    config.write_text(
+        '[project]\nname = "fixture"\n\n'
+        "[tool.uv.build-backend]\n"
+        "# BEGIN project-standards:source-exclude\n"
+        "source-exclude = []\n"
+        "# END project-standards:source-exclude\n",
+        encoding="utf-8",
+    )
+    canonical = _snapshot(root / "standards")
+    projection = root / "src/project_standards/payloads"
+    original_config = config.read_bytes()
+    assert "PC-PROJECTION-METADATA-STALE" in {
+        finding.code for finding in sync_payload_projection(root, check=True)
+    }
+    assert config.read_bytes() == original_config
+
+    assert sync_payload_projection(root, check=False) == ()
+    assert config.read_text(encoding="utf-8") == (
+        '[project]\nname = "fixture"\n\n'
+        "[tool.uv.build-backend]\n"
+        "# BEGIN project-standards:source-exclude\n"
+        "source-exclude = [\n"
+        '  "/src/project_standards/payloads/second/1.2/**",\n'
+        "]\n"
+        "# END project-standards:source-exclude\n"
+    )
+    assert (projection / "demo/1.2/README.md").is_symlink()
+    assert (projection / "second/1.2/README.md").is_symlink()
+    assert _snapshot(root / "standards") == canonical
+    assert sync_payload_projection(root, check=True) == ()
 
 
 def test_projection_plan__noncanonical_05_catalog__does_not_project(
@@ -209,15 +247,6 @@ def test_projection_apply_removes_stale_symlinks_but_refuses_regular_files(
     assert managed.read_bytes() == before
 
 
-def test_current_build_configuration_includes_canonical_sources_in_sdist() -> None:
-    config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-
-    assert config["tool"]["uv"]["build-backend"]["source-include"] == [
-        "standards/**",
-        "catalogs/**",
-    ]
-
-
 def test_uv_build_dereferences_relative_payload_links_from_source_and_sdist(
     tmp_path: Path,
 ) -> None:
@@ -239,9 +268,6 @@ requires-python = ">=3.14"
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
-
-[tool.uv.build-backend]
-source-include = ["standards/**"]
 """,
         encoding="utf-8",
     )
@@ -277,8 +303,11 @@ source-include = ["standards/**"]
     assert member_sets == [{member}, {member}]
 
     with tarfile.open(sdist) as archive:
-        names = archive.getnames()
-    assert any(name.endswith("/standards/demo/versions/1.0/README.md") for name in names)
+        [projected] = [
+            entry for entry in archive.getmembers() if entry.name.endswith(f"/src/{member}")
+        ]
+        assert projected.isfile()
+        assert not any("/standards/" in name for name in archive.getnames())
 
 
 def test_current_root_build__direct_and_sdist_wheels__match_projected_assets(
@@ -322,14 +351,37 @@ def test_current_root_build__direct_and_sdist_wheels__match_projected_assets(
 
     package = root / "src/project_standards"
     projected_directories = ("catalogs", "families", "payloads")
+    prefixes = tuple(f"project_standards/{directory}/" for directory in projected_directories)
+    advertised = {
+        key
+        for path in (root / "catalogs").glob("*.toml")
+        for key in newest_package_keys(load_catalog_source(path).packages)
+    }
     expected_assets = {
         path.relative_to(root / "src").as_posix(): path.resolve(strict=True).read_bytes()
         for directory in projected_directories
         for path in payload_tree(package / directory)
         if path.is_file()
+        and (directory != "payloads" or path.relative_to(package).parts[1:3] in advertised)
     }
-    prefixes = tuple(f"project_standards/{directory}/" for directory in projected_directories)
     assert all(any(name.startswith(prefix) for name in expected_assets) for prefix in prefixes)
+    assert {
+        PurePosixPath(name).parts[2:4] for name in expected_assets if name.startswith(prefixes[2])
+    } == advertised
+    assert {
+        (entry.id, entry.version.value)
+        for path in (package / "catalogs").glob("*.toml")
+        for entry in load_catalog_source(path).packages
+    } == advertised
+
+    with tarfile.open(sdist) as archive:
+        assert not any("/standards/" in name for name in archive.getnames())
+        sdist_assets = {
+            asset
+            for entry in archive.getmembers()
+            if entry.isfile() and (asset := entry.name.partition("/src/")[2]).startswith(prefixes)
+        }
+        assert sdist_assets == expected_assets.keys()
 
     for wheel in (direct_wheel, sdist_wheel):
         with zipfile.ZipFile(wheel) as archive:

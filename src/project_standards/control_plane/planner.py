@@ -1398,9 +1398,8 @@ def _historical_create_only_units(
 ) -> dict[_HistoricalAddress, tuple[_HistoricalCreateOnlyUnit, ...]]:
     """Normalize the static create-only history for selected package addresses.
 
-    The complete installed payload set is the oracle because advertised package
-    versions are permanent and integrity verified. Provider-rendered declarations
-    are excluded: their output has no immutable package-side digest to compare.
+    Only versions still shipped can supply a verified historical digest.
+    Provider-rendered declarations have no immutable package-side digest.
     """
     selected_by_standard = {package.standard_id: package for package, _payload in selected}
     indexed: dict[_HistoricalAddress, list[_HistoricalCreateOnlyUnit]] = defaultdict(list)
@@ -2635,10 +2634,13 @@ def _prepare_configuration_transform(
         if not matches:
             continue
         source_payload = payloads.get((package.standard_id, previous.resolved.value))
-        if (
-            source_payload is None
-            or source_payload.integrity.aggregate_digest != previous.payload_digest
-        ):
+        if source_payload is None:
+            raise ControlPlaneError(
+                "configuration transform requires exact authoritative applied package evidence. "
+                f"The installed tool lacks {package.standard_id}@{previous.resolved.value}. "
+                "First reconcile with an intermediate release that ships that version."
+            )
+        if source_payload.integrity.aggregate_digest != previous.payload_digest:
             raise ControlPlaneError(
                 "configuration transform requires exact authoritative applied package evidence"
             )

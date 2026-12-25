@@ -15,6 +15,7 @@ from project_standards.package_contract.catalog import (
     CatalogPackageEntry,
     CatalogRole,
     render_consumer_catalog,
+    shipping_catalog,
 )
 from project_standards.package_contract.payload import PayloadAvailability
 from project_standards.package_contract.projection import (
@@ -97,7 +98,8 @@ def _baseline_catalog_identities() -> frozenset[tuple[str, str]]:
 @cache
 def _baseline_catalog_entries() -> tuple[CatalogPackageEntry, ...]:
     snapshot = load_git_release_snapshot(_ROOT, _BASELINE_REF, 5)
-    return tuple(snapshot.catalog.packages)
+    assert snapshot.source_catalog is not None
+    return tuple(snapshot.source_catalog.packages)
 
 
 def _activation_ids(
@@ -226,8 +228,10 @@ def test_catalog_activation__internal_family__keeps_every_indexed_version_intern
 def test_catalog_activation__internal_exact_versions__stay_visible_but_not_selectable() -> None:
     repository = _repository()
     targets = _activation_targets(repository)
-    entries = _catalog_entries(repository)
     assert repository.catalog is not None
+    entries = {
+        (item.id, item.version.value) for item in shipping_catalog(repository.catalog).packages
+    }
     catalog = parse_catalog(
         render_consumer_catalog(
             repository.catalog,
@@ -379,21 +383,7 @@ def test_catalog_activation__github_workflow_1_12__is_current_and_records_transp
         (_ROOT / ".standards/catalog.toml").read_text(encoding="utf-8")
     )
     selection = consumer_catalog["standards"]["github-workflow"]
-    assert selection["available"] == [
-        "1.0",
-        "1.1",
-        "1.2",
-        "1.3",
-        "1.4",
-        "1.5",
-        "1.6",
-        "1.7",
-        "1.8",
-        "1.9",
-        "1.10",
-        "1.11",
-        "1.12",
-    ]
+    assert selection["available"] == ["1.10", "1.11", "1.12"]
     assert selection["default"] == "1.12"
 
     consumer_lock = tomllib.loads((_ROOT / ".standards/lock.toml").read_text(encoding="utf-8"))

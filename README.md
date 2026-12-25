@@ -170,12 +170,14 @@ The version command must report `project-standards 5.31.0`. The first probe imme
 
 ```bash
 project-standards init --catalog 5
-project-standards standards enable markdown-frontmatter --version 1.16
+project-standards standards enable markdown-frontmatter --version latest
 project-standards reconcile
 project-standards reconcile --apply
 ```
 
 Commit `.standards/config.toml`, `.standards/catalog.toml`, `.standards/lock.toml`, and reconciled outputs together. The package selector chooses an immutable payload; package options such as `contract_version` remain independent. Each versioned adoption guide defines the package-specific options, outputs, migration, verification, and troubleshooting.
+
+The first 5.x release after 5.31.0 will ship only the newest three package versions per family. Reconcile every consumer on 5.31.0 before upgrading, even if all selectors already use `latest`. An old lock can still require a retired package. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
 
 To restore one missing or changed, exclusively managed whole file, preview the exact lock-backed restore before applying it:
 
@@ -278,7 +280,7 @@ See [`docs/mcp-server.md`](docs/mcp-server.md) for prerequisites, per-client std
 
 ## Versioning
 
-Releases use Semantic Versioning syntax with a catalog-composition classifier. The owner designates a matching tool and catalog **MAJOR**. Otherwise, introducing a package or advertising a version above that package's prior maximum requires exactly **MINOR**; a release without either requires exactly **PATCH**. Advertised package versions remain permanent.
+Releases use Semantic Versioning syntax with a catalog-composition classifier. The owner designates a matching tool and catalog **MAJOR**. Otherwise, introducing a package or advertising a version above that package's prior maximum requires exactly **MINOR**. A release without either requires exactly **PATCH**. Released package bytes remain immutable in the source repository and in the tool releases that shipped them.
 
 See [`meta/versioning.md`](meta/versioning.md) for the complete classification and release requirements.
 

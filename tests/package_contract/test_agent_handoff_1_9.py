@@ -224,7 +224,7 @@ def test_agent_handoff_1_9__exec_form__is_the_reproduced_1_8_failure(tmp_path: P
 @pytest.fixture(scope="module")
 def distribution(tmp_path_factory: pytest.TempPathFactory) -> InstalledDistribution:
     installed = tmp_path_factory.mktemp("agent-handoff-1-9-dist") / "project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     return InstalledDistribution(installed, tool_release="5.0.0")
 
 
@@ -348,7 +348,7 @@ def test_agent_handoff_1_9__successor__changes_only_the_spawn_form_contract() ->
         assert successor_files[relative].read_bytes() == predecessor_files[relative].read_bytes()
 
 
-def test_agent_handoff_1_9__registration__is_default_and_integrity_bound() -> None:
+def test_agent_handoff_1_9__archived_registration__remains_integrity_bound() -> None:
     manifest = load_payload_manifest(_SUCCESSOR / "payload.toml")
     integrity = validate_payload_integrity(_SUCCESSOR, manifest)
     family = load_family_manifest(_FAMILY / "standard.toml")
@@ -363,8 +363,7 @@ def test_agent_handoff_1_9__registration__is_default_and_integrity_bound() -> No
     assert manifest.payload.version.value == "1.9"
     assert indexed["1.9"].digest == integrity.aggregate_digest
     # 1.10 took the default when it replaced the Python hook with a compiled launcher.
-    # 1.9 stays advertised and integrity-bound: retiring an advertised version is a
-    # catalog-major transition (ADR 0024), not a side effect of a successor landing.
+    # The authoring catalog retains both versions and their integrity records.
     assert roles["1.9"] == "retained"
     assert roles["1.8"] == "retained"
     assert any(migration.id == "legacy-v4-to-1-9" for migration in manifest.migrations)

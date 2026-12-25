@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from project_standards.package_contract.catalog import load_catalog_source
 from project_standards.package_contract.integrity import validate_payload_integrity
 from project_standards.package_contract.payload import load_payload_manifest
 from project_standards.package_contract.projection import (
@@ -239,9 +240,16 @@ def test_installed_wheel_matches_every_catalog_advertised_source_byte(
     installed_root = Path(located.stdout.strip())
     source_root = _ROOT / "src/project_standards"
 
+    shipped = {
+        (entry.id, entry.version.value)
+        for entry in load_catalog_source(installed_root / "catalogs/5.toml").packages
+    }
     for link in plan_payload_projection(_ROOT).links:
         relative = link.destination.relative_to(source_root)
         installed = installed_root / relative
+        if link.kind == "payload" and (link.standard_id, link.version) not in shipped:
+            assert not installed.exists(), relative
+            continue
         assert installed.is_file(), relative
         assert not installed.is_symlink(), relative
         assert installed.read_bytes() == link.source.read_bytes(), relative

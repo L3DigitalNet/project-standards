@@ -6,7 +6,7 @@ description: 'Defines non-breaking catalog defaults, opt-in breaking package can
 doc_type: 'adr'
 status: 'active'
 created: '2026-07-10'
-updated: '2026-08-10'
+updated: '2026-12-25'
 reviewed: '2026-08-10'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -56,6 +56,8 @@ MADR status: **accepted**.
 > **Amended 2026-08-09 (ADR 1.4 conformance assessment of 2026-08-05, finding C5).** The three amendments this record makes to earlier active decisions are now recorded reciprocally in `project.amends`: it narrows [ADR 0002](adr-0002-manifest-first-standard-discovery.md) by holding permanent per-release advertisement centrally rather than per family, and it carries the catalog-channel half of the lifecycle and provenance amendments already banner-noted on [ADR 0018](adr-0018-standard-package-lifecycle-methodology.md) and [ADR 0019](adr-0019-packaged-artifact-parity-and-provenance.md). Nothing this record decided changes.
 >
 > **Amended 2026-08-10 (#160 catalog-channel coupling).** This remains one active record: advertisement, selectors and authorization, promotion and release classification, and forbidden transitions were jointly determined because permanent advertisement is the shared substrate for each. Consumer and configuration readers should use [Catalog channels](#catalog-channels), [Candidate entry and retained tracks](#candidate-entry-and-retained-tracks), and [Candidate exit and transition](#candidate-exit-and-transition); release and operator readers should use [Catalog channels](#catalog-channels), [Catalog-major promotion](#catalog-major-promotion), and [Tool release classification](#tool-release-classification). The review coupling among those existing outcome subsections is accepted so their shared assumptions remain aligned. See [Amendments](#amendments).
+>
+> **Amended 2026-12-25 ([#294](https://github.com/L3DigitalNet/project-standards/issues/294)).** The owner replaced permanent advertisement with a rolling limit of three versions per family, effective with the next 5.x release after 5.31.0. The source repository preserves every released payload. See [Catalog channels](#catalog-channels) and [Tool release classification](#tool-release-classification).
 
 ## Context and Problem Statement
 
@@ -73,7 +75,8 @@ How should tool releases, catalog majors, package versions, selectors, breaking 
 - Exact pins must remain exact.
 - Accepted intent must survive reconciliation and disable/re-enable.
 - Every advertised version must be installable offline from immutable payloads.
-- Every advertised version must remain advertised permanently.
+- Published payloads must remain immutable and recoverable through their historical tool releases.
+- The distribution must bound the number of versions advertised per family.
 - Tool, package, selector, and internal contract versions must remain distinct.
 
 ## Considered Options
@@ -102,6 +105,10 @@ Within one catalog major, every installable package version is advertised with l
 Absent matching current authorization or a recorded accepted-major track, `latest` resolves only to the catalog's declared non-breaking default. It does not mean the numerically highest version. A same-major tool release may add compatible versions or advertise an opt-in breaking candidate without changing that default.
 
 Every advertised version has a complete immutable payload embedded in the installed distribution. Catalog resolution never downloads package content.
+
+Starting with the first 5.x release after 5.31.0, the catalog and its wheel and source distribution carry the newest three released package versions per family, or all versions for a family with fewer than three. Compare the numeric `major.minor` components, so `1.10` ranks above `1.9`. The limit includes defaults, retained versions, breaking candidates, reference-only versions, and internal versions. A release must satisfy both the retention limit and the catalog's default and channel rules.
+
+Retirement ends advertisement in new releases. The repository preserves the immutable payload and the earlier tool tags that shipped it. An exact selector for a retired version fails reconciliation before apply. Consumers that need the retired version can use an immutable compatible tool release with matching workflow pins. Managed consumers reconcile to the current defaults with `latest` before the cutoff takes effect.
 
 ### Candidate entry and retained tracks
 
@@ -135,7 +142,7 @@ A matching tool and catalog major increment is the owner's MAJOR designation. Wh
 
 Package-version advance is computed independently for each package ID from advertised catalog entries. A newly introduced package counts. For an existing package, only a newly advertised version greater than that package's prior advertised maximum counts. Internal and reference-only packages count; older retained history and unadvertised repository payloads do not.
 
-Forbidden transitions are independent of release-level selection. Every advertised catalog version is permanent. Released-payload deletion or mutation, catalog digest replacement, advertised-version removal, package default downgrade, mismatched tool/catalog majors, a non-advancing tool version, and breaking-default promotion within the same catalog major remain forbidden. A matching-major breaking-default promotion is accepted as the owner's MAJOR designation when no other invariant is violated.
+Retiring a version below the newest-three cutoff is allowed within Catalog 5. A retirement alone leaves the advertised maximum unchanged and therefore qualifies for a PATCH release. The release gate still forbids dropping a family, removing a version within the retention window, deleting or mutating released payloads in the source repository, replacing catalog digests, downgrading a package default, mismatching tool and catalog majors, publishing a non-advancing tool version, and promoting a breaking default within the same catalog major. A matching-major breaking-default promotion is accepted as the owner's MAJOR designation when it meets the remaining release rules.
 
 ### Consequences
 
@@ -146,7 +153,8 @@ Forbidden transitions are independent of release-level selection. Every advertis
 - Good, because catalog-major opt-in is the single boundary for promoted defaults.
 - Neutral, because the central lock stores current exceptional authorization while Git history supplies historical auditability.
 - Bad, because the resolver, release policy, migration graph, and compatibility suite become more complex.
-- Bad, because every advertised historical or candidate version must remain packaged and verified permanently.
+- Good, because historical payloads no longer indefinitely increase distribution size and MCP discovery output.
+- Bad, because an exact pin can age out on the moving v5 release line. Consumers that need it must pin an earlier compatible tool release.
 
 ### Confirmation
 
@@ -155,6 +163,8 @@ Resolver and release-policy tests cover ordinary defaults, exact pins, candidate
 ### Amendments
 
 **Amended 2026-08-10 (#160 catalog-channel coupling).** The [considered options](#considered-options) jointly determined the accepted outcome's advertisement, selector and authorization, promotion and release-classification, and forbidden-transition mechanics rather than leaving them independently separable: permanent advertisement supplies the shared catalog facts that selectors and authorization resolve, promotion makes a selected catalog default ordinary, and release classification and forbidden transitions preserve the resulting catalog history. This record therefore remains one active ADR rather than being split or superseded. For consumer and configuration work, read [Catalog channels](#catalog-channels), [Candidate entry and retained tracks](#candidate-entry-and-retained-tracks), and [Candidate exit and transition](#candidate-exit-and-transition). For release and operator work, read [Catalog channels](#catalog-channels), [Catalog-major promotion](#catalog-major-promotion), and [Tool release classification](#tool-release-classification). Review of a change that crosses these mechanics is intentionally coupled across those existing subsections; that cost is accepted to keep their shared assumptions aligned. This amendment explains the accepted decision and creates no policy beyond it.
+
+**Amended 2026-12-25 (#294 package retention).** Releases through 5.31.0 carried every advertised version. The owner chose to replace that promise within 5.x to limit growth in the distribution and in MCP catalog discovery. The cutoff applies to advertisement and distribution. The earlier release tags remain the source for reproducing older selections.
 
 ## More Information
 

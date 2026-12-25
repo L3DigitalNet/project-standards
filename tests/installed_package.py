@@ -129,7 +129,7 @@ def _link_tree(source: Path, destination: Path) -> None:
     shutil.copystat(source, destination)
 
 
-def copy_installed_package(destination: Path) -> Path:
+def copy_installed_package(destination: Path, *, archive_catalog: bool = False) -> Path:
     """Copy the source package to `destination`, sharing the payload projection.
 
     Equivalent to `shutil.copytree(src/project_standards, destination,
@@ -137,6 +137,10 @@ def copy_installed_package(destination: Path) -> Path:
     same modes, no symlinks left in the projection — but the payload trees are
     hardlinks into a per-run shared materialization. Read the module docstring's
     no-write contract before pointing a mutating fixture at this.
+
+    Use `archive_catalog` for fixtures that resolve historical catalog 5 pins.
+    It installs the full authoring catalog in the private destination so the
+    historical records match the source payloads already present there.
 
     Returns `destination`.
     """
@@ -147,6 +151,8 @@ def copy_installed_package(destination: Path) -> Path:
         return {_PAYLOADS} if Path(directory) == _SOURCE_PACKAGE else set()
 
     shutil.copytree(_SOURCE_PACKAGE, destination, symlinks=False, ignore=ignore)
+    if archive_catalog:
+        shutil.copyfile(_ROOT / "catalogs/5.toml", destination / "catalogs/5.toml")
     try:
         _link_tree(_materialize_shared_payloads(), destination / _PAYLOADS)
     except OSError:

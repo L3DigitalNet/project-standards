@@ -14,6 +14,9 @@ from pydantic import BaseModel, ValidationError
 from project_standards.package_contract.catalog import (
     CatalogRole,
     CatalogSource,
+    newest_package_keys,
+    render_shipping_catalog,
+    shipping_catalog,
     validate_catalog_source,
 )
 from project_standards.package_contract.diagnostics import (
@@ -88,10 +91,11 @@ class ReleasedPayload:
 
 @dataclass(frozen=True, slots=True)
 class ReleaseSnapshot:
-    """Catalog declaration plus every payload available at that repository state."""
+    """Shipped catalog and optional source catalog and payload evidence."""
 
     catalog: CatalogSource
     payloads: tuple[ReleasedPayload, ...]
+    source_catalog: CatalogSource | None = None
 
     def __post_init__(self) -> None:
         keys = [payload.key for payload in self.payloads]
@@ -187,9 +191,14 @@ def classify_catalog_diff(
         (entry.id, entry.version.value): entry for entry in previous.catalog.packages
     }
     current_entries = {(entry.id, entry.version.value): entry for entry in current.catalog.packages}
+    removed = previous_entries.keys() - current_entries.keys()
+    if removed:
+        newest = newest_package_keys((*previous_entries.values(), *current_entries.values()))
+        if newest == frozenset(current_entries):
+            removed.clear()
     for key, old_entry in previous_entries.items():
         new_entry = current_entries.get(key)
-        if new_entry is None:
+        if key in removed:
             forbidden = True
             findings.append(
                 _finding(
@@ -200,7 +209,7 @@ def classify_catalog_diff(
                     identity="catalog-entry",
                 )
             )
-        elif new_entry.digest != old_entry.digest:
+        elif new_entry is not None and new_entry.digest != old_entry.digest:
             forbidden = True
             findings.append(
                 _finding(
@@ -211,6 +220,22 @@ def classify_catalog_diff(
                     identity="catalog-entry",
                 )
             )
+
+    if previous.source_catalog is not None:
+        source = current.source_catalog or current.catalog
+        current_source_keys = {(entry.id, entry.version.value) for entry in source.packages}
+        for entry in previous.source_catalog.packages:
+            if (entry.id, entry.version.value) not in current_source_keys:
+                forbidden = True
+                findings.append(
+                    _finding(
+                        "PC-CATALOG-VERSION-REMOVED",
+                        "a released package version was removed from the source catalog",
+                        standard_id=entry.id,
+                        version=entry.version.value,
+                        identity="source-catalog-entry",
+                    )
+                )
 
     previous_defaults = {
         entry.id: entry for entry in previous.catalog.packages if entry.role is CatalogRole.DEFAULT
@@ -393,6 +418,28 @@ def _git_blob(root: Path, commit: str, relative_path: str) -> bytes:
     return completed.stdout
 
 
+def _git_has_path(root: Path, commit: str, relative_path: str) -> bool:
+    completed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "ls-tree",
+            "--full-tree",
+            "--name-only",
+            "-z",
+            commit,
+            "--",
+            relative_path,
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        raise PackageContractError(f"released baseline could not be inspected for {relative_path}")
+    return bool(completed.stdout)
+
+
 def _parse_toml_model[T: BaseModel](raw: bytes, model: type[T], identity: str) -> T:
     try:
         document = tomllib.loads(raw.decode("utf-8"))
@@ -502,4 +549,13 @@ def load_git_release_snapshot(
             )
         )
     validate_catalog_source(catalog, families, payloads)
-    return ReleaseSnapshot(catalog=catalog, payloads=tuple(released))
+    shipping_path = f"catalogs/shipping/{catalog_major}.toml"
+    if _git_has_path(root, commit, shipping_path):
+        if _git_blob(root, commit, shipping_path) != render_shipping_catalog(catalog):
+            raise PackageContractError(
+                "released baseline shipping catalog does not match its source"
+            )
+        effective = shipping_catalog(catalog)
+    else:
+        effective = catalog
+    return ReleaseSnapshot(catalog=effective, payloads=tuple(released), source_catalog=catalog)

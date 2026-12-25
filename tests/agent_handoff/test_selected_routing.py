@@ -67,7 +67,7 @@ def test_managed_markdown_snapshot_spans_all_packages_while_local_units_stay_loc
 @pytest.fixture(scope="module")
 def distribution(tmp_path_factory: pytest.TempPathFactory) -> InstalledDistribution:
     installed = tmp_path_factory.mktemp("agent-handoff-v2") / "project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     return InstalledDistribution(installed, tool_release="5.0.0")
 
 
@@ -136,7 +136,7 @@ def _predecessor_catalog(text: str, standard_id: str, ceiling: str) -> str:
 def predecessor_distribution(tmp_path_factory: pytest.TempPathFactory) -> InstalledDistribution:
     """Install the tool as it stood while Agent Handoff 1.4 was the default."""
     installed = tmp_path_factory.mktemp("agent-handoff-predecessor") / "project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     catalog = installed / "catalogs/5.toml"
     catalog.write_text(
         _predecessor_catalog(catalog.read_text(encoding="utf-8"), "agent-handoff", "1.4"),

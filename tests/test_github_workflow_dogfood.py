@@ -150,7 +150,7 @@ def distribution(tmp_path_factory: pytest.TempPathFactory) -> InstalledDistribut
     contract that sharing imposes on `payloads/`.
     """
     installed = tmp_path_factory.mktemp("github-workflow-distribution") / "project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     return InstalledDistribution(installed, tool_release="5.0.0")
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import subprocess
 from collections.abc import Iterator
@@ -35,6 +36,27 @@ def source_payload_distribution(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> InstalledDistribution:
     return source_distribution(tmp_path_factory.mktemp("compatibility-source"))
+
+
+@pytest.fixture(scope="session")
+def archived_payload_distribution(
+    tmp_path_factory: pytest.TempPathFactory,
+    source_payload_distribution: InstalledDistribution,
+) -> InstalledDistribution:
+    """Share immutable source bytes with an independent, full archival catalog."""
+    package_root = tmp_path_factory.mktemp("compatibility-archive") / "project_standards"
+    shutil.copytree(
+        source_payload_distribution.package_root,
+        package_root,
+        copy_function=os.link,
+        ignore=shutil.ignore_patterns("catalogs"),
+    )
+    (package_root / "catalogs").mkdir()
+    shutil.copyfile(_ROOT / "catalogs/5.toml", package_root / "catalogs/5.toml")
+    return InstalledDistribution(
+        package_root,
+        tool_release=source_payload_distribution.tool_release.value,
+    )
 
 
 @pytest.fixture(scope="session")

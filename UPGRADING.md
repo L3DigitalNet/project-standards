@@ -6,7 +6,7 @@ description: 'Step-by-step runbook for migrating a consuming repository from pro
 doc_type: 'runbook'
 status: 'active'
 created: '2026-07-05'
-updated: '2026-12-23'
+updated: '2026-12-25'
 tags:
   - 'migration'
   - 'upgrade'
@@ -136,7 +136,7 @@ Running these reports under legacy authority before apply is expected. The tool 
 
 The same checkpoint holds when you enable Agent Handoff on a control plane that has already migrated. Between `standards enable` and `reconcile --apply` the package is enabled but absent from `.standards/lock.toml` — the normal state of that window, not an inconsistency — and the read-only reports run there against the desired selection, naming their basis: `note: reading the not-yet-applied selection: agent-handoff@1.8; it is enabled but absent from .standards/lock.toml until project-standards reconcile --apply locks it`. They write nothing, so a hard-cap violation still surfaces before any eager state exists.
 
-A read-only command also resolves the applied lock when the installed release is newer than the one your repository has reconciled, which is what makes the pre-change inventory (`project-standards agent-handoff legacy-report --repo .`) runnable before a same-major refresh. That note names the locked package version — `note: reading the applied lock: agent-handoff@1.6; installed release 5.15.0 is not reconciled into this repository yet` — and reconciliation, not the report, advances the selection.
+A read-only command can use the applied lock before a same-major refresh if the installed release still ships the locked version. For example, `project-standards agent-handoff legacy-report --repo .` names that version in a note when the installed release is newer. If the version has retired, run the report with the matching older tool and [reconcile before upgrading](#prepare-for-the-three-version-cutoff).
 
 If apply is interrupted after unified files appear beside the legacy configuration, keep both authorities. Rerun the migration entry point: it recognizes only a sanctioned migration prefix, previews the recovery, and completes it on apply.
 
@@ -254,7 +254,20 @@ V5's live and self-hosted workflows use Node 24-generation actions. GitHub-hoste
 
 A newer v5 tool may carry a compatible updated catalog-5 snapshot. `reconcile` previews that catalog refresh together with affected `latest` package updates; `--apply` publishes the catalog and central lock transactionally.
 
-Refresh preserves exact pins, package options, accepted-major tracks, referenced extensions, and unrelated files. It refuses an unavailable pin/track, incompatible default change, older-tool downgrade, or catalog-major mismatch.
+Refresh preserves available exact pins, package options, accepted-major tracks, referenced extensions, and unrelated files. It refuses an unavailable pin or track, an incompatible default change, an older-tool downgrade, or a catalog-major mismatch.
+
+### Prepare for the three-version cutoff
+
+The first 5.x release after 5.31.0 will ship at most the three newest versions of each package family. Reconcile on 5.31.0 before upgrading, even when every selector says `latest`. The lock records the last applied version. Read-only commands need that version to verify the lock, and a configuration migration may need its payload. For example, an upgrade from Python Tooling 1.11 needs the 1.11 payload that 5.31.0 still ships. Managed consumers must do this for every configured package, including disabled packages.
+
+1. Start from a clean branch. Install the exact 5.31.0 CLI using the command in [Before you start](#before-you-start). Review the package selectors in `.standards/config.toml` and any accepted non-default major tracks in `.standards/lock.toml`.
+2. If the lock records a non-default track, use the [documented package-major transition](docs/adr/adr-0024-catalog-scoped-package-version-channels.md#candidate-exit-and-transition) to return to the default major. A `latest` selector alone keeps following an accepted non-default track. Then set older pins to `version = "latest"` in `.standards/config.toml`. Exact pins to the current default can stay in place, but you must advance them before they expire.
+3. Run `project-standards reconcile` and review the selected versions and managed changes. Run `project-standards reconcile --apply`, then `project-standards reconcile --check` and `project-standards validate`. Verify that enabled packages resolve to the current default versions. Commit the configuration, lock, and reconciled outputs together.
+4. Upgrade the tool and workflow refs together when the new release is available. A reusable workflow on the moving `@v5` tag can pick up the cutoff before your local CLI does. Preview reconciliation with the new CLI before applying the catalog refresh.
+
+If you need to delay the upgrade, [take ownership of each managed caller](meta/versioning.md#consuming-repositories) with your current tool before the cutoff. Set the package’s workflow ownership option to `"consumer-owned"` and reconcile with `--apply` before editing the caller. Pin the caller’s `uses:` ref, its `standards-ref` input when the reusable workflow accepts one, and your local CLI to the same immutable release. Supply `standards-ref` explicitly even if it was absent. Its default can still install the CLI from `v5`. Verify and commit the config, lock and caller changes together.
+
+If a consumer needs a package version outside the new window, keep the CLI and reusable workflows on the same immutable release that advertises it. An unavailable exact pin stops refresh before apply. To recover after applying a catalog refresh, restore a matching pre-upgrade commit and its tool and workflow refs together.
 
 ### Producing repositories
 

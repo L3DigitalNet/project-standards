@@ -6,7 +6,7 @@ description: 'Notable changes to the project-standards repository.'
 doc_type: 'log'
 status: 'active'
 created: '2026-06-02'
-updated: '2026-12-23'
+updated: '2026-12-25'
 reviewed: '2026-07-27'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -36,6 +36,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- **Breaking change within 5.x** ([#294](https://github.com/L3DigitalNet/project-standards/issues/294)). Each distribution ships only the newest three versions per package family. Older exact pins stop working. Reconcile on 5.31.0 before upgrading, even with `latest`, because validation and migration can require the version in the lock. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
+
+### Fixed
+
+- When only the lock needs refreshing, `reconcile --check` names the files whose records changed. For metadata alone it names `.standards/lock.toml` ([#303](https://github.com/L3DigitalNet/project-standards/issues/303)).
+- On native Windows, installed Python commands print help and version information. Other operations exit with a platform message before writing files ([#305](https://github.com/L3DigitalNet/project-standards/issues/305)).
 
 ## [5.31.0] — 2026-12-23
 

@@ -33,6 +33,7 @@ from project_standards.control_plane.state import StateKind, detect_control_plan
 from project_standards.package_contract.integrity import validate_payload_integrity
 from project_standards.package_contract.payload import load_payload_manifest
 from project_standards.package_contract.projection import sync_payload_projection
+from project_standards.package_contract.release import ReleaseClassification
 from tests.control_plane.helpers import installed_distribution
 
 _DIGEST_A = f"sha256:{'a' * 64}"
@@ -310,6 +311,23 @@ def test_unavailable_pin_blocks_refresh() -> None:
         )
 
 
+def test_catalog_refresh__oldest_version_retires__honors_only_available_selectors() -> None:
+    committed = _catalog("5.2.0", default="1.10", retained=("1.8", "1.9"))
+    installed = _catalog("5.3.0", default="1.11", retained=("1.9", "1.10"))
+
+    plan = plan_catalog_refresh(committed, installed, _desired(), _lock(committed, resolved="1.10"))
+
+    assert plan.changed
+    assert plan.classification is ReleaseClassification.MINOR
+    (change,) = plan.affected_selections
+    assert change.current.value == "1.11"
+
+    with pytest.raises(ControlPlaneError, match="exact package"):
+        plan_catalog_refresh(
+            committed, installed, _desired("1.8"), _lock(committed, resolved="1.8")
+        )
+
+
 def test_unavailable_retained_track_blocks_refresh_while_disabled() -> None:
     committed = _catalog("5.0.0")
     installed = _catalog("5.0.1")
@@ -398,7 +416,7 @@ def test_payload_removal_and_breaking_default_promotion_are_rejected() -> None:
     removed = _catalog("5.1.0")
     promoted = _catalog("5.1.0", default="2.0", retained=("1.1",))
 
-    with pytest.raises(ControlPlaneError, match="PC-RELEASE-PAYLOAD-DELETED"):
+    with pytest.raises(ControlPlaneError, match="PC-CATALOG-VERSION-REMOVED"):
         plan_catalog_refresh(committed, removed, _desired(), _lock(committed))
     with pytest.raises(ControlPlaneError, match="release policy"):
         plan_catalog_refresh(committed, promoted, _desired(), _lock(committed))

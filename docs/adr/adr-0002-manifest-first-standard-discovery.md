@@ -6,7 +6,7 @@ description: 'Records the decision to make standard.toml the primary machine-rea
 doc_type: 'adr'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-08-09'
+updated: '2026-12-25'
 reviewed: '2026-08-09'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -51,6 +51,8 @@ MADR status: **accepted**. Records decision D-002 of [SPEC-MT01](../specs/2026-0
 > **Amended by ADR 0018 (2026-07-09).** The "primary manifest" claim is narrowed to lifecycle. The family `standard.toml` is the canonical machine-readable source of a package family's lifecycle state and relationships, not of every metadata plane a package now has. Manifest-first discovery is otherwise in force, and prose remains a non-source.
 >
 > **Amended by ADR 0024 (2026-07-10).** Permanent per-release advertisement — every advertised version, its digest, and its channel role — is held centrally in `src/project_standards/catalogs/<major>.toml`. That is structurally the central registry this record rejected, reintroduced for a concern this record never evaluated: offline resolution and permanent version advertisement. Ownership of a family's own metadata stays with the family manifest, and the rejection of a registry as the home for _that_ metadata is unchanged.
+>
+> **Amended 2026-12-25 ([ADR 0024](adr-0024-catalog-scoped-package-version-channels.md)).** The source catalog keeps the release history. Starting with the next 5.x release after 5.31.0, the installed catalog advertises only the newest three versions per family.
 >
 > **Amended 2026-08-09 (ADR 1.4 conformance assessment of 2026-08-05, findings §4, C5, and B6).** The outcome now states the governed population, the applicability condition, and the exclusions this record has operated under since acceptance, and the in-sync manifest requirement moves out of `### Consequences` into the bounded outcome where policy belongs. Nothing this record selected changes.
 
