@@ -265,7 +265,12 @@ The first 5.x release after 5.31.0 will ship at most the three newest versions o
 3. Run `project-standards reconcile` and review the selected versions and managed changes. Run `project-standards reconcile --apply`, then `project-standards reconcile --check` and `project-standards validate`. Verify that enabled packages resolve to the current default versions. Commit the configuration, lock, and reconciled outputs together.
 4. Upgrade the tool and workflow refs together when the new release is available. A reusable workflow on the moving `@v5` tag can pick up the cutoff before your local CLI does. Preview reconciliation with the new CLI before applying the catalog refresh.
 
-If you need to delay the upgrade, [take ownership of each managed caller](meta/versioning.md#consuming-repositories) with your current tool before the cutoff. Set the package’s workflow ownership option to `"consumer-owned"` and reconcile with `--apply` before editing the caller. Pin the caller’s `uses:` ref, its `standards-ref` input when the reusable workflow accepts one, and your local CLI to the same immutable release. Supply `standards-ref` explicitly even if it was absent. Its default can still install the CLI from `v5`. Verify and commit the config, lock and caller changes together.
+If you need to delay the upgrade, [take ownership of each managed caller](meta/versioning.md#consuming-repositories) with your current tool before the cutoff.
+
+1. Start with a clean tree and a committed copy of each caller. Set the relevant workflow ownership options to `"consumer-owned"` in `.standards/config.toml`.
+2. Preview reconciliation, then run `project-standards reconcile --apply`. This can delete a caller the tool created or remove managed jobs from a shared workflow. Restore each affected caller from the commit before editing it, for example with `git restore --source=HEAD --worktree -- .github/workflows/validate-standards.yml`. Keep the new config and lock.
+3. Pin the caller’s `uses:` ref, its `standards-ref` input when the reusable workflow accepts one, and your local CLI to the same immutable release. Supply `standards-ref` explicitly even if it was absent. Its default can still install the CLI from `v5`.
+4. Run `project-standards reconcile --check`, review the restored workflows and commit the config, lock and caller changes together.
 
 If a consumer needs a package version outside the new window, keep the CLI and reusable workflows on the same immutable release that advertises it. An unavailable exact pin stops refresh before apply. To recover after applying a catalog refresh, restore a matching pre-upgrade commit and its tool and workflow refs together.
 
