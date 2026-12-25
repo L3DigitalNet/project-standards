@@ -28,7 +28,6 @@
   trim; D4 tag-only install, no prune, R10/R11 periodic; D5 one integrated gate; handoff docs never via PR; idle
   slots do hygiene; minimize verification.
 - 5.30.0 is published (2026-12-13, MINOR): release commit `196081e6` on `main`, signed `v5.30.0` and re-pointed `v5` tags (GOODSIG).
-  - GitHub release is Latest; details in `docs/handoff/deployed.md`.
 - 5.30.0 content is the 2026-12-13 train (PRs #280–#293, #295, #296): seven package cuts, each the new Catalog 5 default.
   - Cuts, predecessors kept: project-spec 1.12, cli-documentation 1.7, agent-handoff 1.18, markdown-tooling 1.17,
     markdown-frontmatter 1.16, python-tooling 1.19, github-workflow 1.11.
@@ -43,26 +42,17 @@
 - Hosted `Check` on the release commit failed at "Audit Node dependencies" (run `49168017320`).
   - Seven advisories in `markdownlint-cli2` transitive dependencies; lint tooling only, not shipped.
   - Later steps were skipped, so the hosted job gave no test evidence.
-- 5.31.0 is published (2026-12-23, MINOR): release commit `c95b507b` on `main`, signed `v5.31.0` and re-pointed `v5` tags (GOODSIG).
-  - GitHub release is Latest; details in `docs/handoff/deployed.md`.
-  - `instruction_files = "agents-md"` at config `schema_version = "1.2"` keeps `AGENTS.md` as the only instruction file (#301, ADR 0032); the default is unchanged.
-  - Agent Handoff 1.19 and GitHub Workflow 1.12 validate that mode; 1.12 also closes #299 (#302).
-  - #300: `reconcile` converges when a managed file was deleted before its declaration was withdrawn.
-  - #297 and #298 clear the `npm audit` advisories and a cold-cache test failure that left 5.30.0's hosted `Check` red.
-- Full battery on `c95b507b`: exit 0, every lane green, 29:37 total.
-  - Lanes: statics 1:39, ordinary 11:45, compatibility 14:44, performance 1:26.
-  - Ordinary 5,934 passed, compatibility 129, performance 5, coverage 90%. `check-release --baseline v5.30.0`: minor, no findings.
-  - Raising the ordinary lane from 16 to 24 workers did not shorten the run (5.30.0 took 25:54).
-  - Hosted CI on `c95b507b`: all eight workflows green; `Check` (run `51449703604`) took 1:48, 1:09 of it compatibility.
-- `AGENTS.md` is the only instruction file since 2026-12-23 here (#304, `bb911148`) and in 20 consumer repositories.
-  - A real Claude Code session in each switched repository listed `AGENTS.md` as its instruction file.
-  - One consumer keeps the default setting; it never had a `CLAUDE.md`.
-  - Four repositories that do not use these standards switched by hand the same day.
-- Open issues: #129 (needs definition); #191 (re-measurement landed in #289, comparable-window criterion unmet); #294 (MCP catalog ~1.7 KB per retained version).
-  - #303: `reconcile --check` names unchanged files when only the lock is stale.
-- Deferred backlog: security finding 4 (total-count evidence for array-shaped list endpoints); `remote-execution#19` (worker deletes excluded paths).
-- All 21 consumer repositories on the workstation moved to 5.31.0 on 2026-12-23.
-  - The two consumers with a `dev` branch carry it on `main` as well.
-  - Leftovers live in the consumers' own TODO files: one dependency finding, and one red specification check.
+- v5.31.0 is the current release from `main` at `c95b507b`. Its full gate and all eight hosted workflows passed. See `docs/handoff/deployed.md`.
+  - The full gate took 29:37, including statics 1:39, ordinary 11:45, compatibility 14:44 and performance 1:26.
+  - It passed 5,934 ordinary, 129 compatibility and five performance tests at 90% coverage. Hosted `Check` run `51449703604` took 1:48, including 1:09 for compatibility.
+- `AGENTS.md` is the only instruction file here and in 20 consumers (#304). ADR 0032 defines `instruction_files = "agents-md"` under schema 1.2.
+- All 21 managed consumer primary branches and their active integration branches are current on 5.31.0 defaults. `docmend/dev` and `main` match at `b218848`.
+- The next 5.x release will ship the newest three versions per family across all roles (#294). The candidate ships 31 of 119 versions and keeps all source history.
+  - Reconcile on 5.31.0 first, even with `latest` selectors. See [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
+- `testing` includes the lock-only drift warning fix (#303) and native Windows help and version support (#305). Other Windows CLI operations are refused.
+- The full candidate gate passed with 5,963 ordinary, 137 compatibility and 5 performance tests at 90% coverage. Cross-agent review verified the changes.
+- #191 closed after the owner accepted #289 with 38 of 58 target sessions and a changed mix. OQ-004 still leaves whole-file re-reads unresolved.
+- #129 (ADR mechanical guardrails) is the only open issue and needs definition.
+- Deferred work includes total-count evidence for array-shaped list endpoints and `remote-execution#19` (worker deletes excluded paths).
 - Pre-existing consumer CI reds are unrelated and left with the owner: `agent-configs` (ruff testdata, legacy
   `doc_type` keys), `social-ventures` (`SL-BOILERPLATE`).

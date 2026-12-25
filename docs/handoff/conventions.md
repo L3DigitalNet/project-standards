@@ -213,6 +213,8 @@ For YAML fences:
 
 Regenerate with `project-standards standards sync-payload-projection --root .`; use `--check` in validation. The build must prove direct-wheel and sdist-to-wheel members are byte-identical to canonical payloads.
 
+The same command generates the shipping catalog and the marked `source-exclude` list in `pyproject.toml`. Catalog 5 distributions ship at most the three newest versions per family. The canonical sources retain the full history.
+
 **Why:** `uv_build` needs package data under `src/`, while authors and release checks need one editable authority. Relative file links provide the build path without creating a second maintained payload tree.
 
 **Sources:** `project_standards.package_contract.projection`; SPEC-BA02 FR-034 and IR-007.

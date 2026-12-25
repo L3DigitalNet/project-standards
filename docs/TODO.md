@@ -57,9 +57,6 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 - [ ] Provide total-count truncation evidence for array-shaped list endpoints (security finding 4, deferred
   beyond NFR-007's server-misbehavior precondition).
 
-- [ ] Owner: disposition of #191. The post-1.10 re-measurement landed in #289 and answers SPEC-GHW1 OQ-004 in
-  part; the issue stays open because its comparable-window criterion is not met. Close or re-scope it.
-
 - [ ] Owner: decide whether to trim `AGENTS.md`, which exceeds its agent-handoff byte budget.
 
   `handoff-validate` counts 8511 bytes outside the managed blocks against a cap of 4096; the whole file has 15029.
@@ -73,9 +70,7 @@ This document is the user-visible and agent-visible work queue for the repo-loca
   brief at `docs/design/adr-conformance/2026-08-05-adr-mechanical-guardrails-v5.17-feature-proposal.md` is preserved
   as historical input, but a formal specification still needs owner decisions and current-state re-derivation.
 
-- [ ] Owner: review the `mcp==2.2.0` pin move (#295) and direct #294.
-
-  #294: the MCP catalog grows about 1.7 KB per retained version.
+- [ ] Owner: review the `mcp==2.2.0` pin move (#295).
 
 - [ ] Fill the v5.30.0 and v5.31.0 rows of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
 
