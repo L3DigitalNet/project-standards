@@ -16,13 +16,13 @@ dependencies = [
 ]
 
 [project.scripts]
-project-standards = "project_standards.cli:main"
-validate-frontmatter = "project_standards.validate_frontmatter:main"
-validate-id = "project_standards.validate_id:main"
-sync-vscode-colors = "project_standards.sync_vscode_colors:main"
-sync-standards-include = "project_standards.sync_standards_include:main"
-format-frontmatter = "project_standards.format_frontmatter:main"
-validate-references = "project_standards.validate_references:main"
+project-standards = "project_standards._console:project_standards"
+validate-frontmatter = "project_standards._console:validate_frontmatter"
+validate-id = "project_standards._console:validate_id"
+sync-vscode-colors = "project_standards._console:sync_vscode_colors"
+sync-standards-include = "project_standards._console:sync_standards_include"
+format-frontmatter = "project_standards._console:format_frontmatter"
+validate-references = "project_standards._console:validate_references"
 
 [dependency-groups]
 dev = [
