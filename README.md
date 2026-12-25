@@ -157,6 +157,8 @@ The "standard for standards" — the V2 family/payload/catalog contract every pa
 
 ## Consuming the standards
 
+The Python CLI supports Linux and macOS. On native Windows, each installed command provides `--help` and `--version`. Other invocations exit with a platform error before changing any files.
+
 Project Standards 5.31.0 requires Python 3.14 or newer. Install the exact release from its immutable Git tag, then verify the installed command before changing a repository:
 
 ```bash
