@@ -2,7 +2,7 @@
 schema_version = "1.1"
 catalog = "5"
 release = "5.31.0"
-catalog_digest = "sha256:d4e34c6937756a8515ee30ecf7f7a7b5af13e49c06584b7fba1e8adea34396d8"
+catalog_digest = "sha256:575e2b7c49527028ad39a888ced850f614f8e32df8eb89dcdf57f6747ef49520"
 config_digest = "sha256:9b123fece412c44d26ae93aa8db411d05438b20834c06f8c08a9f915c2201248"
 
 [standards.adr]

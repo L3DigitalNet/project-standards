@@ -53,7 +53,7 @@ from project_standards.mcp_services.providers import (
 from project_standards.mcp_services.providers import (
     validate_repo as validate_consumer_repo,
 )
-from project_standards.package_contract.catalog import CatalogSource
+from project_standards.package_contract.catalog import CatalogSource, shipping_catalog
 from project_standards.package_contract.diagnostics import PackageContractError
 from project_standards.package_contract.family import FamilyManifest
 from project_standards.package_contract.payload import PayloadManifest, ResourceDeclaration
@@ -311,7 +311,7 @@ class McpServiceFacade:
                     root=family_root / "versions" / identity.version.value,
                 )
         return cls._from_validated(
-            repository.catalog, repository.family_map, payloads, repository_root
+            shipping_catalog(repository.catalog), repository.family_map, payloads, repository_root
         )
 
     @classmethod

@@ -510,6 +510,15 @@ def _resolve_state(
         if state.lock.project_standards.config_digest != desired_digest:
             raise CommandResolutionError("unified config has not been reconciled")
         if (
+            read_authority
+            and applied.resolved.value
+            not in planner.resolution.catalog.standards[standard_id].versions
+        ):
+            raise CommandResolutionError(
+                f"The installed tool lacks the locked package {standard_id}@{applied.resolved.value}. "
+                "First reconcile with an intermediate release that ships that version."
+            )
+        if (
             selected.applied.resolved != applied.resolved
             or selected.applied.payload_digest != applied.payload_digest
             or selected.applied.effective_config_digest != applied.effective_config_digest

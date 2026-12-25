@@ -4,6 +4,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from project_standards.package_contract.catalog import (
     CatalogPackageEntry,
     CatalogRole,
     CatalogSource,
+    render_shipping_catalog,
 )
 from project_standards.package_contract.release import (
     ReleaseClassification,
@@ -318,6 +320,74 @@ def test_catalog_entry_removal__matching_major_advance__is_forbidden() -> None:
     assert {finding.code for finding in result.findings} == {"PC-CATALOG-VERSION-REMOVED"}
 
 
+@pytest.mark.parametrize(
+    ("versions", "release", "expected"),
+    [
+        pytest.param(("1.9", "1.10", "1.11"), "5.2.1", ReleaseClassification.PATCH, id="cap"),
+        pytest.param(("1.10", "1.11", "1.12"), "5.3.0", ReleaseClassification.MINOR, id="rollover"),
+        pytest.param(("1.8", "1.10", "1.11"), "5.2.1", ReleaseClassification.FORBIDDEN, id="hole"),
+        pytest.param(("1.10", "1.11"), "5.2.1", ReleaseClassification.FORBIDDEN, id="short"),
+    ],
+)
+def test_catalog_entry_retirement__three_newest__preserves_source_inventory(
+    versions: tuple[str, ...], release: str, expected: ReleaseClassification
+) -> None:
+    previous = _snapshot(
+        5,
+        *(_entry(version, CatalogRole.RETAINED) for version in ("1.8", "1.9", "1.10")),
+        _entry("1.11", CatalogRole.DEFAULT),
+    )
+    next_entries = _snapshot(
+        5,
+        *(_entry(version, CatalogRole.RETAINED) for version in versions[:-1]),
+        _entry(versions[-1], CatalogRole.DEFAULT),
+    )
+    archive = tuple(
+        payload for payload in previous.payloads if payload.version.value not in versions
+    )
+    current = ReleaseSnapshot(
+        catalog=next_entries.catalog, payloads=(*next_entries.payloads, *archive)
+    )
+
+    result = _classify(previous, current, current_tool=release)
+
+    assert result.classification is expected
+    if expected is ReleaseClassification.FORBIDDEN:
+        assert {finding.code for finding in result.findings} == {"PC-CATALOG-VERSION-REMOVED"}
+    else:
+        assert result.findings == ()
+        deleted = _classify(previous, next_entries, current_tool=release)
+        assert deleted.classification is ReleaseClassification.FORBIDDEN
+        assert {finding.code for finding in deleted.findings} == {"PC-RELEASE-PAYLOAD-DELETED"}
+
+
+def test_catalog_entry_retirement__source_entry_gone__is_forbidden() -> None:
+    baseline = _snapshot(
+        5,
+        *(_entry(version, CatalogRole.RETAINED) for version in ("1.8", "1.9", "1.10")),
+        _entry("1.11", CatalogRole.DEFAULT),
+    )
+    shipped = CatalogSource(
+        schema_version="1.0",
+        catalog_major=5,
+        packages=baseline.catalog.packages[1:],
+    )
+    previous = ReleaseSnapshot(
+        catalog=baseline.catalog,
+        payloads=baseline.payloads,
+        source_catalog=baseline.catalog,
+    )
+    current = ReleaseSnapshot(catalog=shipped, payloads=baseline.payloads, source_catalog=shipped)
+
+    result = _classify(previous, current, current_tool="5.2.1")
+
+    assert result.classification is ReleaseClassification.FORBIDDEN
+    (finding,) = result.findings
+    assert finding.code == "PC-CATALOG-VERSION-REMOVED"
+    assert finding.identity == "source-catalog-entry"
+    assert finding.version == "1.8"
+
+
 def test_default_downgrade__matching_major_advance__is_forbidden() -> None:
     previous = _snapshot(
         5,
@@ -508,6 +578,18 @@ def _sha256(raw: bytes) -> str:
     return f"sha256:{hashlib.sha256(raw).hexdigest()}"
 
 
+def _fixture_payload_digest(payload_dir: Path) -> str:
+    entries = sorted(
+        (path.relative_to(payload_dir).as_posix(), _sha256(path.read_bytes()))
+        for path in payload_tree(payload_dir)
+        if path.is_file()
+    )
+    canonical = b"".join(
+        path.encode("utf-8") + b"\0" + digest.encode("ascii") + b"\n" for path, digest in entries
+    )
+    return _sha256(canonical)
+
+
 def _rewrite_declared_digests(repository: Path, payload_dir: Path) -> None:
     """Repoint the catalog and family index at the payload's recomputed aggregate.
 
@@ -517,21 +599,63 @@ def _rewrite_declared_digests(repository: Path, payload_dir: Path) -> None:
     than through the engine, so the test still fails if the loader's inventory
     gains or loses an entry.
     """
-    entries = sorted(
-        (path.relative_to(payload_dir).as_posix(), _sha256(path.read_bytes()))
-        for path in payload_tree(payload_dir)
-        if path.is_file()
-    )
-    canonical = b"".join(
-        path.encode("utf-8") + b"\0" + digest.encode("ascii") + b"\n" for path, digest in entries
-    )
-    aggregate = _sha256(canonical)
+    aggregate = _fixture_payload_digest(payload_dir)
     for relative in ("catalogs/5.toml", "standards/demo/standard.toml"):
         target = repository / relative
         target.write_text(
             target.read_text(encoding="utf-8").replace(_DIGEST_A.value, aggregate),
             encoding="utf-8",
         )
+
+
+@pytest.mark.parametrize("valid_shipping_catalog", [True, False])
+def test_git_baseline_loader__shipping_catalog__preserves_source_inventory(
+    tmp_path: Path, valid_shipping_catalog: bool
+) -> None:
+    repository = tmp_path / "repository"
+    shutil.copytree(_FIXTURE, repository)
+    family = repository / "standards/demo"
+    family_path = family / "standard.toml"
+    source_path = repository / "catalogs/5.toml"
+    for version in ("1.0", "1.1", "1.3"):
+        payload = family / "versions" / version
+        shutil.copytree(family / "versions/1.2", payload)
+        manifest = payload / "payload.toml"
+        manifest.write_text(
+            manifest.read_text(encoding="utf-8").replace(
+                'version = "1.2"', f'version = "{version}"'
+            ),
+            encoding="utf-8",
+        )
+        digest = _fixture_payload_digest(payload)
+        with family_path.open("a", encoding="utf-8") as file:
+            file.write(
+                f'\n[[versions]]\nversion = "{version}"\n'
+                f'payload = "versions/{version}/payload.toml"\ndigest = "{digest}"\n'
+            )
+        with source_path.open("a", encoding="utf-8") as file:
+            file.write(
+                f'\n[[packages]]\nid = "demo"\nversion = "{version}"\n'
+                f'digest = "{digest}"\nrole = "retained"\n'
+            )
+    catalog = CatalogSource.model_validate(tomllib.loads(source_path.read_text(encoding="utf-8")))
+    shipping_path = repository / "catalogs/shipping/5.toml"
+    shipping_path.parent.mkdir()
+    shipping_path.write_bytes(
+        render_shipping_catalog(catalog) if valid_shipping_catalog else source_path.read_bytes()
+    )
+    _commit_and_tag(repository, "v5.0.0")
+
+    if not valid_shipping_catalog:
+        with pytest.raises(PackageContractError, match="shipping catalog does not match"):
+            load_git_release_snapshot(repository, "v5.0.0", 5)
+        return
+
+    snapshot = load_git_release_snapshot(repository, "v5.0.0", 5)
+
+    assert [entry.version.value for entry in snapshot.catalog.packages] == ["1.1", "1.2", "1.3"]
+    assert [entry.version.value for entry in snapshot.payloads] == ["1.0", "1.1", "1.2", "1.3"]
+    assert snapshot.source_catalog == catalog
 
 
 def test_git_baseline_loader_accepts_one_source_backing_several_targets(tmp_path: Path) -> None:

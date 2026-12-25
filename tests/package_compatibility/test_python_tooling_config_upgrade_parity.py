@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import stat
+import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,7 @@ from project_standards.control_plane.executor import ApplyRequest, apply_reconci
 from project_standards.control_plane.planner import plan_reconciliation
 from project_standards.package_contract.family import load_family_manifest
 from project_standards.package_contract.payload import JsonObject, JsonValue
+from tests.wheel_helpers import extract_pure_python_wheel
 
 pytestmark = pytest.mark.compatibility
 
@@ -114,7 +116,10 @@ def _candidate_distribution(
     source: InstalledDistribution,
     target: Path,
 ) -> InstalledDistribution:
-    shutil.copytree(source.package_root, target)
+    shutil.copytree(source.package_root, target, ignore=shutil.ignore_patterns("payloads"))
+    for version in _CANDIDATE_VERSIONS:
+        payload = Path("payloads") / "python-tooling" / version
+        shutil.copytree(source.package_root / payload, target / payload)
     family = load_family_manifest(target / "families/python-tooling/standard.toml")
     digests = {
         item.version.value: item.digest.value
@@ -367,15 +372,34 @@ def test_python_tooling_config_upgrade__every_predecessor_and_ci_state__converge
     _assert_fixed_point(repo, distribution)
 
 
-def test_python_tooling_config_upgrade__source_and_wheel__remain_identical(
+def test_python_tooling_config_upgrade__archived_source_and_wheel__remain_identical(
     tmp_path: Path,
     python_tooling_candidate_source_distribution: InstalledDistribution,
-    wheel_payload_distribution: InstalledDistribution,
 ) -> None:
     source = python_tooling_candidate_source_distribution
-    wheel = _candidate_distribution(
-        wheel_payload_distribution,
-        tmp_path / "wheel-distribution",
+    project = tmp_path / "historical-project"
+    shutil.copytree(source.package_root, project / "src/project_standards")
+    # This fixture predates distribution pruning. Build just its historical
+    # catalog without importing the current release's payload exclusions.
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "project-standards"\n'
+        f'version = "{source.tool_release.value}"\n'
+        '[build-system]\nrequires = ["uv_build>=0.11,<1.0"]\nbuild-backend = "uv_build"\n',
+        encoding="utf-8",
+    )
+    output = tmp_path / "dist"
+    subprocess.run(
+        ["uv", "build", "--offline", "--wheel", "--out-dir", str(output)],
+        cwd=project,
+        check=True,
+        capture_output=True,
+    )
+    (archive,) = output.glob("*.whl")
+    installed = tmp_path / "installed"
+    extract_pure_python_wheel(archive, installed)
+    wheel = InstalledDistribution(
+        installed / "project_standards",
+        tool_release=source.tool_release.value,
     )
 
     assert _exercise_upgrade(tmp_path / "source", source) == _exercise_upgrade(

@@ -42,6 +42,7 @@ from typing import Any
 import pytest
 
 from project_standards._version import package_version
+from project_standards.package_contract.catalog import load_catalog_source, newest_package_keys
 from tests.mcp_server.contract.test_protocol_conformance import (
     as_array,
     assert_adr_0026_capability_clause,
@@ -113,9 +114,8 @@ EVIDENCE_RECORD = (
 # an absolute number set from one measurement is eventually reached by ordinary
 # growth. The per-standard density ceilings are what refuse the unmasked
 # projection (7,185 bytes per standard) at any catalog size. When an absolute
-# ceiling is next reached, the owner reviews it; the alternative to raising it again
-# is reducing the per-version cost — for example, not carrying every retained
-# version in the catalog resource.
+# ceiling is next reached, the owner reviews it. The rolling package window
+# bounds version growth independently of the FR-001 discovery field mask.
 
 #: `resources/list` frame bytes. Measured 12,055.
 MAX_LIST_BYTES = 65_536
@@ -287,6 +287,13 @@ def test_real_catalog_discovery_stays_within_its_context_budget() -> None:
             "measure nothing"
         )
         count = len(standards)
+        source = load_catalog_source(REPO_ROOT / "catalogs/5.toml")
+        expected = newest_package_keys(source.packages)
+        assert count == len(expected)
+        assert {
+            (item["standard_id"], item["package_version"])
+            for item in (as_object(row, "standard") for row in standards)
+        } == expected
         catalog_entry = read_one(server, era, CATALOG_URI)
         catalog_bytes = len(str(catalog_entry.get("text", "")).encode("utf-8"))
         assert catalog_bytes <= MAX_CATALOG_BYTES, server.diagnosis(
@@ -301,6 +308,7 @@ def test_real_catalog_discovery_stays_within_its_context_budget() -> None:
 
         frame = call_tool(server, era, name=STANDARDS_LIST, arguments={})
         document = structured(server, frame, label=STANDARDS_LIST)
+        assert document == catalog_document
         tool_bytes = len(wire(document).encode("utf-8"))
         assert tool_bytes <= MAX_TOOL_CATALOG_BYTES, server.diagnosis(
             f"{STANDARDS_LIST} returns {tool_bytes} bytes against a {MAX_TOOL_CATALOG_BYTES} "

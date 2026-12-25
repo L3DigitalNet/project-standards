@@ -210,22 +210,27 @@ def _run_consumer_checks(
 def test_consumer_outcomes__exact_and_default_tracks__match_baseline_authority(
     tmp_path: Path,
     source_payload_distribution: InstalledDistribution,
+    archived_payload_distribution: InstalledDistribution,
     authority: ConsumerOutcome,
 ) -> None:
     distribution = _active_distribution(source_payload_distribution)
+    archive = InstalledDistribution(
+        archived_payload_distribution.package_root,
+        tool_release=distribution.tool_release.value,
+    )
     latest = _catalog_default_version(distribution, authority.standard_id)
     tracks = (
-        ("exact", authority.predecessor, authority.predecessor, authority.exact_checks),
-        ("latest", "latest", latest, authority.latest_checks),
+        ("exact", archive, authority.predecessor, authority.predecessor, authority.exact_checks),
+        ("latest", distribution, "latest", latest, authority.latest_checks),
     )
 
-    for name, selector, expected, expected_checks in tracks:
+    for name, track_distribution, selector, expected, expected_checks in tracks:
         repo = tmp_path / name
         _materialize_track(
             repo,
-            distribution,
+            track_distribution,
             authority,
             selector,
             expected,
         )
-        assert _run_consumer_checks(repo, distribution) == expected_checks
+        assert _run_consumer_checks(repo, track_distribution) == expected_checks

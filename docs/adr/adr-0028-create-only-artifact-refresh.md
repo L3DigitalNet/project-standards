@@ -6,7 +6,7 @@ description: 'Keeps create-only artifacts permanently consumer-owned, with manua
 doc_type: 'adr'
 status: 'active'
 created: '2026-08-09'
-updated: '2026-08-10'
+updated: '2026-12-25'
 reviewed: '2026-08-10'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -46,7 +46,7 @@ MADR status: **accepted**.
 
 > **Amended 2026-08-09 (v5.18.0 release preparation, refutation of the selected mechanism).** The delete-and-reconcile step chosen below does not exist in the executor, so the sanctioned refresh is now a manual copy of the selected payload's artifact over the installed one. The problem, the applicability, and the exclusion of automatic refresh are unchanged. See [Amendments](#amendments).
 >
-> **Amended 2026-08-10 (#157 owner decision and implementation proof).** Create-only content remains permanently consumer-owned: manual copy or editing is the only refresh, and no explicit or automatic refresh path will be added. A warning now identifies unchanged content that exactly matches an earlier advertised version; customized content stays intentionally silent. This detection depends on ADR 0024 retaining every advertised immutable payload. See [Amendments](#amendments).
+> **Amended 2026-08-10 (#157 owner decision and implementation proof).** Create-only content remains permanently consumer-owned: manual copy or editing is the only refresh, and no explicit or automatic refresh path will be added. A warning now identifies unchanged content that exactly matches an earlier advertised version; customized content stays intentionally silent. Detection covers only the immutable payloads still shipped under ADR 0024. See [Amendments](#amendments).
 
 ## Context and Problem Statement
 
@@ -119,7 +119,7 @@ The Confirmation clause above is restated accordingly: the refresh is confirmed 
 
 The advisory is observational only. It does not refresh content, change the lock, create drift, or turn validation into a failure. Content matching the selected version is current and silent. Customized or otherwise unmatched content, content matching only a later advertised version, absent content, and provider-generated content without an immutable source digest are also silent. In particular, silence for a customized copy does not prove that it is current; determining whether consumer edits should be carried forward remains a manual review.
 
-The historical comparison depends on [ADR 0024](adr-0024-catalog-scoped-package-version-channels.md): every advertised version must remain available with its immutable embedded payload. Those payloads, rather than Git history or `.standards/lock.toml`, are the currency oracle. Removing an earlier advertised payload would make unchanged content from that version indistinguishable from customization and would weaken the advisory without changing the write policy.
+**Amended 2026-12-25 ([ADR 0024](adr-0024-catalog-scoped-package-version-channels.md)).** The advisory compares only the immutable payloads in the installed catalog. Starting with the first 5.x release after 5.31.0, the catalog carries at most three versions per family. A scaffold matching only a retired version is indistinguishable from a customized copy, so it produces no advisory. Reconciliation still preserves consumer content.
 
 The Confirmation clause is restated again for the settled outcome. The advisory confirms staleness only when the installed semantic content exactly matches the nearest strictly earlier advertised version of the selected create-only unit. A manual refresh is confirmed separately by comparing the installed content with the selected payload source; lock metadata is not evidence of create-only content currency.
 
@@ -130,4 +130,4 @@ Sequencing for this repository's own scaffold: `docs/adr/adr.template.md` was re
 - Conformance assessment recording finding F1: [`2026-08-05-1941-adr-1-4-conformance-assessment.md`](../reviews/adr-conformance/2026-08-05-1941-adr-1-4-conformance-assessment.md)
 - Control plane, reconcile, and lock authority: [`adr-0023-unified-consumer-standards-control-plane.md`](adr-0023-unified-consumer-standards-control-plane.md)
 - Artifact provenance classes: [`adr-0019-packaged-artifact-parity-and-provenance.md`](adr-0019-packaged-artifact-parity-and-provenance.md)
-- Package channels and permanent version advertisement: [`adr-0024-catalog-scoped-package-version-channels.md`](adr-0024-catalog-scoped-package-version-channels.md)
+- Package channels and version retention: [`adr-0024-catalog-scoped-package-version-channels.md`](adr-0024-catalog-scoped-package-version-channels.md)

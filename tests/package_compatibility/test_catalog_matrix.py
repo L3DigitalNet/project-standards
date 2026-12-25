@@ -11,6 +11,10 @@ import pytest
 from project_standards.control_plane.bootstrap import initialize_control_plane
 from project_standards.control_plane.cli import build_planner_request
 from project_standards.control_plane.codec import parse_lock
+from project_standards.control_plane.command_resolution import (
+    CommandResolutionError,
+    resolve_selected_package,
+)
 from project_standards.control_plane.config_edit import set_standard_version
 from project_standards.control_plane.diagnostics import ActionKind, ControlPlaneError
 from project_standards.control_plane.distribution import InstalledDistribution
@@ -21,6 +25,7 @@ from project_standards.control_plane.provider_subprocess import python_worker_ar
 from project_standards.package_contract.catalog import (
     CatalogRole,
     load_catalog_source,
+    render_shipping_catalog,
 )
 from project_standards.package_contract.family import load_family_manifest
 from project_standards.package_contract.payload import (
@@ -80,14 +85,30 @@ _CORRECTION_PREDECESSORS = (
     ("project-spec", "1.3"),
     ("python-tooling", "1.7"),
 )
+_AUTHORING_CATALOG = load_catalog_source(_ROOT / "catalogs/5.toml")
 _CATALOG_DEFAULT_VERSIONS = {
     entry.id: entry.version.value
-    for entry in load_catalog_source(_ROOT / "catalogs/5.toml").packages
+    for entry in _AUTHORING_CATALOG.packages
     if entry.role is CatalogRole.DEFAULT
 }
 _CORRECTION_TRANSITIONS = tuple(
     (standard_id, predecessor, _CATALOG_DEFAULT_VERSIONS[standard_id])
     for standard_id, predecessor in _CORRECTION_PREDECESSORS
+)
+_SHIPPING_TRANSITIONS = tuple(
+    (
+        standard_id,
+        max(
+            (
+                entry.version
+                for entry in _AUTHORING_CATALOG.packages
+                if entry.id == standard_id and entry.role is CatalogRole.RETAINED
+            ),
+            key=lambda version: version.sort_key,
+        ).value,
+        successor,
+    )
+    for standard_id, _, successor in _CORRECTION_TRANSITIONS
 )
 
 
@@ -180,11 +201,120 @@ def _apply_exact_selection(
     return lock.standards[standard_id].resolved.value, mutations
 
 
+def _exercise_correction_transition(
+    repo: Path,
+    distribution: InstalledDistribution,
+    standard_id: str,
+    predecessor: str,
+    successor: str,
+) -> tuple[tuple[str, str, str], ...]:
+    repo.mkdir()
+    seed_consumer_pyproject(repo)
+    initialize_control_plane(repo, "5", distribution=distribution)
+    enable_standard(repo, distribution, standard_id)
+    set_standard_version(repo, standard_id, predecessor)
+    exact, _initial_mutations = _apply_exact_selection(repo, distribution)
+
+    set_standard_version(repo, standard_id, "latest")
+    promoted, mutations = _apply_exact_selection(repo, distribution)
+    request = build_planner_request(repo, distribution, frozenset())
+    fixed = plan_reconciliation(request)
+
+    assert exact == predecessor
+    assert promoted == successor
+    assert fixed.applicable, fixed.findings
+    assert not any(
+        action.kind in {ActionKind.CREATE, ActionKind.UPDATE, ActionKind.REMOVE}
+        for action in fixed.actions
+    )
+    return mutations
+
+
+@pytest.mark.parametrize(("standard_id", "predecessor", "successor"), _CORRECTION_TRANSITIONS)
+def test_archived_correction_predecessors_converge_but_are_refused_by_shipped_wheel(
+    tmp_path: Path,
+    archived_payload_distribution: InstalledDistribution,
+    wheel_payload_distribution: InstalledDistribution,
+    standard_id: str,
+    predecessor: str,
+    successor: str,
+) -> None:
+    _exercise_correction_transition(
+        tmp_path / "archive", archived_payload_distribution, standard_id, predecessor, successor
+    )
+
+    repo = tmp_path / "wheel"
+    repo.mkdir()
+    distribution = wheel_payload_distribution
+    initialize_control_plane(repo, "5", distribution=distribution)
+    enable_standard(repo, distribution, standard_id)
+    set_standard_version(repo, standard_id, predecessor)
+    lock_path = repo / ".standards/lock.toml"
+    lock_before = lock_path.read_bytes()
+    assert not (distribution.package_root / "payloads" / standard_id / predecessor).exists()
+    with pytest.raises(ControlPlaneError, match="exact package version is not consumer-advertised"):
+        build_planner_request(repo, distribution, frozenset())
+    assert lock_path.read_bytes() == lock_before
+
+
 @pytest.mark.parametrize(
-    ("standard_id", "predecessor", "successor"),
-    _CORRECTION_TRANSITIONS,
+    ("standard_id", "previous"),
+    [("python-tooling", "1.11"), ("project-spec", "1.9")],
 )
-def test_correction_predecessors_resolve_exactly_and_latest_transitions_converge(
+def test_latest_with_retired_lock_requires_an_intermediate_release(
+    tmp_path: Path,
+    archived_payload_distribution: InstalledDistribution,
+    wheel_payload_distribution: InstalledDistribution,
+    standard_id: str,
+    previous: str,
+) -> None:
+    # A real "latest" lock predates the promotion. Reconstruct its former
+    # default so the config and lock digests authenticate without test edits.
+    old = tmp_path / "previous" / "project_standards"
+    archive = archived_payload_distribution.package_root
+    for relative in (Path("families") / standard_id, Path("payloads") / standard_id / previous):
+        shutil.copytree(archive / relative, old / relative)
+    entry = next(
+        item
+        for item in _AUTHORING_CATALOG.packages
+        if item.id == standard_id and item.version.value == previous
+    )
+    source = _AUTHORING_CATALOG.model_copy(
+        update={"packages": [entry.model_copy(update={"role": CatalogRole.DEFAULT})]}
+    )
+    (old / "catalogs").mkdir()
+    (old / "catalogs/5.toml").write_bytes(render_shipping_catalog(source))
+    original = InstalledDistribution(old, tool_release="5.0.0")
+    bridge = InstalledDistribution(archive, tool_release="5.31.0")
+    wheel = InstalledDistribution(wheel_payload_distribution.package_root, tool_release="5.31.1")
+    repo = tmp_path / "consumer"
+    repo.mkdir()
+    seed_consumer_pyproject(repo)
+    initialize_control_plane(repo, "5", distribution=original)
+    enable_standard(repo, original, standard_id)
+    assert _apply_exact_selection(repo, original)[0] == previous
+
+    def snapshot() -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in repo.rglob("*") if path.is_file()}
+
+    before = snapshot()
+    if standard_id == "python-tooling":
+        request = build_planner_request(repo, wheel, frozenset())
+        with pytest.raises(ControlPlaneError, match=r"python-tooling@1\.11.*reconcile"):
+            plan_reconciliation(request)
+    else:
+        with pytest.raises(CommandResolutionError, match=r"project-spec@1\.9.*reconcile"):
+            resolve_selected_package(repo, standard_id, wheel)
+    assert snapshot() == before
+
+    newest = _CATALOG_DEFAULT_VERSIONS[standard_id]
+    assert _apply_exact_selection(repo, bridge)[0] == newest
+    assert _apply_exact_selection(repo, wheel)[0] == newest
+    assert resolve_selected_package(repo, standard_id, wheel) is not None
+
+
+@pytest.mark.parametrize(("standard_id", "predecessor", "successor"), _SHIPPING_TRANSITIONS)
+def test_shipped_retained_versions_converge_from_source_and_wheel(
     tmp_path: Path,
     source_payload_distribution: InstalledDistribution,
     wheel_payload_distribution: InstalledDistribution,
@@ -192,32 +322,10 @@ def test_correction_predecessors_resolve_exactly_and_latest_transitions_converge
     predecessor: str,
     successor: str,
 ) -> None:
-    results: list[tuple[str, str, tuple[tuple[str, str, str], ...]]] = []
-    for label, distribution in (
-        ("source", source_payload_distribution),
-        ("wheel", wheel_payload_distribution),
-    ):
-        repo = tmp_path / label
-        repo.mkdir()
-        initialize_control_plane(repo, "5", distribution=distribution)
-        enable_standard(repo, distribution, standard_id)
-        set_standard_version(repo, standard_id, predecessor)
-        exact, _initial_mutations = _apply_exact_selection(repo, distribution)
-
-        set_standard_version(repo, standard_id, "latest")
-        promoted, mutations = _apply_exact_selection(repo, distribution)
-        request = build_planner_request(repo, distribution, frozenset())
-        fixed = plan_reconciliation(request)
-
-        assert exact == predecessor
-        assert promoted == successor
-        assert fixed.applicable, fixed.findings
-        assert not any(
-            action.kind in {ActionKind.CREATE, ActionKind.UPDATE, ActionKind.REMOVE}
-            for action in fixed.actions
-        )
-        results.append((exact, promoted, mutations))
-    assert results[0] == results[1]
+    selection = (standard_id, predecessor, successor)
+    assert _exercise_correction_transition(
+        tmp_path / "source", source_payload_distribution, *selection
+    ) == _exercise_correction_transition(tmp_path / "wheel", wheel_payload_distribution, *selection)
 
 
 @pytest.mark.parametrize(

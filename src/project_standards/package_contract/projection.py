@@ -8,8 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from project_standards.package_contract._write import atomic_write
 from project_standards.package_contract.catalog import (
     _discover_catalog_sources,  # pyright: ignore[reportPrivateUsage]  # package-internal discovery
+    load_catalog_source,
+    newest_package_keys,
+    render_shipping_catalog,
+    validate_catalog_source,
 )
 from project_standards.package_contract.diagnostics import (
     PackageContractError,
@@ -18,6 +23,9 @@ from project_standards.package_contract.diagnostics import (
 )
 from project_standards.package_contract.discovery import discover_v2_families
 from project_standards.package_contract.repository import build_package_repository
+
+_EXCLUDES_BEGIN = "# BEGIN project-standards:source-exclude\n"
+_EXCLUDES_END = "# END project-standards:source-exclude\n"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +50,7 @@ class ProjectionPlan:
     catalog_projection_root: Path
     family_projection_root: Path
     links: tuple[ProjectionLink, ...]
+    generated_files: tuple[tuple[Path, bytes], ...]
 
 
 def _safe_root(root: Path) -> Path:
@@ -72,16 +81,38 @@ def _projection_roots(root: Path) -> tuple[Path, Path, Path]:
     return payloads, catalogs, families
 
 
+def _source_exclude_sections(root: Path) -> tuple[str, str] | None:
+    path = root / "pyproject.toml"
+    if not path.is_file() or path.is_symlink():
+        return None
+    content = path.read_bytes().decode("utf-8")
+    if _EXCLUDES_BEGIN not in content and _EXCLUDES_END not in content:
+        return None
+    prefix, begin, rest = content.partition(_EXCLUDES_BEGIN)
+    _, end, suffix = rest.partition(_EXCLUDES_END)
+    if not begin or not end or _EXCLUDES_BEGIN in rest or _EXCLUDES_END in suffix:
+        raise PackageContractError(
+            "pyproject.toml source-exclude markers must occur once, in order"
+        )
+    return prefix + begin, end + suffix
+
+
 def plan_payload_projection(root: Path) -> ProjectionPlan:
-    """Plan exact relative file links without modifying source or projection trees."""
+    """Plan package links and opt-in distribution metadata without writing files."""
     normalized_root = _safe_root(root)
     projection, catalog_projection, family_projection = _projection_roots(normalized_root)
+    catalog_paths = _discover_catalog_sources(normalized_root)
+    excludes = _source_exclude_sections(normalized_root)
+    if excludes is not None and not catalog_paths:
+        raise PackageContractError("distribution source exclusions require a canonical catalog")
     discovery = discover_v2_families(normalized_root)
     if discovery.findings:
         raise PackageContractError("V2 family discovery is not clean enough to project")
 
     links: list[ProjectionLink] = []
-    if discovery.paths:
+    generated: dict[Path, bytes] = {}
+    shipping_sources: dict[Path, Path] = {}
+    if discovery.paths or catalog_paths:
         allowlist = [path.parent.name for path in discovery.paths]
         repository = build_package_repository(
             normalized_root,
@@ -89,6 +120,28 @@ def plan_payload_projection(root: Path) -> ProjectionPlan:
         )
         if repository.findings:
             raise PackageContractError("V2 package repository is not clean enough to project")
+
+        if excludes is not None:
+            families = repository.family_map
+            payloads = repository.payload_map
+            shipped: set[tuple[str, str]] = set()
+            for _, path in catalog_paths:
+                catalog = validate_catalog_source(load_catalog_source(path), families, payloads)
+                retained = newest_package_keys(catalog.packages)
+                shipped.update(retained)
+                if len(retained) < len(catalog.packages):
+                    shipping_path = path.parent / "shipping" / path.name
+                    generated[shipping_path] = render_shipping_catalog(catalog)
+                    shipping_sources[path] = shipping_path
+            retired = payloads.keys() - shipped
+            lines = "".join(
+                f'  "/src/project_standards/payloads/{standard_id}/{version}/**",\n'
+                for standard_id, version in sorted(retired)
+            )
+            prefix, suffix = excludes
+            generated[normalized_root / "pyproject.toml"] = (
+                f"{prefix}source-exclude = [\n{lines}]\n{suffix}".encode()
+            )
 
         for payload in repository.payloads:
             standard_id = payload.manifest.payload.standard
@@ -126,7 +179,8 @@ def plan_payload_projection(root: Path) -> ProjectionPlan:
                         kind="family",
                     )
                 )
-    for _, source in _discover_catalog_sources(normalized_root):
+    for _, path in catalog_paths:
+        source = shipping_sources.get(path, path)
         destination = catalog_projection / source.name
         links.append(
             ProjectionLink(
@@ -145,6 +199,7 @@ def plan_payload_projection(root: Path) -> ProjectionPlan:
         catalog_projection,
         family_projection,
         tuple(sorted(links, key=lambda link: link.relative_path.encode("utf-8"))),
+        tuple(generated.items()),
     )
 
 
@@ -199,6 +254,25 @@ def projection_findings(
         plan.root / "standards" / link.standard_id for link in plan.links if link.kind == "family"
     )
     findings: list[PackageFinding] = []
+    for path, content in plan.generated_files:
+        if path.parent.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
+            findings.append(
+                _finding(
+                    "PC-PROJECTION-METADATA-TYPE",
+                    plan,
+                    path,
+                    "generated distribution metadata requires a regular file in a regular directory",
+                )
+            )
+        elif not path.is_file() or path.read_bytes() != content:
+            findings.append(
+                _finding(
+                    "PC-PROJECTION-METADATA-STALE",
+                    plan,
+                    path,
+                    "generated distribution metadata does not match the canonical catalog",
+                )
+            )
     valid: set[Path] = set()
     try:
         entries = sorted(
@@ -272,6 +346,7 @@ def projection_findings(
                 )
             elif (
                 not raw_target.is_absolute()
+                and planned.source.is_file()
                 and resolved == planned.source.resolve(strict=True)
                 and raw_target.as_posix() == planned.target
             ):
@@ -330,7 +405,7 @@ def sync_payload_projection(
     *,
     check: bool,
 ) -> tuple[PackageFinding, ...]:
-    """Check read-only, or reconcile only projection symlinks and empty directories."""
+    """Check read-only, or reconcile generated package metadata and projection links."""
     plan = plan_payload_projection(root)
     # Reuse the plan just computed instead of re-scanning manifests and
     # schemas a second time inside projection_findings (measured ~3.5s
@@ -338,6 +413,8 @@ def sync_payload_projection(
     findings = projection_findings(plan.root, plan=plan)
     if check or not findings:
         return findings
+    if any(finding.code == "PC-PROJECTION-METADATA-TYPE" for finding in findings):
+        raise PackageContractError("generated distribution metadata has an unsafe file type")
     blocking = {
         "PC-PROJECTION-NONLINK",
         "PC-PROJECTION-DIRECTORY-LINK",
@@ -347,6 +424,10 @@ def sync_payload_projection(
             "projection contains a regular file or directory symlink and was not modified"
         )
 
+    for path, content in plan.generated_files:
+        if not path.is_file() or path.read_bytes() != content:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(path, content)
     expected = {link.destination: link for link in plan.links}
     for projection_root in (
         plan.projection_root,

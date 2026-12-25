@@ -15,6 +15,8 @@ from project_standards.package_contract.catalog import (
     CatalogSource,
     load_catalog_source,
     render_consumer_catalog,
+    render_shipping_catalog,
+    shipping_catalog,
     validate_catalog_source,
     write_consumer_catalog,
 )
@@ -276,6 +278,31 @@ def test_consumer_catalog_rendering_is_canonical_and_contains_no_enabled_state()
     assert standard["default"] == "1.2"
     assert standard["candidates"] == ["2.0"]
     assert standard["versions"]["2.0"]["channel"] == "breaking-candidate"
+
+
+def test_shipping_catalog__numeric_cutoff__consumer_and_installed_versions_match() -> None:
+    families, payloads = _with_versions(["1.8", "1.9", "1.10", "1.11"])
+    source = _catalog(
+        _entry("1.11", CatalogRole.DEFAULT),
+        *(_entry(version, CatalogRole.RETAINED) for version in ("1.9", "1.8", "1.10")),
+    )
+    installed = tomllib.loads(render_shipping_catalog(source).decode())
+    consumer = tomllib.loads(
+        render_consumer_catalog(source, families, payloads, tool_release="5.31.1").decode()
+    )
+    expected = ["1.9", "1.10", "1.11"]
+    assert [entry["version"] for entry in installed["packages"]] == expected
+    assert consumer["standards"]["demo"]["available"] == expected
+    assert len(source.packages) == 4
+
+
+def test_shipping_catalog__default_outside_window__refuses_to_drop_it() -> None:
+    source = _catalog(
+        _entry("1.0", CatalogRole.DEFAULT),
+        *(_entry(version, CatalogRole.CANDIDATE) for version in ("2.0", "2.1", "2.2")),
+    )
+    with pytest.raises(PackageContractError, match=r"default demo@1\.0"):
+        shipping_catalog(source)
 
 
 def test_consumer_catalog_write_is_atomic_and_check_is_read_only(tmp_path: Path) -> None:

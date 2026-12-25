@@ -6,7 +6,7 @@ description: 'Index of the project-standards Architecture Decision Records, incl
 doc_type: 'index'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-12-23'
+updated: '2026-12-25'
 reviewed: '2026-08-10'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -47,7 +47,7 @@ ADRs **0001–0013** capture the original meta-repository readiness decisions fr
 
 That discipline is now applied rather than merely intended. The [2026-08-05 conformance assessment](../reviews/adr-conformance/2026-08-05-1941-adr-1-4-conformance-assessment.md) found three substantive changes to active decisions — ADR 0006's mechanism replaced, ADR 0004's guarantee duplicated by a different model, ADR 0002's claim narrowed twice — that had been made through neither amendment nor supersession, because no sanctioned form for partial amendment existed before `adr` 1.5. All three are now recorded on both records.
 
-**Evidence versus current authority.** A record's `source` list and its More Information links are the evidence the decision was made against, frozen at the version cited; advertised payloads are permanent, so those links keep resolving. They are not a recommendation to read that version now. `related` and body prose point at current authority. Where an older version is cited as evidence, prefer the family landing page for what to read today.
+**Evidence versus current authority.** A record's `source` list and its More Information links are the evidence the decision was made against, frozen at the version cited. The source archive preserves released payloads after they leave the distribution, so those links keep resolving. They are not a recommendation to read that version now. `related` and body prose point at current authority. Where an older version is cited as evidence, prefer the family landing page for what to read today.
 
 | ADR | Title | Decision | Status |
 | --- | --- | --- | --- |

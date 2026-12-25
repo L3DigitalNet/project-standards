@@ -1,0 +1,188 @@
+schema_version = "1.0"
+catalog_major = 5
+
+[[packages]]
+id = "adr"
+version = "1.4"
+digest = "sha256:d23b7f6c66d7684f716ef2f3dd778d9be3de39e5914d91d6481997cc9d5184e3"
+role = "retained"
+
+[[packages]]
+id = "adr"
+version = "1.5"
+digest = "sha256:52be37d8f0d26ed41971de6a508dae5a6a4cd796c8e31945f06e000a11c31b92"
+role = "retained"
+
+[[packages]]
+id = "adr"
+version = "1.6"
+digest = "sha256:12b9490be7cf3284bfb7f510b03b2cd555ab7c57f0a7628c9f95c659c241ba42"
+role = "default"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.17"
+digest = "sha256:d70b2ef33c5de487f36fba445b33f7bb51196cb2770cd96cb1eff08d558007e8"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.18"
+digest = "sha256:8f2d8c736e4e64baf2ec5901d8fd254cd3fe0e799f29e4aa334e6a090e3135c1"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.19"
+digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
+role = "default"
+
+[[packages]]
+id = "cli-documentation"
+version = "1.5"
+digest = "sha256:90bd59f457ec467da0990bbf89667f534753768be79530c7bfdde9c791d3b618"
+role = "retained"
+
+[[packages]]
+id = "cli-documentation"
+version = "1.6"
+digest = "sha256:7c6e609bdccdf526cb1426b817b26efcc5622552138ac5e826d917aad91c09ba"
+role = "retained"
+
+[[packages]]
+id = "cli-documentation"
+version = "1.7"
+digest = "sha256:6bfdc287c841bb0ef8c54829ecdc47dbbddf672a7514df59645e9adb0ff3601b"
+role = "default"
+
+[[packages]]
+id = "github-workflow"
+version = "1.10"
+digest = "sha256:93c2d40b83875ea82f98cec17567c667eca5327e68b81006a661e3cfa4ad2b99"
+role = "retained"
+
+[[packages]]
+id = "github-workflow"
+version = "1.11"
+digest = "sha256:b613f6c9280b79fee9e996934c45dcf24ce7afe3ed83a318a79b8eee9da1e3d3"
+role = "retained"
+
+[[packages]]
+id = "github-workflow"
+version = "1.12"
+digest = "sha256:833a0a20e15522db8c2b464ce683655fa831986c822c1f0b20ca32b495536342"
+role = "default"
+
+[[packages]]
+id = "markdown-frontmatter"
+version = "1.14"
+digest = "sha256:530491a10ed1f6bcfafcfcbd80f99206de9e28da66aa81dc38d74f2ec938a144"
+role = "retained"
+
+[[packages]]
+id = "markdown-frontmatter"
+version = "1.15"
+digest = "sha256:a71148b696725c5fc31e0c0e57bf7060dd7e63fcfe9d690bbe95b8047d357edd"
+role = "retained"
+
+[[packages]]
+id = "markdown-frontmatter"
+version = "1.16"
+digest = "sha256:1666b465031627312bd3e0e28bffb736621f6403b9dd44ee4596c3c5728f1eff"
+role = "default"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.15"
+digest = "sha256:aa3e3ae249cf2720355b1b33c987af11a546be4bf456c9e977903e5f9fe00f03"
+role = "retained"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.16"
+digest = "sha256:78264cc6f3ebcc0f0aafeeb8bbe155ddb41b9c7d1c3ce902086f56893dd5b146"
+role = "retained"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.17"
+digest = "sha256:4234b3d40a583ff460a2f37bab37e466ad1d77ff40823afcbb43b1e0da787ea3"
+role = "default"
+
+[[packages]]
+id = "project-spec"
+version = "1.10"
+digest = "sha256:6797253d6982f041bc65d007cf023285a0aaff2fac21640ebfdc95e1c420706e"
+role = "retained"
+
+[[packages]]
+id = "project-spec"
+version = "1.11"
+digest = "sha256:cb239f1ff669c38000da6b42be203c1dc6d094b089304a5b0280c1b8045dd081"
+role = "retained"
+
+[[packages]]
+id = "project-spec"
+version = "1.12"
+digest = "sha256:cbc77b9f8f6fb08cc7950dc0af0cd930330ed9e5972156f99fc7419561ea7f25"
+role = "default"
+
+[[packages]]
+id = "project-toolbox"
+version = "1.0"
+digest = "sha256:48020eacd25a34578b6cc9c2cd7314af14bc6a808bd6d21531df29726c754bf8"
+role = "retained"
+
+[[packages]]
+id = "project-toolbox"
+version = "1.1"
+digest = "sha256:74b53ba82d783e13d554980ab7f3a90c4a0553ff65fa4f36036310e39a27018a"
+role = "default"
+
+[[packages]]
+id = "python-coding"
+version = "0.5"
+digest = "sha256:c027af45f85e84717e7ce9909adcd71363745e688538bd88a303dd813a351d80"
+role = "reference-only"
+
+[[packages]]
+id = "python-coding"
+version = "0.6"
+digest = "sha256:a4c4d6f0d61f81beeabefe48a8ef29f9789b55d7159ab01bb64b1da8417db14d"
+role = "reference-only"
+
+[[packages]]
+id = "python-tooling"
+version = "1.17"
+digest = "sha256:4c5ec078fd033cf3bf14c16f6fbc5b48e58d24ffe03b026b30b1e76b9b0a0950"
+role = "retained"
+
+[[packages]]
+id = "python-tooling"
+version = "1.18"
+digest = "sha256:3b29467ece58b56839d99c6392a00b5b2d16a7331f95198de07154f1ea083efd"
+role = "retained"
+
+[[packages]]
+id = "python-tooling"
+version = "1.19"
+digest = "sha256:0f32019e2f1e922fdb51280768d60a73d7d1531a6a451fdcad37f69954b6bea6"
+role = "default"
+
+[[packages]]
+id = "standard-bundle-authoring"
+version = "2.5"
+digest = "sha256:3eb5d86979755372bbe851b06b82235410378cba71c6f1b9dbc7c49557623c4d"
+role = "internal"
+
+[[packages]]
+id = "standard-bundle-authoring"
+version = "2.6"
+digest = "sha256:28756752d9a4a7c50240f178fdbc72be7f3f04faa8f8af9eabe5b0ba7b94f9d5"
+role = "internal"
+
+[[packages]]
+id = "standard-bundle-authoring"
+version = "2.7"
+digest = "sha256:68c01e7af871f1b15c7cc94227e05961511305f3a75d1456cdc066e009dc17eb"
+role = "internal"

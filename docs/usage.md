@@ -6,7 +6,7 @@ description: 'Canonical man-style usage reference for the project-standards comm
 doc_type: 'reference'
 status: 'active'
 created: '2026-07-07'
-updated: '2026-12-23'
+updated: '2026-12-25'
 reviewed: '2026-08-11'
 owner: ''
 consumer: 'mix'
@@ -563,6 +563,8 @@ Options:
 - **`--check`** — Report missing, stale, unsafe, or non-symlink projection members without mutation.
 - **`--json`** — Emit the stable finding envelope.
 
+In this repository, the command also derives `catalogs/shipping/<major>.toml` and the marked uv `source-exclude` list in `pyproject.toml` from the full authoring catalog. Wheels and source archives ship only the newest three versions per family. The source tree keeps the older links for historical tests.
+
 Apply mode removes stale projection symlinks and empty directories. It refuses regular files and directory symlinks instead of deleting them.
 
 Exit status: `0` synchronized or fresh · `1` projection drift in check mode · `2` invalid invocation or an unsafe projection shape that apply mode refuses.
@@ -582,6 +584,8 @@ Exit status: `0` group help displayed · `2` missing or unrecognized verb.
 ### `packages check-release`
 
 Compare every previously released payload and catalog selection with a tagged baseline, then classify the proposed change under ADR 0024.
+
+The comparison protects all published source payloads, including those outside the distribution. The installed catalog may retire a version only when three newer versions of that family take its place.
 
 ```text
 project-standards packages check-release --baseline <ref> [--root <path>] [--previous-version <version>] [--staged] [--json]

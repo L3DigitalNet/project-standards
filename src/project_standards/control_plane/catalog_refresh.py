@@ -33,7 +33,6 @@ from project_standards.package_contract.catalog import (
 from project_standards.package_contract.paths import PackageVersion, Sha256Digest
 from project_standards.package_contract.release import (
     ReleaseClassification,
-    ReleasedPayload,
     ReleaseSnapshot,
     ToolVersions,
     classify_catalog_diff,
@@ -108,37 +107,25 @@ def _role(channel: CatalogChannel) -> CatalogRole:
 
 
 def _release_snapshot(catalog: ConsumerCatalog) -> ReleaseSnapshot:
-    entries: list[CatalogPackageEntry] = []
-    payloads: list[ReleasedPayload] = []
-    for standard_id, standard in catalog.standards.items():
-        for version in standard.available:
-            catalog_version = standard.versions[version.value]
-            entries.append(
-                CatalogPackageEntry(
-                    id=standard_id,
-                    version=version,
-                    digest=catalog_version.payload_digest,
-                    role=_role(catalog_version.channel),
-                )
-            )
-            # Consumer catalogs retain the immutable aggregate identity but not
-            # the underlying inventory. InstalledDistribution verifies those
-            # bytes before this pure catalog-policy boundary is called.
-            payloads.append(
-                ReleasedPayload(
-                    standard_id=standard_id,
-                    version=version,
-                    aggregate_digest=catalog_version.payload_digest,
-                    files=(),
-                )
-            )
+    entries = [
+        CatalogPackageEntry(
+            id=standard_id,
+            version=version,
+            digest=standard.versions[version.value].payload_digest,
+            role=_role(standard.versions[version.value].channel),
+        )
+        for standard_id, standard in catalog.standards.items()
+        for version in standard.available
+    ]
+    # Only release sources carry physical inventory. InstalledDistribution
+    # verifies advertised bytes before refresh compares the catalog identities.
     return ReleaseSnapshot(
         catalog=CatalogSource(
             schema_version="1.0",
             catalog_major=catalog.project_standards.catalog.major,
             packages=entries,
         ),
-        payloads=tuple(payloads),
+        payloads=(),
     )
 
 

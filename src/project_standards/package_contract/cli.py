@@ -16,6 +16,7 @@ from project_standards.package_contract.catalog import (
     _discover_catalog_sources,  # pyright: ignore[reportPrivateUsage]  # package-internal discovery
     load_catalog_source,
     render_consumer_catalog,
+    shipping_catalog,
     validate_catalog_source,
     write_consumer_catalog,
 )
@@ -367,7 +368,11 @@ def _release_snapshot(repository: PackageRepository) -> ReleaseSnapshot:
         )
         for payload in repository.payloads
     )
-    return ReleaseSnapshot(catalog=repository.catalog, payloads=payloads)
+    return ReleaseSnapshot(
+        catalog=shipping_catalog(repository.catalog),
+        payloads=payloads,
+        source_catalog=repository.catalog,
+    )
 
 
 def _previous_version(baseline: str, explicit: str | None) -> str:

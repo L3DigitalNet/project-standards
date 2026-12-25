@@ -49,7 +49,7 @@ exit 1
 @pytest.fixture(scope="module")
 def distribution(tmp_path_factory: pytest.TempPathFactory) -> InstalledDistribution:
     installed = tmp_path_factory.mktemp("launcher-interpreter") / "project_standards"
-    copy_installed_package(installed)
+    copy_installed_package(installed, archive_catalog=True)
     return InstalledDistribution(installed, tool_release="5.0.0")
 
 

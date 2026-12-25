@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import tomllib
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal
@@ -27,6 +27,8 @@ from project_standards.package_contract.payload import (
     PayloadAvailability,
     PayloadManifest,
 )
+
+PACKAGE_VERSION_LIMIT = 3
 
 
 class CatalogRole(StrEnum):
@@ -66,6 +68,52 @@ class CatalogSource(StrictModel):
         )
         object.__setattr__(self, "packages", ordered)
         return self
+
+
+def newest_package_keys(entries: Iterable[CatalogPackageEntry]) -> frozenset[tuple[str, str]]:
+    """Count each version once, including when comparing overlapping releases."""
+    versions: dict[str, dict[str, tuple[int, int]]] = defaultdict(dict)
+    for entry in entries:
+        versions[entry.id][entry.version.value] = entry.version.sort_key
+    return frozenset(
+        (standard_id, version)
+        for standard_id, family in versions.items()
+        for version in sorted(family, key=family.__getitem__)[-PACKAGE_VERSION_LIMIT:]
+    )
+
+
+def shipping_catalog(source: CatalogSource) -> CatalogSource:
+    """Limit distribution contents while retaining the full authoring history."""
+    keys = newest_package_keys(source.packages)
+    packages: list[CatalogPackageEntry] = []
+    for entry in source.packages:
+        if (entry.id, entry.version.value) in keys:
+            packages.append(entry)
+        elif entry.role is CatalogRole.DEFAULT:
+            raise PackageContractError(
+                f"catalog default {entry.id}@{entry.version.value} falls outside the shipping window"
+            )
+    return source.model_copy(update={"packages": packages})
+
+
+def render_shipping_catalog(source: CatalogSource) -> bytes:
+    """Render the same catalog schema the installed distribution already reads."""
+    lines = [
+        f"schema_version = {_toml_string(source.schema_version)}",
+        f"catalog_major = {source.catalog_major}",
+    ]
+    for entry in shipping_catalog(source).packages:
+        lines.extend(
+            [
+                "",
+                "[[packages]]",
+                f"id = {_toml_string(entry.id)}",
+                f"version = {_toml_string(entry.version.value)}",
+                f"digest = {_toml_string(entry.digest.value)}",
+                f"role = {_toml_string(entry.role.value)}",
+            ]
+        )
+    return ("\n".join(lines) + "\n").encode()
 
 
 def _discover_catalog_sources(  # pyright: ignore[reportUnusedFunction]
@@ -232,7 +280,7 @@ def render_consumer_catalog(
     tool_release: str,
 ) -> bytes:
     """Render the deterministic package/channel subset of the CP01 catalog."""
-    validated = validate_catalog_source(source, families, payloads)
+    validated = shipping_catalog(validate_catalog_source(source, families, payloads))
     grouped: dict[str, list[CatalogPackageEntry]] = defaultdict(list)
     for entry in validated.packages:
         grouped[entry.id].append(entry)
