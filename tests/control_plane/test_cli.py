@@ -1336,6 +1336,90 @@ def test_create_only_stale_advisory__validation_and_check__stay_successful_and_r
     assert _tree_snapshot(repo) == before
 
 
+@pytest.mark.parametrize("changed", ["usage.md", "scripts/README.md", ".standards/lock.toml"])
+def test_reconcile_check__lock_only_drift__warns_only_for_changed_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], changed: str
+) -> None:
+    from dataclasses import replace
+
+    from project_standards.control_plane.cli import (
+        _emit_apply,  # pyright: ignore[reportPrivateUsage]
+        _emit_plan,  # pyright: ignore[reportPrivateUsage]
+    )
+    from project_standards.control_plane.codec import content_digest, render_lock
+    from project_standards.control_plane.planner import PlannerRequest, plan_reconciliation
+    from tests.control_plane.planner_helpers import resolution_request, write_payload
+
+    repo = tmp_path / "repo"
+    (repo / ".standards").mkdir(parents=True)
+    lock_path = repo / ".standards/lock.toml"
+    index = repo / "scripts/README.md"
+    index.parent.mkdir()
+    index.write_bytes(b"index\n")
+    payload = write_payload(
+        tmp_path / "payload",
+        "demo",
+        artifacts=[
+            {"id": name, "target": f"{name}.md", "content": b"seed\n", "policy": "create-only"}
+            for name in ("usage", "unchanged")
+        ],
+        extensions=[
+            {
+                "id": "index",
+                "option": "index_path",
+                "media_type": "text/markdown",
+                "path_policy": "repository-relative",
+            }
+        ],
+    )
+    resolution = resolution_request(
+        (payload,), configs={"demo": {"index_path": "scripts/README.md"}}
+    )
+    initial = plan_reconciliation(PlannerRequest(repo, resolution, (payload,)))
+    for artifact in initial.next_lock.artifacts:
+        (repo / artifact.path.original).write_bytes(
+            initial.proposed_content(artifact.path.original)
+        )
+    previous = initial.next_lock
+    if changed == "scripts/README.md":
+        index.write_bytes(b"edited index\n")
+    elif changed == "usage.md":
+        # Restore a previously absent scaffold. Ordinary consumer edits keep the seed digest.
+        usage = next(item for item in previous.artifacts if item.path.original == changed)
+        previous = previous.model_copy(
+            update={"artifacts": [item for item in previous.artifacts if item != usage]}
+        )
+    else:
+        header = previous.project_standards.model_copy(
+            update={"config_digest": content_digest(b"old")}
+        )
+        previous = previous.model_copy(update={"project_standards": header})
+    lock_path.write_bytes(render_lock(previous))
+    request = PlannerRequest(repo, replace(resolution, previous_lock=previous), (payload,))
+    plan = plan_reconciliation(request)
+    assert plan.applicable
+    before = _tree_snapshot(repo)
+    assert _emit_plan(plan, previous, mode="check", json_mode=False) == 1
+    captured = capsys.readouterr()
+    assert "preserve unchanged.md" in captured.out
+    assert [
+        line.split()[2].rstrip(":") for line in captured.err.splitlines() if "CP-DRIFT" in line
+    ] == [changed]
+    assert _tree_snapshot(repo) == before
+
+    assert (
+        _emit_apply(plan, ApplyRequest(planner=request, expected_plan=plan), json_mode=False) == 0
+    )
+    captured = capsys.readouterr()
+    assert captured.out == "Updated standards lock; no target mutations applied.\n"
+    assert captured.err == ""
+    assert lock_path.read_bytes() == render_lock(plan.next_lock)
+    assert _tree_snapshot(repo) == {
+        **before,
+        ".standards/lock.toml": ("file", lock_path.read_bytes()),
+    }
+
+
 def test_reconcile_human_check__genuine_lock_metadata_drift__remains_actionable(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

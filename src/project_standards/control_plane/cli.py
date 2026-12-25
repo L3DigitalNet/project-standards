@@ -346,10 +346,20 @@ def _lock_only_drift_findings(
         for action in plan.actions
     ):
         return ()
-    preserved = sorted(
-        {action.target for action in plan.actions if action.kind is ActionKind.PRESERVE}
-    )
-    paths = preserved or [".standards/lock.toml"]
+
+    # Referenced inputs have no target action. A PRESERVE action alone says
+    # nothing about whether the lock gained, lost or refreshed a digest.
+    def file_digests(lock: CentralLock) -> set[tuple[str, ...]]:
+        return {
+            ("artifact", *unit.natural_key, unit.content_digest.value, unit.semantic_digest.value)
+            for unit in lock.artifacts
+        } | {
+            ("input", item.path.original, item.standard_id, item.extension_id, item.digest.value)
+            for item in lock.referenced_inputs
+        }
+
+    changed = file_digests(previous_lock) ^ file_digests(plan.next_lock)
+    paths = sorted({path for _, path, *_ in changed}) or [".standards/lock.toml"]
     return tuple(
         ControlFinding(
             code="CP-DRIFT",
@@ -358,7 +368,9 @@ def _lock_only_drift_findings(
             version="",
             path=path,
             identity="$target",
-            message="reconciliation must refresh lock metadata without changing this preserved target",
+            message="reconciliation must refresh the recorded file digests"
+            if changed
+            else "reconciliation must refresh lock metadata",
             hint="run reconcile --apply to publish the refreshed lock metadata",
         )
         for path in paths
