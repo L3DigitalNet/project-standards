@@ -104,4 +104,4 @@ digest = "sha256:0f32019e2f1e922fdb51280768d60a73d7d1531a6a451fdcad37f69954b6bea
 [[versions]]
 version = "1.20"
 payload = "versions/1.20/payload.toml"
-digest = "sha256:8a2c37d6a8f0c2ea9fb6014404dc3257b8a8a525a16e7c9b0e7d8e214b31bdc6"
+digest = "sha256:8258f088f401357ef459cdbe1dea43a27867ad1cd752df87264aa4b7a92d1c46"

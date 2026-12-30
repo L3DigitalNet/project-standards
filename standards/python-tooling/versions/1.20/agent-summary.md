@@ -1,4 +1,4 @@
-# Python Tooling 1.19 Agent Summary
+# Python Tooling 1.20 Agent Summary
 
 The canonical [README](README.md) is authoritative and wins if this summary conflicts with it.
 
@@ -15,10 +15,10 @@ The canonical [README](README.md) is authoritative and wins if this summary conf
 - Use `build_backend = "none"` only for deliberately non-installable repositories; it omits `[build-system]` without removing development tooling. It does not waive the `[project]` table — from 1.18 on, `PT-PROJECT-METADATA` blocks every backend selection when `[project]` is absent, because uv cannot lock or run without it.
 - Write an undeclared key such as `pythonpath` or `asyncio_mode` directly into `[tool.pytest.ini_options]`; only `minversion`, `testpaths`, `addopts`, and `markers` are package-owned there. Install the key's plugin through `additional_dev_dependencies` first, or the owned `--strict-config` turns it into a pytest config error.
 - Fresh adoption leaves performance CI off. An explicit `ci.performance = true` retains pytest's ordinary exit-5 result when no performance tests are collected.
-- Every rendered gate — `check.yml`, `scripts/check.py`, the VS Code `check` task, and the instructions block — runs `pytest -m 'not performance'`, and the managed `markers` key always registers `performance` (a consumer `performance` entry in `pytest.markers` is kept instead). Do not drop the selection or the marker to work around a failure.
+- Every rendered gate — `check.yml`, the managed check script, and the VS Code `check` task — runs `pytest -m 'not performance'`, and the managed `markers` key always registers `performance` (a consumer `performance` entry in `pytest.markers` is kept instead). Do not drop the selection or the marker to work around a failure.
 - The main gate needs at least one test not marked `performance`; performance tests run only in the optional `ci.performance` lane or through an explicit `uv run pytest -m performance`, and with the lane off they run in neither managed gate. A consumer-owned script or workflow runs whatever selection its owner wrote.
 - The gate needs at least one collected test: pytest exit 5 on `collected 0 items` is a failure. An empty test-root placeholder clears `PT-DECLARED-ROOT-MISSING` only; add a first real test or defer enabling the package, never an assertion-free placeholder test.
 - Treat `/vscode/task_prefix` as a closed label-set selector: `""` keeps the five base labels and `"python: "` selects their prefixed forms. Restore missing lock-matching base tasks before switching an already hand-renamed consumer.
 - Treat conflicting claimed TOML keys/tables as a preflight failure. Preserve unrelated consumer values byte-for-byte.
-- Run the rendered verification gate before claiming completion. `scripts/check.py --help` prints usage and exits 0 without running any command; any other argument is a usage error that exits 2.
+- Run the rendered verification gate before claiming completion. The managed script is `scripts/check.py`, or `.standards/packages/python-tooling/check.py` when `script_ownership = "consumer-owned"`. `--fix` runs `ruff check --fix` and then `ruff format`, exits non-zero when findings remain, and does not run the gate. `--help` prints usage and exits 0 without running any command; any other argument is a usage error that exits 2.
 - Disable or migrate through the control plane so reference-counted shared units and central-lock ownership remain correct.

@@ -1,6 +1,6 @@
-# Adopt Agent Handoff 1.19
+# Adopt Agent Handoff 1.20
 
-Agent Handoff 1.19 is reconciled by the V5 control plane. Do not copy templates, merge legacy fragments, or retain `.agents/agent-handoff/manifest.json` as a second ownership authority.
+Agent Handoff 1.20 is reconciled by the V5 control plane. Do not copy templates, merge legacy fragments, or retain `.agents/agent-handoff/manifest.json` as a second ownership authority.
 
 ## Suitability
 
@@ -32,7 +32,7 @@ startup = "manual"
 harnesses = []
 ```
 
-`contract_version = "1.0"` remains supported independently from the selected 1.19 package for migrated consumers.
+`contract_version = "1.0"` remains supported independently from the selected 1.20 package for migrated consumers.
 
 ## Preview and apply
 
@@ -82,7 +82,7 @@ applies_to = "both"
 reason = "Centrally locked Agent Handoff skill tree for Claude Code; editing it to satisfy a formatter creates drift."
 ```
 
-Reconciling that renders the exclusion into the managed `markdown-tooling` instruction block, into both rendered check commands as a `:(glob,exclude)` pathspec, and into the managed CI callers — all from the same declaration, so the three cannot drift apart. Hand-written ignore files reach none of those surfaces, and `.markdownlint-cli2.jsonc` is specifically the runner-config class whose `globs` key Markdown Tooling's rendered `--no-globs` exists to neutralize.
+Reconciling that renders the exclusion into Markdown Tooling's managed check script as a `:(glob,exclude)` pathspec and into the managed CI callers — both from the same declaration, so the two cannot drift apart. Hand-written ignore files reach neither surface, and `.markdownlint-cli2.jsonc` is specifically the runner-config class whose `globs` key the script's `--no-globs` exists to neutralize.
 
 The two instructions below are for repositories that configure Prettier or markdownlint-cli2 independently of Markdown Tooling.
 
@@ -167,6 +167,12 @@ Upgrading from `1.8` rewrites the managed `.claude/settings.json` unit to drop `
 ## Authoring operations
 
 `scaffold` creates one missing knowledge document from an immutable package template. `upgrade` refreshes one explicitly authorized installed copy of the standard-owned skill (`SKILL.md` or its `agents/openai.yaml` sidecar) and refuses every other target; the `session-start` hook is refreshed only by reconciliation. Both return typed plans; the shared authoring executor performs every write after rechecking the target precondition. Validation, drift, and extraction providers are read-only.
+
+## Upgrade from 1.19
+
+Reconcile rewrites the `agent-handoff` instruction block, replaces the installed hook and both skill copies, and changes nothing an adopting repository configures. The injected session context is the same except for the document list, which is now one line. If your own tooling parses the hook output, note that the line still starts with `Pointers (read only as needed):`.
+
+Codex records trust against the hook definition in `.codex/config.toml`, which does not change here.
 
 ## Upgrade from 1.18
 

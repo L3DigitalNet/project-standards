@@ -50,7 +50,7 @@
 			"additionalProperties": false,
 			"properties": {
 				"standard_id": { "const": "markdown-tooling" },
-				"version": { "const": "1.17" },
+				"version": { "const": "1.18" },
 				"selector": {
 					"anyOf": [
 						{ "const": "latest" },

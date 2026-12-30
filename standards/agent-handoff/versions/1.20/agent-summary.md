@@ -6,7 +6,7 @@ Lifecycle: active. Adoption: V5 reconciliation with typed scaffold and upgrade s
 
 ## Use this summary when
 
-Start or close an agent session, route a durable repository fact, change handoff files, adopt the standard, or investigate conformance drift. Use the installed [repo-local skill](skills/agent-handoff/SKILL.md) for the operating procedure.
+Close an agent session, start one without injected SessionStart state, route a durable repository fact, change handoff files, adopt the standard, or investigate conformance drift. Use the installed [repo-local skill](skills/agent-handoff/SKILL.md) for the operating procedure.
 
 ## Core rules
 

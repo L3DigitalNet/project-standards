@@ -77,15 +77,31 @@ def _session_start_command(hook: str) -> str:
     return f'"{hook}"'
 
 
-def _instructions() -> str:
+def _instructions(config: Mapping[str, object]) -> str:
+    """Render the managed instruction block for the selected startup profile.
+
+    Every session loads this text, so it holds only what an agent needs before the
+    skill is open (issue #309). With automatic startup the hook has already injected
+    the state, so sending the agent to the skill at startup would load 8.5 KB for
+    nothing. The fallback sentence covers a hook that did not run: Codex skips a new
+    or changed hook until the user trusts it.
+    """
+    if config.get("startup") == "automatic":
+        body = (
+            "SessionStart injects the handoff state; do not reread it. If a session starts "
+            "without it, read `docs/handoff/state.md`. Use the repo-local `agent-handoff` "
+            "skill at closeout and when recording durable facts. "
+        )
+    else:
+        body = "Use the repo-local `agent-handoff` skill at session startup and closeout. "
     return (
         "<!-- prettier-ignore-start -->\n\n"
         "<!-- BEGIN project-standards:agent-handoff -->\n"
         "<!-- markdownlint-disable MD025 -->\n"
         "# Agent Handoff\n\n"
-        "Use the repo-local `agent-handoff` skill at session startup and closeout. "
-        "Do not reread state already injected by SessionStart. Keep project knowledge "
-        "inside this repository and store credential references only, never values.\n"
+        f"{body}"
+        "Keep project knowledge inside this repository and store credential references "
+        "only, never values.\n"
         "<!-- markdownlint-enable MD025 -->\n"
         "<!-- END project-standards:agent-handoff -->\n\n"
         "<!-- prettier-ignore-end -->\n"
@@ -163,7 +179,7 @@ def run_render_semantic(
     adapter = planned.get("adapter")
     scope = planned.get("scope")
     if adapter == "markdown-block" and scope == "block:agent-handoff":
-        return {"content": _instructions()}
+        return {"content": _instructions(config)}
     if adapter == "jsonc" and target == ".claude/settings.json":
         return {"content": json.dumps(_claude(config), separators=(",", ":"))}
     if (
@@ -1267,13 +1283,13 @@ def _session_group_state(content: bytes | None, *, kind: str) -> tuple[bool, boo
     return bool(owned), len(owned) == 1 and _has_active_session_group(items)
 
 
-def _instruction_state(content: bytes | None) -> tuple[bool, bool]:
+def _instruction_state(content: bytes | None, config: Mapping[str, object]) -> tuple[bool, bool]:
     if content is None:
         return False, False
     begin = b"<!-- BEGIN project-standards:agent-handoff -->"
     end = b"<!-- END project-standards:agent-handoff -->"
     present = begin in content or end in content
-    expected = _instructions().encode("utf-8")
+    expected = _instructions(config).encode("utf-8")
     valid = (
         content.count(begin) == 1
         and content.count(end) == 1
@@ -1341,7 +1357,7 @@ def _integration_findings(
     for path, scope, code, active, kind in units:
         content = _snapshot_content(snapshots, path)
         present, valid = (
-            _instruction_state(content)
+            _instruction_state(content, config)
             if kind == "markdown"
             else _session_group_state(content, kind=kind)
         )

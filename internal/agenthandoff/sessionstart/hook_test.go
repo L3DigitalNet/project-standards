@@ -252,6 +252,29 @@ func TestOutputIsBoundedOnBothTransports(t *testing.T) {
 	}
 }
 
+func TestPointersNameEveryDocument(t *testing.T) {
+	r := newRepo(t)
+	r.write("docs/handoff/state.md", "state")
+	stdout, _, _ := r.run(startupEvent)
+
+	_, rest, found := strings.Cut(stdout, "\nPointers ")
+	if !found {
+		t.Fatalf("no pointer line in %q", stdout)
+	}
+	line, _, _ := strings.Cut("Pointers "+rest, "\n")
+	if len(line) > 200 {
+		t.Errorf("pointer line is %d bytes, over the 200-byte budget: %q", len(line), line)
+	}
+	for _, name := range []string{
+		"docs/STATUS.md", "docs/TODO.md", "docs/handoff/{", "deployed", "architecture",
+		"conventions", "credentials", "specs-plans", "bugs", "sessions",
+	} {
+		if !strings.Contains(line, name) {
+			t.Errorf("pointer line does not name %s: %q", name, line)
+		}
+	}
+}
+
 func TestStatusAndCommitsAreLineBounded(t *testing.T) {
 	r := newRepo(t)
 	r.git("init")

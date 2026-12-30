@@ -22,21 +22,21 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:e5796bea40953f83cba8dbab31291aec7700be3e54ca2bab63ae786c19dc2e8b"
+digest = "sha256:cd4d4380ee4e10e5ad1ae0a18c84dd75366286e213486ad1e38acb13c2cb191c"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:c2adb6f55ad7eb02628511eee57f6ccbb533560ef81cbf8d53120e118b5d3ce7"
+digest = "sha256:7e5f78446099c2e5410902676578821c028b5a579e0c7796dbb758ce365962ab"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:5e65c2e35aba5b133e88fd50014bf366c2bd6f4600078b095608369ad0aac417"
+digest = "sha256:5ed3fcaf24825b300011534b4a77a6d0aba0a8aa609691d8d0e26fe826c31f18"
 
 [[resources]]
 id = "build-backend-guidance"
@@ -71,35 +71,35 @@ id = "check-script-source"
 role = "provider-resource"
 path = "resources/check.py"
 media_type = "text/x-python"
-digest = "sha256:9f6f3486a9c0b632a53cc7e553837350807c1709eafa4e394e07a94b1665168b"
+digest = "sha256:55e7405193122664544fb0d48d6f287b0fcbce185ff39c5c96a1708e21628ba7"
 
 [[resources]]
 id = "provider-code"
 role = "provider-resource"
 path = "providers/python_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:e81a0746e75eb5ae8157ea45dda4ac826b037102a912ca1eb17689e32a48e750"
+digest = "sha256:102b7695619c917832b064ae39d792c34664009da77aa31e3a57de3ae66b5aa2"
 
 [[resources]]
 id = "config-transform-input"
 role = "provider-resource"
 path = "schemas/config-transform-input.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:d4ad3b9ab1872e6d4ad1776d6bcd68570e575ab38c72bfb18d63d3fea6f00c86"
+digest = "sha256:fcac3e5eb65017c341e4dc20d988a4c7f66ce1f0cec814ca7b4ddfe852d3e74e"
 
 [[resources]]
 id = "config-transform-report"
 role = "provider-resource"
 path = "schemas/config-transform-report.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:a9ff1be6673d33b316dc3f8534dc9c3318516f7ba1ea39e083a3945b39c093d1"
+digest = "sha256:ff31aa35e16960d760dec8275465c642ccdfd493b15bc747f423fd03b4dce81e"
 
 [[resources]]
 id = "provider-input"
 role = "provider-resource"
 path = "schemas/provider-input.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:840203c6025a9a8ee0f5a99536cab5ede3df3e0cf89d55a814c920cf299c9797"
+digest = "sha256:06ed7e3d9e6159e3d0c7dedba0b06d00d79f8bf95a1bb0cff219f71e2874e1a8"
 
 [[resources]]
 id = "provider-content"
@@ -120,7 +120,7 @@ id = "provider-migration-report"
 role = "provider-resource"
 path = "schemas/migration-report.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:ac8d18c02f20bed1cb235e6f5fbda14060e96a3e32cbdc17e4b9e3e94c8935d0"
+digest = "sha256:fcedb24722b1adc5e57ba0026d22959443db2beba9039414956a7d0e9c89154c"
 
 [[contributions]]
 id = "python-version"
@@ -157,6 +157,20 @@ provider = "render-semantic"
 [[contributions.when_any]]
 option = "script_ownership"
 equals = "managed"
+
+# Issue #309: a consumer-owned `scripts/check.py` may run a different gate or not
+# exist, so the package keeps its own copy at a path no consumer script can hold.
+[[contributions]]
+id = "package-check-script"
+target = ".standards/packages/python-tooling/check.py"
+adapter = "whole-file"
+scope = "$file"
+policy = "managed"
+provider = "render-semantic"
+
+[[contributions.when_any]]
+option = "script_ownership"
+equals = "consumer-owned"
 
 [[contributions]]
 id = "build-system"
@@ -921,7 +935,7 @@ resources = []
 id = "v4-python-tooling"
 
 [[migrations]]
-id = "python-tooling-1-1-to-1-19"
+id = "python-tooling-1-1-to-1-20"
 from = "package:1.1"
 to = "package:1.20"
 mode = "automatic"
@@ -932,7 +946,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-2-to-1-19"
+id = "python-tooling-1-2-to-1-20"
 from = "package:1.2"
 to = "package:1.20"
 mode = "automatic"
@@ -943,7 +957,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-3-to-1-19"
+id = "python-tooling-1-3-to-1-20"
 from = "package:1.3"
 to = "package:1.20"
 mode = "automatic"
@@ -954,7 +968,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-4-to-1-19"
+id = "python-tooling-1-4-to-1-20"
 from = "package:1.4"
 to = "package:1.20"
 mode = "automatic"
@@ -965,7 +979,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-5-to-1-19"
+id = "python-tooling-1-5-to-1-20"
 from = "package:1.5"
 to = "package:1.20"
 mode = "automatic"
@@ -976,7 +990,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-6-to-1-19"
+id = "python-tooling-1-6-to-1-20"
 from = "package:1.6"
 to = "package:1.20"
 mode = "automatic"
@@ -987,7 +1001,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-7-to-1-19"
+id = "python-tooling-1-7-to-1-20"
 from = "package:1.7"
 to = "package:1.20"
 mode = "automatic"
@@ -998,7 +1012,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "python-tooling-1-8-to-1-19"
+id = "python-tooling-1-8-to-1-20"
 from = "package:1.8"
 to = "package:1.20"
 mode = "automatic"
@@ -1013,7 +1027,7 @@ configuration_transform = ["/ci/performance"]
 # the gate script's argument and annotation contract and the retired MyPy cache
 # exclusion. The declared transform is carried for shape parity with the other
 # edges and is inert from 1.9, whose /ci/performance default already matches.
-id = "python-tooling-1-9-to-1-19"
+id = "python-tooling-1-9-to-1-20"
 from = "package:1.9"
 to = "package:1.20"
 mode = "automatic"
@@ -1024,12 +1038,12 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-# Issue #89 plus issue #99: the 1.10->1.19 span adds the declared checker import
+# Issue #89 plus issue #99: the 1.10->1.20 span adds the declared checker import
 # roots and splits the owned Ruff table into leaf units. Config carries over
 # unchanged - every 1.10 option keeps its meaning - so the shared transform is
 # inert here and the edge exists to render the new units into an already
 # reconciled consumer.
-id = "python-tooling-1-10-to-1-19"
+id = "python-tooling-1-10-to-1-20"
 from = "package:1.10"
 to = "package:1.20"
 mode = "automatic"
@@ -1055,14 +1069,14 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-# Issue #99: the whole 1.11->1.19 span is Ruff ownership granularity. This edge
+# Issue #99: the whole 1.11->1.20 span is Ruff ownership granularity. This edge
 # is load-bearing rather than bookkeeping: the consumer's lock still holds the
 # predecessor's `table:/tool/ruff`, which overlaps every unit declared here, and
 # the planner refuses an undeclared overlap with CP-LOCK-INCONSISTENT. The
 # declared edge is what authorizes the locked table to retire into leaf units.
 #
-# Issues #116, #153, #180, and #181 declare no 1.12->1.19, 1.13->1.19, or
-# 1.14->1.19 edge on purpose. Each of those cuts adds default-compatible options;
+# Issues #116, #153, #180, and #181 declare no 1.12->1.20, 1.13->1.20, or
+# 1.14->1.20 edge on purpose. Each of those cuts adds default-compatible options;
 # the default unit identities and bytes remain unchanged, so no predecessor holds
 # lock state to migrate. A consumer that opts into `runner_labels` or
 # `ruff.enforce_line_length` later is covered by ordinary reconciliation, which
@@ -1089,7 +1103,12 @@ configuration_transform = ["/ci/performance"]
 # `-m 'not performance'` selection as `check.yml` - but no unit identity,
 # target, or policy moves, so ordinary reconciliation rewrites each drifted
 # unit exactly as it did for #182 and #201.
-id = "python-tooling-1-11-to-1-19"
+#
+# Issue #309 declares no 1.19->1.20 edge. The rendered script, the VS Code `fix`
+# task, and the instruction blocks change bytes in place, and a consumer that owns
+# `scripts/check.py` gains one new whole-file unit. A new unit takes over nothing
+# the predecessor's lock holds.
+id = "python-tooling-1-11-to-1-20"
 from = "package:1.11"
 to = "package:1.20"
 mode = "automatic"
@@ -1113,7 +1132,7 @@ signatures = []
 configuration_transform = ["/ci/performance"]
 
 [[migrations]]
-id = "legacy-v4-to-1-19"
+id = "legacy-v4-to-1-20"
 from = "legacy:v4-python-tooling"
 to = "package:1.20"
 mode = "automatic"

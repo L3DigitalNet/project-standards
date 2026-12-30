@@ -1,8 +1,8 @@
-# Adopt Markdown Frontmatter 1.16
+# Adopt Markdown Frontmatter 1.17
 
 Use this package when a repository needs consistent, schema-validated metadata on a selected Markdown corpus. It supplies the standard, templates and examples, a repo-local authoring skill, a reusable CI caller, and version-selected validate, inspect, fix, and legacy-migration providers.
 
-The common control-plane lifecycle—initialization, catalog selection, preview, apply, upgrade, disable, and removal—is defined in the [project-standards V5 CLI guide](../../../../docs/usage.md). This guide covers only the choices and verification specific to `markdown-frontmatter@1.16`.
+The common control-plane lifecycle—initialization, catalog selection, preview, apply, upgrade, disable, and removal—is defined in the [project-standards V5 CLI guide](../../../../docs/usage.md). This guide covers only the choices and verification specific to `markdown-frontmatter@1.17`.
 
 ## Suitability and boundaries
 
@@ -15,7 +15,7 @@ Never add managed-document frontmatter to harness instructions, agent assets, or
 Use the [V5 CLI guide](../../../../docs/usage.md) to initialize the repository when needed. Then enable the exact package:
 
 ```bash
-project-standards standards enable markdown-frontmatter --version 1.16
+project-standards standards enable markdown-frontmatter --version 1.17
 ```
 
 Edit only the package options under `.standards/config.toml`. A complete explicit configuration is:
@@ -23,7 +23,7 @@ Edit only the package options under `.standards/config.toml`. A complete explici
 ```toml
 [standards.markdown-frontmatter]
 enabled = true
-version = "1.16"
+version = "1.17"
 
 [standards.markdown-frontmatter.config]
 contract_version = "1.1"
@@ -55,7 +55,7 @@ Follow the V5 CLI guide for preview and apply mechanics. Applying this package i
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `contract_version` | `"1.1"` | Select the frontmatter document contract independently of package version `1.16`. |
+| `contract_version` | `"1.1"` | Select the frontmatter document contract independently of package version `1.17`. |
 | `workflow_mode` | `"caller"` | Use the published reusable workflow; select `"self-hosted"` when the endpoint must come from the same repository commit. |
 | `workflow_ownership` | `"managed"` | Keep `.github/workflows/validate-standards.yml` composed and owned by the package; set to `"consumer-owned"` to take over the caller file wholesale (see [Consumer-owned workflow caller](#consumer-owned-workflow-caller)). |
 | `schema` | `"markdown-frontmatter"` | Use the bundled schema; set to `"custom"` only with `schema_path`. |
@@ -71,13 +71,13 @@ Follow the V5 CLI guide for preview and apply mechanics. Applying this package i
 
 Reconciliation reports a non-fatal warning when non-empty labels cannot reach that input. For `workflow_ownership = "consumer-owned"`, pass `runner-labels` from the consumer-owned `frontmatter` job or return the caller to managed ownership. For `workflow_mode = "self-hosted"`, return to the managed caller path or keep the workflow consumer-owned and pin its `runs-on` selection directly. Empty labels and a managed caller produce no reachability warning.
 
-`harnesses` also decides which agent-instruction files receive the managed `markdown-frontmatter` block: `AGENTS.md` when the option contains `codex`, `CLAUDE.md` when it contains `claude-code`. Each block names the skill path that harness actually reads, and the two files are otherwise untouched — the package owns only the marked block. Deselecting a harness removes that harness's block on the next reconcile.
+`harnesses` also decides which agent-instruction files receive the managed `markdown-frontmatter` block: `AGENTS.md` when the option contains `codex`, `CLAUDE.md` when it contains `claude-code`. Each block names the skill and the validation command, and the two files are otherwise untouched — the package owns only the marked block. Deselecting a harness removes that harness's block on the next reconcile.
 
 `harnesses` decides installation of the Codex-only `agents/openai.yaml` skill sidecar: it installs at `.agents/skills/markdown-frontmatter/agents/openai.yaml` only `when_any` `harnesses` contains `codex`. Claude Code has no analogous sidecar convention and has never read it, so a `.claude/skills/markdown-frontmatter/agents/openai.yaml` copy is never declared (issue #175). `SKILL.md` and `scripts/new-doc-id` are unaffected: both keep installing to `.agents/skills/` and `.claude/skills/` unconditionally, because Claude Code does read `.claude/skills/markdown-frontmatter/SKILL.md`. The default selects both harnesses, so a repository that sets nothing keeps the Codex copy and only loses the Claude-side `openai.yaml` copy on reconcile.
 
 That input reaches the job only over `workflow_call`. The self-hosted workflow also triggers directly on `push` and `pull_request`, and on those events `inputs` is empty, so `runs-on` falls through to `ubuntu-latest` and the job runs on the GitHub-hosted runner. A repository that must keep every run off hosted minutes cannot rely on the input alone; take `workflow_ownership = "consumer-owned"` and pin `runs-on` directly.
 
-The package selector and document-contract selector are different controls. `version = "1.16"` selects the immutable package payload; `contract_version = "1.1"` selects the schema behavior exposed by that payload.
+The package selector and document-contract selector are different controls. `version = "1.17"` selects the immutable package payload; `contract_version = "1.1"` selects the schema behavior exposed by that payload.
 
 ## Consumer-owned workflow caller
 
@@ -154,7 +154,7 @@ The legacy YAML file is removed only after unified configuration, reconciliation
 
 ## Compliance checklist
 
-- [ ] `.standards/config.toml` enables `markdown-frontmatter@1.16` with accurate include and exclude patterns.
+- [ ] `.standards/config.toml` enables `markdown-frontmatter@1.17` with accurate include and exclude patterns.
 - [ ] Harness instructions and agent assets are excluded.
 - [ ] Every selected document conforms to contract `1.1` or the declared custom schema.
 - [ ] Ordinary IDs use `{doc_type}-{base36-6}-{frozen-kebab-slug}`; ADR IDs use the ADR format.

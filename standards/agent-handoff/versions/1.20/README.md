@@ -1,6 +1,6 @@
 # Agent Handoff Standard
 
-Agent Handoff package `1.19` defines repository-local project knowledge, bounded session continuity, and deterministic conformance checks for coding agents. The package supports consumer contracts `1.0` and `1.1` independently from its payload version. An adopting repository is the complete authority boundary: the standard never requires a separate checkout and never creates, reads, or stores consumer state outside that repository.
+Agent Handoff package `1.20` defines repository-local project knowledge, bounded session continuity, and deterministic conformance checks for coding agents. The package supports consumer contracts `1.0` and `1.1` independently from its payload version. An adopting repository is the complete authority boundary: the standard never requires a separate checkout and never creates, reads, or stores consumer state outside that repository.
 
 ## Runtime prerequisite
 
@@ -83,12 +83,14 @@ Facts move out of eager state when they are completed, no longer active, or have
 
 | Profile | Configuration | Startup behavior |
 | --- | --- | --- |
-| Manual | `startup: manual`, no harnesses | The agent follows the repo-local skill, reads `state.md`, and inspects Git state |
+| Manual | `startup: manual`, no harnesses | The instruction block sends the agent to the repo-local skill, which has it read `state.md` and inspect Git state |
 | Claude Code | `startup: automatic`, `claude-code` | Adaptive launcher invokes the shared hook, which emits JSON `additionalContext` |
 | Codex | `startup: automatic`, `codex` | Adaptive launcher invokes the shared hook, which emits plain stdout context |
 | Dual | Both harnesses | Both registrations invoke the same shared repo-local hook |
 
 The control plane owns one bounded unit per selected harness. Unselected hooks, instructions, and harness entries are absent; changing profiles removes only previously locked units and preserves unrelated surrounding configuration.
+
+With automatic startup the instruction block does not ask agents to load the skill at session startup, because the hook has already injected the state the skill would read. It tells an agent to read `docs/handoff/state.md` only when a session starts without that context, for example because Codex has not been told to trust the hook. The hook names the other handoff documents on one line of at most 200 bytes.
 
 Automatic profiles require the selected harness's normal project trust and hook review. Agent Handoff documents that prerequisite but never changes user or global trust state. The launcher is a compiled executable, so reviewing it means auditing the committed bytes against the reproducible build this package publishes rather than reading a script; `session-start --version` reports the package version that produced an installed launcher.
 
@@ -110,7 +112,7 @@ Repository-derived content is wrapped as untrusted reference data. Literal `sess
 
 ## Skill and closeout contract
 
-Reconciliation installs the skill twice, at `.agents/skills/agent-handoff/SKILL.md` and `.claude/skills/agent-handoff/SKILL.md`. Claude Code discovers project skills only under `.claude/skills/` and Codex only under `.agents/skills/`, so a single tree would leave the skill invisible to one harness. Both copies come from the same packaged source and carry the same declared digest, so they are byte-identical by construction and drift-check reports either one that is edited. They are copies rather than symlinks because a symlink checks out as a plain text file holding the link path on a Windows clone without Developer Mode. Agents use the skill at startup, when routing a durable fact, whenever handoff files are edited, and at session closeout.
+Reconciliation installs the skill twice, at `.agents/skills/agent-handoff/SKILL.md` and `.claude/skills/agent-handoff/SKILL.md`. Claude Code discovers project skills only under `.claude/skills/` and Codex only under `.agents/skills/`, so a single tree would leave the skill invisible to one harness. Both copies come from the same packaged source and carry the same declared digest, so they are byte-identical by construction and drift-check reports either one that is edited. They are copies rather than symlinks because a symlink checks out as a plain text file holding the link path on a Windows clone without Developer Mode. Agents use the skill when routing a durable fact, whenever handoff files are edited, and at session closeout; in manual mode they also use it at startup.
 
 Closeout updates only facts changed during the session:
 
@@ -150,6 +152,10 @@ project-standards agent-handoff shape-check --repo .
 A conforming repository has the required knowledge layout, closed package configuration, selected-profile bounded integrations, current standard-owned artifacts, a valid central lock, reference-only credentials, and no fatal policy findings.
 
 See [`adopt.md`](adopt.md) for installation and maintenance. Use [`resources/legacy-migration.md`](resources/legacy-migration.md) for agent-guided migration from older layouts.
+
+### What 1.20 changed
+
+1.20 loads less text at the start of each session ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). The hook lists the handoff documents on one line instead of ten. With automatic startup the instruction block no longer asks agents to load the skill at session startup, and the skill's description matches. Validation compares the installed block with the text for the selected `startup` value, so a block left from the other mode is reported as `AH-INSTRUCTIONS-INVALID`. Manual startup keeps its instruction. No option, policy value, template, or artifact target changes.
 
 ### What 1.19 changed
 

@@ -134,8 +134,8 @@ def _default_lint_exclusions(config: Mapping[str, object], configured: Sequence[
 # `markdown_globs` and `config_globs` are the only sources of Prettier's corpus,
 # and `markdown_globs` plus the lint exclusions are the only sources of
 # markdownlint's. Every consumer of a corpus -- the two managed caller workflows
-# and the local commands rendered into the instruction blocks -- goes through the
-# matching selection function below, because issue #88 was exactly the drift that
+# and the managed local check script -- goes through the matching selection
+# function below, because issue #88 was exactly the drift that
 # appears when the CI scope and the documented local scope are computed
 # independently: the caller passed the declared globs while the guide printed a
 # bare `.`.
@@ -167,9 +167,8 @@ def _format_local_selection(config: Mapping[str, object]) -> list[str]:
     selection makes the local scope equal the reconciled scope — the declared
     surface minus its typed exclusions — with no new option.
 
-    Only the Git-routed form can consume this. Prettier's CLI has no negative
-    pattern, so the fallback still needs `--ignore-path`; `_local_format_commands`
-    keeps that split explicit.
+    Only Git can consume this. Prettier's CLI has no negative pattern, so the
+    documented form without Git still needs `--ignore-path`.
     """
     selection = _format_selection(config)
     selection.extend(f"!{value}" for value in _exclusion_globs(config, "format"))
@@ -246,8 +245,7 @@ def _runner_labels_lines(config: Mapping[str, object]) -> list[str]:
 
 
 # Issue #260: a consumer selects the exact Prettier release that both the managed
-# caller hands the reusable job and the local commands in the instruction blocks
-# run, so local and CI checks cannot disagree on formatter behavior. The grammar
+# caller hands the reusable job and the managed local check script run, so local and CI checks cannot disagree on formatter behavior. The grammar
 # is plain ASCII `X.Y.Z`, major 3 only, no leading zeros: the job pins Node 24 and
 # passes Prettier 3's repeatable `--ignore-path`, so another major is unsupported,
 # and anything looser (ranges, dist-tags, prerelease or build suffixes, `npm:`,
@@ -291,15 +289,15 @@ def _prettier_version_lines(config: Mapping[str, object]) -> list[str]:
     return [f"      prettier-version: {_yaml_scalar(version)}"]
 
 
-def _npx_prettier(config: Mapping[str, object]) -> str:
-    """Return the local Prettier invocation word, versioned only when selected.
+def _npx_prettier_spec(config: Mapping[str, object]) -> str:
+    """Return the npx package word for Prettier, versioned only when selected.
 
     `npx prettier@X.Y.Z` runs exactly that release even when a different
     Prettier is installed in the checkout; bare `npx prettier` resolves whatever
-    the local install provides, which is the 1.16 rendering unset consumers keep.
+    the local install provides, which is what unset consumers keep.
     """
     version = _prettier_version(config)
-    return "npx prettier" if version is None else f"npx prettier@{version}"
+    return "prettier" if version is None else f"prettier@{version}"
 
 
 def _lint_caller(config: Mapping[str, object], *, print_width: int) -> str:
@@ -399,255 +397,119 @@ _JSON_VALUES: dict[str, object] = {
 }
 
 
-def _shell_word(value: str) -> str:
-    """Quote one glob for POSIX `sh` so no wildcard reaches the shell.
-
-    The option schema already rejects backticks, control characters, a leading
-    `!`, and edge whitespace, but it permits an apostrophe, so the `'\\''` escape
-    is load-bearing rather than defensive.
-    """
-    return "'" + value.replace("'", "'\\''") + "'"
-
-
 def _pathspec(value: str) -> str:
     """Turn one selection entry into the equivalent Git pathspec.
 
     A selection entry is either a positive glob or a `!`-prefixed negation, and
-    both halves must survive the translation or the tracked-file recipes would
-    silently lint or format a scope the caller workflow excludes. `exclude` magic
-    is Git's own negation, applied after the positive pathspecs regardless of
-    argument order, so the ordering `_lint_selection` guarantees for
-    markdownlint-cli2 is preserved rather than depended upon here.
+    both halves must survive the translation or the check script would silently
+    lint or format a scope the caller workflow excludes. `exclude` magic is Git's
+    own negation, applied after the positive pathspecs regardless of argument
+    order, so the ordering `_lint_selection` guarantees for markdownlint-cli2 is
+    preserved rather than depended upon here.
+
+    `:(glob)` is required, not decorative (issue #88). Under default pathspec magic
+    `**/*.md` skips root-level files and `nested/**/*.md` matches nothing at all;
+    `:(glob)` selects wildmatch, whose `**/` means "zero or more leading
+    directories", the same reading both tools give the configured glob.
     """
     if value.startswith("!"):
         return f":(glob,exclude){value.removeprefix('!')}"
     return f":(glob){value}"
 
 
-def _pathspec_words(selection: Sequence[str]) -> str:
-    return " ".join(_shell_word(_pathspec(value)) for value in selection)
+_SCRIPT_TARGET = ".standards/packages/markdown-tooling/check.mjs"
+_SCRIPT_COMMAND = f"node {_SCRIPT_TARGET}"
 
 
-def _tracked_files(selection: Sequence[str]) -> str:
-    """Render the plain `git ls-files` half of the local markdownlint recipe."""
-    return f"git ls-files -z -- {_pathspec_words(selection)}"
+def _template_text(value: str) -> str:
+    """Escape one value for the inside of a JavaScript template literal.
 
-
-def _tracked_regular_files(selection: Sequence[str]) -> str:
-    """Render a `git ls-files` half that drops symlinks from the corpus.
-
-    Issue #209: Prettier refuses any *explicitly named* path that is a symbolic
-    link, emitting `Explicitly specified pattern "..." is a symbolic link` and a
-    non-zero status, while still reporting every real file clean. A repository
-    that tracks symlinks matching the declared globs therefore fails its own
-    documented gate on a fully clean tree — this repository's generated payload
-    projection tracks thousands, so the gate exited 123 with nothing wrong.
-    Those paths were never actually checked, so removing them narrows nothing:
-    the set of files Prettier reads is identical.
-
-    `git ls-files -s` prints `<mode> <object> <stage>\\t<path>`, so mode `120000`
-    identifies a symlink from the index alone — no filesystem stat, and no
-    dependence on the link resolving. The sed program drops those records and
-    then strips the metadata prefix up to the first tab, which is exactly where
-    Git ends it. Filtering here rather than excluding the generated directory
-    wholesale keeps the exclusion tied to the actual defect: a consumer that
-    tracks symlinked Markdown anywhere gets the same repair without naming its
-    layout, and no regular file is ever dropped.
-
-    `sed -z` and its `\\t` inside a bracket expression are GNU forms, matching
-    the `sed -z`/`xargs -0` already required by the markdownlint recipe. Unlike a
-    `grep -v` filter this cannot exit non-zero, so the pipeline stays safe under
-    `set -o pipefail` even when every matched path is a symlink.
+    The option schema already refuses a backtick, so only the escape character and
+    the interpolation opener can change what the literal means.
     """
-    drop_symlinks = r"sed -zn '/^120000 /!s/^[^\t]*\t//p'"
-    return f"git ls-files -s -z -- {_pathspec_words(selection)} | {drop_symlinks}"
+    return value.replace("\\", "\\\\").replace("${", "\\${")
 
 
-def _local_lint_command(config: Mapping[str, object]) -> str:
-    """Render the bounded local markdownlint command.
+def _pathspec_lines(selection: Sequence[str]) -> str:
+    return "".join(f"\n{_template_text(_pathspec(value))}" for value in selection) + "\n"
 
-    Issue #114: `markdownlint-cli2 "**/*.md"` recursively descends into
-    independent Git repositories checked out beneath the working directory, so a
-    workspace parent lints thousands of child-owned documents it does not own
-    (the report observed 18230 files against 21 tracked). Routing selection
-    through `git ls-files` fixes that at the source: a child repository is a
-    gitlink in the parent index, so none of its Markdown is ever listed.
 
-    Three details are load-bearing, each verified against the pinned
-    markdownlint-cli2 0.23.2:
+def _check_script(config: Mapping[str, object], resources: Mapping[str, bytes]) -> str:
+    """Fill the packaged check script with this repository's selection.
 
-    * `--no-globs` is mandatory, not defensive. Without it a consumer's
-      `.markdownlint-cli2.*` runner config contributes its own `globs`, which
-      re-widens the run back across the child repository and reinstates #114.
-    * The `:` prefix marks each argument a literal file path. Without it every
-      path is parsed as a glob, and a name beginning with `#` or `!` is read as a
-      negation and silently dropped from the run.
-    * The generated-directory negations the caller workflow needs are not
-      repeated here. Nothing is expanded, and `git ls-files` never emits an
-      ignored tree; the exclusions still reach Git through `_pathspec`, which
-      keeps parity with the rendered caller scope when a consumer tracks one of
-      those directories deliberately.
+    Issue #309: the instruction blocks used to spell both pipelines out, so their
+    length grew with every glob and exclusion, and one repository's 45 exclusions
+    made a block of 14,160 bytes that every session loaded. The script holds the
+    selection instead, and its output reaches an agent only when it runs.
 
-    `sed -z` and `xargs -0 -r` are GNU forms, matching the Prettier recipe.
+    Git stays the corpus authority, for the reasons recorded in the README (issues
+    #88, #114, #209, #272). A disabled check renders an empty list. That is the
+    script's own off switch, and it matters: `git ls-files` with no pathspec lists
+    every tracked file.
     """
-    return (
-        f"{_tracked_files(_lint_selection(config))}"
-        " | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs"
-    )
+    values = {
+        "@PRETTIER@": _npx_prettier_spec(config),
+        "@FORMAT_PATHSPECS@": (
+            _pathspec_lines(_format_local_selection(config)) if config.get("format") is True else ""
+        ),
+        "@LINT_PATHSPECS@": (
+            _pathspec_lines(_lint_selection(config)) if config.get("lint") is True else ""
+        ),
+    }
+    try:
+        source = resources["check-script-source"].decode()
+    except KeyError as exc:
+        raise ValueError("the check script resource is missing") from exc
+    # One pass over the template, so a glob that contains another placeholder's name
+    # is never substituted a second time.
+    parts = re.split(f"({'|'.join(values)})", source)
+    if sorted(parts[1::2]) != sorted(values):
+        raise ValueError("the check script resource must name each placeholder once")
+    return "".join(values.get(part, part) for part in parts)
 
 
-def _local_format_commands(config: Mapping[str, object]) -> list[str]:
-    """Render the two bounded local Prettier commands, normative form first.
-
-    Issue #88: `prettier --check .` traverses every language Prettier supports and
-    every tree Git excludes, so the documented local check both exceeded the
-    declared corpus and could fail on consumer scratch that CI never sees.
-
-    The normative form makes Git the corpus authority. `git ls-files` honors
-    `.gitignore` at every level *and* `.git/info/exclude`, and lists nothing from
-    an independent nested repository, none of which Prettier's own selection can
-    do: Prettier reads only the working-directory `.gitignore`/`.prettierignore`.
-    Passing `.git/info/exclude` through `--ignore-path` was rejected because
-    Prettier anchors an ignore file's patterns to that file's own directory, so
-    every pattern would resolve against `.git/info/`.
-
-    `:(glob)` magic is required, not decorative. Under default pathspec magic
-    `**/*.md` skips root-level files and `nested/**/*.md` matches nothing at all;
-    `:(glob)` selects wildmatch, whose `**/` means "zero or more leading
-    directories" — the same reading Prettier gives the configured glob.
-
-    Symlinks are filtered out of the Git-routed corpus (`_tracked_regular_files`,
-    issue #209) because naming one explicitly is a Prettier error rather than a
-    skip. The fallback form does not need the filter: Prettier expands its own
-    globs, and a symlink reached by expansion is skipped silently.
-
-    `xargs -r` suppresses the run on an empty set, and an unmatched pathspec is
-    not an error, so a repository lacking one configured type (`**/*.jsonc` is the
-    common case) cannot produce a spurious failure. The fallback needs
-    `--no-error-on-unmatched-pattern` to reach the same outcome, because Prettier
-    exits 2 on a pattern that matches nothing.
-
-    One consequence a consumer scripting this must know: `xargs` maps any child
-    status in 1..125 onto 123, so the normative form cannot re-emit Prettier's own
-    1-means-findings / 2-means-error distinction. Zero still means clean and
-    non-zero still means "attend to this"; read the output to tell them apart.
-
-    The two forms differ in one more way, and the guide has to say so: only the
-    Git-routed form applies typed `format`/`both` exclusions, because Git can
-    express negation in the same selection and Prettier's CLI cannot. A consumer
-    with declared format exclusions who falls back must add `--ignore-path`.
-    """
-    globbed = " ".join(_shell_word(glob) for glob in _format_selection(config))
-    prettier = _npx_prettier(config)
-    return [
-        f"{_tracked_regular_files(_format_local_selection(config))}"
-        f" | xargs -0 -r {prettier} --check --",
-        f"{prettier} --check --no-error-on-unmatched-pattern -- {globbed}",
-    ]
+def run_render_check_script(
+    request: Mapping[str, object],
+    resources: Mapping[str, bytes],
+) -> dict[str, str]:
+    """Render the managed local check script for the selected checks."""
+    return {"content": _check_script(_config(request), resources)}
 
 
 def _instructions(config: Mapping[str, object]) -> str:
-    enabled = [tool for tool in ("format", "lint") if config.get(tool) is True]
-    markdown_globs = _globs(config, "markdown_globs")
-    config_globs = _globs(config, "config_globs")
-    lines = [
-        "<!-- markdownlint-disable MD025 -->",
-        "# Markdown and structured-text tooling",
-        "",
-        "Prettier owns physical formatting and markdownlint owns Markdown structure. Do not add overlapping tools.",
-        "",
-        f"Enabled checks: {', '.join(enabled) if enabled else 'none'}.",
-        f"Markdown scope: {', '.join(f'`{item}`' for item in markdown_globs)}.",
-        f"Structured-config scope: {', '.join(f'`{item}`' for item in config_globs)}.",
-    ]
-    # The lint scope an agent reads here must match the scope the caller renders,
-    # or the instruction block understates what CI actually skips (issue #63).
-    defaults = _default_lint_exclusions(config, _exclusion_globs(config, "lint"))
-    if config.get("lint") is True and defaults:
-        lines.append(
-            "Lint additionally skips generated directories: "
-            f"{', '.join(f'`{item}`' for item in defaults)}."
+    """Render the instruction block both `AGENTS.md` and `CLAUDE.md` can carry.
+
+    Every session loads this text, so it says only when to act and what to run, and
+    its length must not depend on any consumer list (issue #309). What an agent needs
+    after that point is printed by the script: files skipped because Git does not
+    track them, the review a Prettier rewrite needs, and how to handle a finding.
+    """
+    formats = config.get("format") is True
+    lints = config.get("lint") is True
+    if formats:
+        tools = "Prettier or markdownlint" if lints else "Prettier"
+        body = (
+            f"After changing Markdown, JSON, or YAML, run `{_SCRIPT_COMMAND}` before claiming "
+            f"completion; `--fix` applies Prettier. Never run {tools} directly, and do not "
+            "add overlapping tools."
         )
-    exclusions = _sequence(config.get("exclusions"), name="config.exclusions")
-    if exclusions:
-        lines.extend(["", "Declared exclusions:"])
-        for raw in exclusions:
-            exclusion = _table(raw, name="config.exclusions item")
-            lines.append(
-                f"- `{exclusion.get('glob')}` ({exclusion.get('applies_to')}): "
-                f"{exclusion.get('reason')}"
-            )
-    if config.get("format") is True:
-        # The block is the only place an agent reads the selected scope, so the
-        # runnable command belongs beside it; anywhere else it drifts from the
-        # globs above. Blank lines and the `bash` tag keep MD031/MD040 satisfied
-        # even though the surrounding prettier-ignore range exempts the fence from
-        # Prettier, not from markdownlint.
-        tracked, globbed = _local_format_commands(config)
-        fallback_caveat = (
-            "Without Git, bound the same scope by glob instead. Prettier's CLI has no "
-            "negative pattern, so this form does not apply the declared format "
-            "exclusions above; pass them through an `--ignore-path` file inside the "
-            "repository:"
-            if _exclusion_globs(config, "format")
-            else "Without Git, bound the same scope by glob instead:"
+    elif lints:
+        body = (
+            f"After changing Markdown, run `{_SCRIPT_COMMAND}` before claiming completion, and "
+            "fix its findings by hand. Never run markdownlint directly, and do not add "
+            "overlapping tools."
         )
-        lines.extend(
-            [
-                "",
-                "Check formatting over exactly that scope, with Git as the corpus authority:",
-                "",
-                "```bash",
-                tracked,
-                "```",
-                "",
-                fallback_caveat,
-                "",
-                "```bash",
-                globbed,
-                "```",
-                "",
-                "Never check or write with a bare `.`: it reaches undeclared languages and "
-                "Git-excluded scratch.",
-            ]
+    else:
+        body = (
+            "This repository disables the managed Prettier and markdownlint checks. "
+            "Do not run either tool or add overlapping ones."
         )
-    if config.get("lint") is True:
-        lines.extend(
-            [
-                "",
-                "Lint Markdown structure over the same Git-tracked scope:",
-                "",
-                "```bash",
-                _local_lint_command(config),
-                "```",
-                "",
-                "Never lint a bare recursive glob: it descends into any independent Git "
-                "repository checked out below this one.",
-            ]
-        )
-    if enabled:
-        # Issue #272: both commands select files from the Git index, so a file
-        # that is not yet staged is silently outside the check. A fresh adoption
-        # verifies before its first commit, when every reconciled output is still
-        # untracked, and the checks then pass without reading them. Adding
-        # `--others --exclude-standard` was rejected: Git stays the corpus
-        # authority, so the block states the staging requirement instead.
-        lines.extend(
-            [
-                "",
-                "These checks read the Git index, so a new or reconciled file is covered "
-                "only once staged (`git add`; no commit needed). After a fresh adoption, "
-                "stage the reconciled outputs before running them.",
-            ]
-        )
-    lines.extend(
-        [
-            "",
-            "Run the enabled checks before claiming completion.",
-            "<!-- markdownlint-enable MD025 -->",
-        ]
+    return (
+        "<!-- markdownlint-disable MD025 -->\n"
+        "# Markdown and structured-text tooling\n\n"
+        f"{body}\n"
+        "<!-- markdownlint-enable MD025 -->\n"
     )
-    return "\n".join(lines) + "\n"
 
 
 def run_render_semantic(
@@ -854,6 +716,10 @@ def _verify(
         expected.pop(f".github/workflows/{workflow_name}.yml", None)
     if tool == "lint" and config.get("markdownlint_config_ownership") == "consumer-owned":
         expected.pop(".markdownlint.json", None)
+    if tool == "format" or config.get("format") is not True:
+        # Both checks share one script, so one verifier owns it: the format verifier,
+        # or the lint verifier while formatting is disabled.
+        expected[_SCRIPT_TARGET] = _digest(_check_script(config, resources).encode())
     findings: list[dict[str, str]] = []
     reachability = _runner_label_reachability_warning(request, config, tool=tool)
     if reachability is not None:

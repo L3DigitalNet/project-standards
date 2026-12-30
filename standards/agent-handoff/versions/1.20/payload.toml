@@ -29,21 +29,21 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:fb0930d51a79680f83e47d50efa7a1b42feb6908233fe883e7b8b5dc601248a0"
+digest = "sha256:11fd6c0d6213047352fb5acbc3e90bac8c5466f3544e7111fd08074fe156578e"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:804cfb01e4a7de24ece5bb263c4e2668e5ec9e228d28111ce6bd48ddeafc52df"
+digest = "sha256:cad576600416705324c1da439d4eba2c5e117f706b682afc2fa39956e19d404b"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:2f4fdc48a0878e5da92bb46d6bb748113e06ef05dd79522dfefe2563447d07da"
+digest = "sha256:8e3773027027644aff17a2ddb205247d338979dc32bb0ec7f61c63326960ced3"
 
 [[resources]]
 id = "config-schema"
@@ -64,7 +64,7 @@ id = "legacy-instructions-source"
 role = "legacy-reference"
 path = "resources/integration/agent-instructions.md"
 media_type = "text/markdown"
-digest = "sha256:e05e5ca8e6b12c946a7c09108ca5a554e0055b1d466d94eba7c08fc5e6017cbf"
+digest = "sha256:3d7f0d575e6387b26ed149e9b74cedd5bae3323c1fd105c15d3a17d0e7156764"
 
 [[resources]]
 id = "legacy-claude-source"
@@ -92,7 +92,7 @@ id = "skill"
 role = "provider-resource"
 path = "provider-resources/managed/skill.md"
 media_type = "text/markdown"
-digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
+digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
 
 [[resources]]
 id = "skill-openai"
@@ -183,14 +183,14 @@ id = "provider-code"
 role = "provider-resource"
 path = "providers/agent_handoff.py"
 media_type = "text/x-python"
-digest = "sha256:517958c0d0721f32646721b6b2900a0cc0f67dd41dd01aa3b536ef1694a6609c"
+digest = "sha256:e0840498bb998f20d25da2d4d89132a63d93ed4e084be21007ec543e0e55973f"
 
 [[resources]]
 id = "provider-input"
 role = "provider-resource"
 path = "schemas/provider-input.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:01fb6f42fca72fd4ee1d0b010231fc37d6861674d74f4d1173c3c0304906fbf0"
+digest = "sha256:e89377890d19f0753c022382da4c9234b338fabde4448cdce338782d7b52f74f"
 
 [[resources]]
 id = "provider-content"
@@ -218,7 +218,7 @@ id = "provider-migration-report"
 role = "provider-resource"
 path = "schemas/migration-report.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:7b9113f5e3794bf6461c05c868a9453710f228f8f1d388a1847e8e5ab4348e49"
+digest = "sha256:57c4c1cd96a95aad71e788134869f5c908f1401be9c2f1beb7fd131d99480038"
 
 [[artifacts]]
 id = "status"
@@ -294,7 +294,7 @@ policy = "create-only"
 id = "hook"
 target = ".agents/hooks/agent-handoff/session-start"
 source = "hooks/session-start/session-start"
-digest = "sha256:288a6621a16cf96ccd73fe1b48130a3cb8949c54a1c17534c157cbc740f446b2"
+digest = "sha256:f6b894282eb223c809400ff2123443c83ac661074c3811ba42cfe6eb42d2dde2"
 policy = "managed"
 mode = "0755"
 when_any = [{ option = "startup", equals = "automatic" }]
@@ -303,7 +303,7 @@ when_any = [{ option = "startup", equals = "automatic" }]
 id = "skill"
 target = ".agents/skills/agent-handoff/SKILL.md"
 source = "skills/agent-handoff/SKILL.md"
-digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
+digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
 policy = "managed"
 
 # `openai.yaml` is a Codex-only descriptor (Claude Code has no analogous sidecar
@@ -330,7 +330,7 @@ when_any = [{ option = "harnesses", contains = "codex" }]
 id = "skill-claude"
 target = ".claude/skills/agent-handoff/SKILL.md"
 source = "skills/agent-handoff/SKILL.md"
-digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
+digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
 policy = "managed"
 
 [[artifacts]]

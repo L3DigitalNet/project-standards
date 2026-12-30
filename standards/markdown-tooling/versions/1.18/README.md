@@ -1,9 +1,9 @@
 # Markdown Tooling Standard
 
-- **Package version:** `1.17`
+- **Package version:** `1.18`
 - **Markdown Tooling contract:** `1.1`, selected independently with `contract_version`
 - **Status:** Source-checked, consumer-selectable standard
-- **Last updated:** 2026-12-13
+- **Last updated:** 2026-12-30
 - **Scope:** Markdown plus the JSON, JSONC, and YAML files selected for Prettier formatting
 
 ## Purpose
@@ -20,37 +20,44 @@ Python formatting, frontmatter semantics, and document identity are outside this
 
 ## Tool contract
 
-Normal verification is non-mutating, and every invocation is bounded to the selected globs:
+Normal verification is non-mutating. One managed script runs every enabled check over the selected files that Git tracks:
 
 ```bash
-git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.yml' ':(glob)**/*.yaml' | sed -zn '/^120000 /!s/^[^\t]*\t//p' | xargs -0 -r npx prettier --check --
-git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs
+node .standards/packages/markdown-tooling/check.mjs
 ```
 
-When formatting repair is needed, use Prettier and then repeat both checks:
+When formatting repair is needed, apply Prettier, review the diff, and repeat the check:
 
 ```bash
-git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.yml' ':(glob)**/*.yaml' | sed -zn '/^120000 /!s/^[^\t]*\t//p' | xargs -0 -r npx prettier --write --
-git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.yml' ':(glob)**/*.yaml' | sed -zn '/^120000 /!s/^[^\t]*\t//p' | xargs -0 -r npx prettier --check --
-git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs
+node .standards/packages/markdown-tooling/check.mjs --fix
+git diff
+node .standards/packages/markdown-tooling/check.mjs
 ```
 
-The globs above are the shipped defaults. A repository substitutes its own selected `markdown_globs` and `config_globs`, which the managed instruction blocks render for it. Prettier discovers `.prettierrc.json` while traversing selected paths and honors `.gitignore` and `.prettierignore` from the working directory [S02]. `markdownlint-cli2` discovers `.markdownlint.json`, accepts CLI globs, and supports an explicit in-place repair mode without backups [S03].
+The package renders the script from the repository's own `markdown_globs`, `config_globs`, `exclusions`, and `prettier_version`, so the instruction blocks only have to name it. It gives the same result from any working directory. It needs Node, `npx`, and Git on Linux, macOS, or WSL.
+
+| Exit status | Meaning |
+| --- | --- |
+| `0` | Every enabled check passed, or no tracked file matched |
+| `1` | At least one file needs formatting or has a markdownlint finding |
+| `2` | A tool reported an error, Git could not list the files, or an argument was not accepted |
+
+`--fix` runs Prettier only. The script never runs `markdownlint --fix`, and it refuses `--fix` while `format` is `false`. After the run it prints what the instruction blocks leave out: the matching files it skipped because Git does not track them, the files Prettier rewrote and the need to review them, and how to handle a finding.
+
+Prettier discovers `.prettierrc.json` while traversing selected paths and honors `.gitignore` and `.prettierignore` from the working directory [S02]. `markdownlint-cli2` discovers `.markdownlint.json`, accepts CLI globs, and supports an explicit in-place repair mode without backups [S03].
 
 ### Why the local check is bounded and Git-routed
 
 Neither a bare `.` nor a bare recursive glob is a supported local invocation. `prettier --check .` selects every language Prettier can parse rather than the declared corpus, and it reaches trees the repository has excluded — where an intentionally invalid test fixture turns a formatting check into a hard error rather than a finding. `markdownlint-cli2 "**/*.md"` descends into every independent Git repository checked out beneath the working directory, so a workspace parent reports findings for thousands of documents its own adoption does not own. These properties make the bounded form correct:
 
 - **Git is the corpus authority.** `git ls-files` honors every `.gitignore` at every level plus `.git/info/exclude`, and lists nothing owned by an independent nested repository — a child repository is a single gitlink in the parent index, never its files. Prettier's own selection reads only the working-directory `.gitignore` and `.prettierignore` [S02]; `markdownlint-cli2` reads no Git ignore file at all without a runner config [S03]. Both gaps close at once.
-- **Symlinks are filtered out of the Prettier corpus.** Prettier treats a path handed to it on the command line as an explicitly specified pattern, and refuses a symbolic link with `Explicitly specified pattern "..." is a symbolic link` plus a non-zero status, even while reporting every real file correctly formatted. A repository that tracks symlinks matching the selected globs would therefore fail its own gate on a clean tree. `git ls-files -s` prints the index mode ahead of each path, so mode `120000` identifies a symlink without touching the filesystem and without depending on the link resolving; the `sed` program drops those records and strips the metadata up to the first tab, which is where Git ends it. Nothing that Prettier was actually reading is removed, because a refused path was never checked. Excluding a generated directory instead was rejected: it names one repository's layout rather than the property that breaks the tool, and it would drop real files that live beside the links. The markdownlint recipe needs no equivalent filter — `markdownlint-cli2` follows a symlinked path and lints its target.
+- **Symlinks are filtered out of the Prettier corpus.** Prettier treats a path handed to it on the command line as an explicitly specified pattern, and refuses a symbolic link with `Explicitly specified pattern "..." is a symbolic link` plus a non-zero status, even while reporting every real file correctly formatted. A repository that tracks symlinks matching the selected globs would therefore fail its own gate on a clean tree. `git ls-files -s` prints the index mode ahead of each path, so mode `120000` identifies a symlink without touching the filesystem and without depending on the link resolving; the script drops those records. Nothing that Prettier was actually reading is removed, because a refused path was never checked. Excluding a generated directory instead was rejected: it names one repository's layout rather than the property that breaks the tool, and it would drop real files that live beside the links. The markdownlint check needs no equivalent filter — `markdownlint-cli2` follows a symlinked path and lints its target.
 - **`:(glob)` pathspec magic is mandatory.** Under Git's default pathspec magic, `**/*.md` skips root-level files and `nested/**/*.md` matches nothing at all. `:(glob)` selects wildmatch, where a leading `**/` means "zero or more leading directories" — the reading both tools give the same glob. Declared exclusions travel as `:(glob,exclude)` pathspecs, which Git applies after the positive ones regardless of argument order.
-- **The markdownlint invocation needs `--no-globs` and literal paths.** Verified against the pinned `markdownlint-cli2` 0.23.2: without `--no-globs`, a consumer's `.markdownlint-cli2.*` runner config contributes its own `globs` and re-widens the run back across the child repository. Without the `sed` step that prefixes each path with `:` — the documented literal-file-path marker [S03] — every argument is parsed as a glob, and a filename beginning with `#` or `!` is read as a negation and silently dropped. A negation supplied as a trailing CLI glob does not filter a literal path, which is why the exclusions must travel through Git rather than through `markdownlint-cli2`.
-- **An empty selection is not a failure.** Prettier exits `2` when any supplied pattern matches no file, and most repositories have no JSONC file. `xargs -r` never runs the command on an empty set, and an unmatched Git pathspec is not an error. The no-Git fallback needs `--no-error-on-unmatched-pattern` to reach the same outcome: `npx prettier --check --no-error-on-unmatched-pattern -- '**/*.md' '**/*.json' '**/*.jsonc' '**/*.yml' '**/*.yaml'`.
-- **Typed exclusions reach the local command only through Git.** Declared `format` and `both` exclusions render as `:(glob,exclude)` pathspecs on the Git-routed form, so the local scope is the declared surface minus its typed exclusions — the same scope the reconciled workflow checks, which reaches it through a generated `--ignore-path` file instead. Prettier's CLI has no negative pattern, so the fallback form cannot subtract them: a repository with declared format exclusions either uses the Git-routed form or adds an `--ignore-path` file of its own, placed inside the repository so its patterns anchor correctly.
+- **The markdownlint invocation needs `--no-globs` and literal paths.** Verified against the pinned `markdownlint-cli2` 0.23.2: without `--no-globs`, a consumer's `.markdownlint-cli2.*` runner config contributes its own `globs` and re-widens the run back across the child repository. Without a `:` before each path — the documented literal-file-path marker [S03] — every argument is parsed as a glob, and a filename beginning with `#` or `!` is read as a negation and silently dropped. A negation supplied as a trailing CLI glob does not filter a literal path, which is why the exclusions must travel through Git rather than through `markdownlint-cli2`.
+- **An empty selection is not a failure.** Prettier exits `2` when any supplied pattern matches no file, and most repositories have no JSONC file. The script starts no tool for an empty selection, and an unmatched Git pathspec is not an error. A failed `git ls-files` is an error: through 1.17 the documented pipelines returned the status of their last stage only, so they exited `0` without checking anything outside a repository. Without Git, `--no-error-on-unmatched-pattern` reaches the same outcome for Prettier: `npx prettier --check --no-error-on-unmatched-pattern -- '**/*.md' '**/*.json' '**/*.jsonc' '**/*.yml' '**/*.yaml'`.
+- **Typed exclusions reach the local check only through Git.** Declared `format` and `both` exclusions render as `:(glob,exclude)` pathspecs in the script, so the local scope is the declared surface minus its typed exclusions — the same scope the reconciled workflow checks, which reaches it through a generated `--ignore-path` file instead. Prettier's CLI has no negative pattern, so the command for use without Git cannot subtract them: a repository with declared format exclusions either uses the script or adds an `--ignore-path` file of its own, placed inside the repository so its patterns anchor correctly.
 
 Reaching `.git/info/exclude` through `--ignore-path` was rejected: Prettier anchors an ignore file's patterns to that file's own directory, so every pattern would resolve against `.git/info/` and silently match nothing.
-
-When scripting the Git-routed form, note that `xargs` maps any child exit status between `1` and `125` onto `123`. Zero still means clean and non-zero still means the check needs attention, but Prettier's own `1` (findings) and `2` (error) are no longer distinguishable from the status alone — read the output. The fallback form preserves Prettier's status exactly.
 
 Work over an enabled surface is incomplete until its selected checks pass, or the final report identifies the failed check and cause.
 
@@ -79,21 +86,21 @@ markdownlint autofix is not part of normal verification. Use it only as a bounde
 test -z "$(git status --porcelain)" && git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs --fix
 git diff --check
 git diff -- .
-git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.yml' ':(glob)**/*.yaml' | sed -zn '/^120000 /!s/^[^\t]*\t//p' | xargs -0 -r npx prettier --write --
-git ls-files -s -z -- ':(glob)**/*.md' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.yml' ':(glob)**/*.yaml' | sed -zn '/^120000 /!s/^[^\t]*\t//p' | xargs -0 -r npx prettier --check --
-git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs
+node .standards/packages/markdown-tooling/check.mjs --fix
+node .standards/packages/markdown-tooling/check.mjs
 ```
 
-Review the resulting diff before accepting it. The Prettier and markdownlint commands after the diff are mandatory follow-up checks; restore or correct any unintended text change before proceeding.
+Review the resulting diff before accepting it. The two script runs after the diff are mandatory follow-up checks; restore or correct any unintended text change before proceeding.
 
 ## Managed package surface
 
-Package 1.17 exclusively manages the two configs and, while the per-caller ownership options stay `managed`, the two caller workflows:
+Package 1.18 exclusively manages the two configs, the local check script, and, while the per-caller ownership options stay `managed`, the two caller workflows:
 
 | Path | Contract |
 | --- | --- |
 | `.markdownlint.json` | Complete markdownlint rule configuration |
 | `.prettierrc.json` | Prettier formatting configuration |
+| `.standards/packages/markdown-tooling/check.mjs` | Local check script, present while `lint` or `format` is enabled |
 | `.github/workflows/lint-markdown.yml` | Managed Markdown lint workflow with immutable action references |
 | `.github/workflows/format.yml` | Managed Prettier workflow with immutable action references |
 
@@ -112,7 +119,7 @@ The package composes smaller units into shared consumer containers:
 - per-property entries in `.editorconfig`;
 - per-extension recommendation entries in `.vscode/extensions.json`;
 - per-setting formatter entries under `[markdown]`, `[json]`, `[jsonc]`, and `[yaml]` in `.vscode/settings.json`;
-- one option-rendered, bounded instruction block in each of `AGENTS.md` and `CLAUDE.md`.
+- one bounded instruction block in each of `AGENTS.md` and `CLAUDE.md`, at most 500 bytes whatever the options hold.
 
 Unrelated settings, extensions, properties, and instruction text remain consumer-owned. Disabling or upgrading this package removes or updates only its declared units. Empty shared objects or arrays can remain after the package's last unit is removed; the container itself is not package-owned.
 
@@ -135,11 +142,11 @@ The closed package schema provides these options:
 | `markdown_globs` | `**/*.md` | Selects Markdown for lint and format callers |
 | `config_globs` | JSON, JSONC, and YAML globs | Selects structured config for the format caller |
 | `exclusions` | empty | Records a glob, `lint`/`format`/`both` applicability, and rationale |
-| `prettier_version` | empty | Exact Prettier 3 release (`X.Y.Z`) for the managed format caller and the local commands; empty keeps the workflow default and bare `npx prettier` |
+| `prettier_version` | empty | Exact Prettier 3 release (`X.Y.Z`) for the managed format caller and the local check script; empty keeps the workflow default and bare `npx prettier` |
 
 If a tool is disabled, its corresponding caller option must also be false. A caller whose automatic option is false remains installed as manual-only `workflow_dispatch`; changing trigger policy does not churn file ownership. A disabled format caller passes `prettier: false` to the reusable workflow so a manual dispatch is a clean no-op.
 
-Globs and reasons are declarative data. The schema rejects control characters, newlines, and strings that could escape the generated Markdown or managed markers. The bounded agent guidance renders every glob as inline code so wildcard characters remain literal under strict markdownlint emphasis rules. Providers serialize caller inputs as YAML scalars rather than concatenating config into YAML structure.
+Globs and reasons are declarative data. The schema rejects control characters, newlines, and strings that could escape the generated Markdown or managed markers. The check script holds each glob inside a JavaScript template literal, with `\` and `${` escaped. Providers serialize caller inputs as YAML scalars rather than concatenating config into YAML structure.
 
 ## CI enforcement
 
@@ -166,7 +173,7 @@ The list is deliberately limited to directories a catalog-selected tool generate
 
 Restoring parity through `markdownlint-cli2`'s `gitignore` switch was rejected. Version 0.23.2 exposes it only as a key in a `.markdownlint-cli2.*` runner config, with no CLI or action input, and this package ships the rule set `.markdownlint.json` rather than a runner config; claiming a second managed config file would take ownership of a file this standard explicitly leaves to consumers.
 
-All of this describes the **CI caller**, which expands globs in a fresh single-repository checkout where the local hazards above do not exist. The negations therefore remain required there. The local command reaches the same scope through Git instead, carrying each negation as a `:(glob,exclude)` pathspec so the two scopes stay equal even for a repository that deliberately tracks one of these directories.
+All of this describes the **CI caller**, which expands globs in a fresh single-repository checkout where the local hazards above do not exist. The negations therefore remain required there. The local check script reaches the same scope through Git instead, carrying each negation as a `:(glob,exclude)` pathspec so the two scopes stay equal even for a repository that deliberately tracks one of these directories.
 
 Self-hosted mode installs a static workflow, so its negations are fixed in the installed job rather than option-rendered. A self-hosted repository that must lint a generated tree takes `lint_workflow_ownership = "consumer-owned"`.
 
@@ -189,14 +196,14 @@ The lint and format callers are separate so repositories can select either autho
 
 Package 1.17 lets a repository run one exact Prettier release locally and in CI. The format workflow resource gains an optional `prettier-version` input whose default, `3.9.6`, is the release the job ran unconditionally before; an empty value selects the same default, so a caller rendered by an older package, which never passes the input, keeps its behavior. The job receives the value through `env:`, never by expression interpolation into the script, and refuses anything other than plain ASCII `X.Y.Z` with major `3` and no leading zeros: ranges, dist-tags, prerelease or build suffixes, whitespace, and `npm:`, `git:`, `file:`, or URL specs exit `2` before `npx` runs. Major `3` is the supported policy because the job pins Node 24 and relies on Prettier 3's repeatable `--ignore-path`.
 
-In `caller` mode the selection is the `prettier_version` option. When it is set, the managed format caller passes it as `prettier-version`, and both managed instruction blocks render `npx prettier@<version>` in place of `npx prettier`, so the local check runs that exact release even when the checkout installs a different one. When it is empty, which is the default, the caller omits the input and the blocks keep the bare `npx prettier`, so a `caller`-mode repository that sets nothing renders byte-for-byte the 1.16 callers. A `self-hosted` repository's two installed workflows move once on upgrade, for the timeouts and the new input, whatever the option says.
+In `caller` mode the selection is the `prettier_version` option. When it is set, the managed format caller passes it as `prettier-version`, and the managed check script runs `npx prettier@<version>` in place of `npx prettier`, so the local check runs that exact release even when the checkout installs a different one. When it is empty, which is the default, the caller omits the input and the script keeps the bare `npx prettier`, so a `caller`-mode repository that sets nothing renders byte-for-byte the 1.16 callers. A `self-hosted` repository's two installed workflows move once on upgrade, for the timeouts and the new input, whatever the option says.
 
 The selection does not reach every configuration, and reconciliation warns with `MT-PRETTIER-VERSION-UNREACHABLE` where it cannot:
 
 - In `self-hosted` mode the installed workflow is the package's static resource; its direct `push` and `pull_request` runs have no inputs and always use the default.
 - With `format_workflow_ownership = "consumer-owned"` the package never renders the caller, so the consumer's caller must pass `prettier-version` itself.
 
-The instruction blocks still render the versioned local command in both cases. With `format = false` the option is inert and silent: the managed caller passes `prettier: false`, so the reusable job skips, and it omits `prettier-version`; no local Prettier command is rendered. In `self-hosted` mode the direct workflow is installed whatever `format` says, as in earlier packages, and always runs its default release.
+The check script still runs the versioned Prettier in both cases. With `format = false` the option is inert and silent: the managed caller passes `prettier: false`, so the reusable job skips, and it omits `prettier-version`; the check script runs no Prettier. In `self-hosted` mode the direct workflow is installed whatever `format` says, as in earlier packages, and always runs its default release.
 
 ## Formatter policy
 
@@ -232,7 +239,7 @@ The VS Code recommendations are `esbenp.prettier-vscode` and `DavidAnson.vscode-
 
 ## Agent guidance
 
-The package renders its selected tools, globs, and typed exclusions into bounded `project-standards:markdown-tooling` blocks. The control plane manages the marker pair and its contents while preserving all text outside the block. The rendered guidance tells agents which checks are enabled and why an exclusion exists; it does not reproduce lifecycle commands or own the whole instruction file.
+The package renders bounded `project-standards:markdown-tooling` blocks. The control plane manages the marker pair and its contents while preserving all text outside the block. Every agent session loads the block, so it says only when to run the check script and what not to do. The selected globs, the exclusions, and the reason for each exclusion stay in `.standards/config.toml`; through 1.17 the block repeated them, and one repository's 45 exclusions made it 14,160 bytes ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). The block does not reproduce lifecycle commands or own the whole instruction file.
 
 ## Delegated lifecycle and central lock
 

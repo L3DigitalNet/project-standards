@@ -2,7 +2,7 @@
 
 The canonical [README](README.md) is authoritative and wins if this summary conflicts with it.
 
-Lifecycle: active. Package: `markdown-frontmatter@1.16`.
+Lifecycle: active. Package: `markdown-frontmatter@1.17`.
 
 ## Use this summary when
 

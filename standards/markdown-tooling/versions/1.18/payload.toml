@@ -22,21 +22,21 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:01d533da4054c80f8c945f3237f1c41ea6ece8cec06786073ba17f0f1499c35f"
+digest = "sha256:96ed1b3fc570d447e538d4dd4c619f5b4424b56097baa99061961bf0ef258e8e"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:87410623b79fc2176012404ca6df652c8f1984414115fe34aa4a7052e6f05643"
+digest = "sha256:f181dc20ec0a0fa59be06acd556d9b2ddf017abecdc533cada7f9b77009a03cf"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:c76d27b5888a9725cb5e9910e0ff76545ff5f200ec3f3723530281b9f2acb694"
+digest = "sha256:f19fe4fd823ce8db3406c5156ee3f3d06f5e116ec192ed1c27d6fc9b73bbd5f5"
 
 [[resources]]
 id = "config-schema"
@@ -102,18 +102,25 @@ media_type = "application/yaml"
 digest = "sha256:fae77b8cd8dcaf002c94c516ddc4f3685b72acfc20a21a0e4e1930a3353c1ba1"
 
 [[resources]]
+id = "check-script-source"
+role = "provider-resource"
+path = "resources/check.mjs"
+media_type = "text/javascript"
+digest = "sha256:ef4f1600ee0524df853cbbf97a8d9a2c378b60673036fdf212870437aa78919a"
+
+[[resources]]
 id = "provider-code"
 role = "provider-resource"
 path = "providers/markdown_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:fd145938c4a1aea08c5e328a802e5bea87786316eca9b6cdce84288f6fd57a2a"
+digest = "sha256:1185aefbaf50e4a5c72de872e06e0b4783782ed8dadf58b1b59c1a678dccdf33"
 
 [[resources]]
 id = "provider-input"
 role = "provider-resource"
 path = "schemas/provider-input.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:14898f900fc38b6a49e53f4e5d2b32231a3407cad5c80e931e8346fbbe422350"
+digest = "sha256:770692ea5b29a6e269b0707cf01cbc9d51f7071bb4ebc4992b8357f16ce4591a"
 
 [[resources]]
 id = "provider-content"
@@ -134,7 +141,7 @@ id = "provider-migration-report"
 role = "provider-resource"
 path = "schemas/migration-report.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:b72208dd7fcb20512a427379a8fe2d91353e373d70a2ea272c6ae8fedea23be4"
+digest = "sha256:92afe92c9971f299760ecc1ffb863bee44aa86b1975a99fdf8c183e0f1be06fe"
 
 [[artifacts]]
 id = "markdownlint-config"
@@ -174,6 +181,22 @@ provider = "render-format-caller"
 [[contributions.when_any]]
 option = "format_workflow_ownership"
 equals = "managed"
+
+# Issue #309: the local commands live in this script instead of the instruction
+# blocks. The path is inside the package's own namespace, so it cannot collide with a
+# consumer's script, and `node <path>` needs no executable bit, which a rendered
+# contribution cannot carry.
+[[contributions]]
+id = "check-script"
+target = ".standards/packages/markdown-tooling/check.mjs"
+adapter = "whole-file"
+scope = "$file"
+policy = "managed"
+provider = "render-check-script"
+when_any = [
+  { option = "format", equals = true },
+  { option = "lint", equals = true },
+]
 
 [[contributions]]
 id = "editorconfig-root"
@@ -375,6 +398,17 @@ output_schema = "provider-content"
 resources = ["prettier-source", "self-host-format-workflow"]
 
 [[providers]]
+id = "render-check-script"
+operation = "render"
+kind = "python"
+phase = "plan"
+effect = "content"
+entrypoint = "payload:provider-code#run_render_check_script"
+input_schema = "provider-input"
+output_schema = "provider-content"
+resources = ["check-script-source"]
+
+[[providers]]
 id = "render-semantic"
 operation = "render"
 kind = "python"
@@ -394,7 +428,7 @@ effect = "findings"
 entrypoint = "payload:provider-code#run_verify_lint"
 input_schema = "provider-input"
 output_schema = "provider-findings"
-resources = ["markdownlint-source", "prettier-source", "self-host-lint-workflow"]
+resources = ["check-script-source", "markdownlint-source", "prettier-source", "self-host-lint-workflow"]
 
 [[providers]]
 id = "verify-format"
@@ -405,7 +439,7 @@ effect = "findings"
 entrypoint = "payload:provider-code#run_verify_format"
 input_schema = "provider-input"
 output_schema = "provider-findings"
-resources = ["prettier-source", "self-host-format-workflow"]
+resources = ["check-script-source", "prettier-source", "self-host-format-workflow"]
 
 [[providers]]
 id = "migrate-legacy"
@@ -428,11 +462,27 @@ id = "v4-markdown-tooling"
 # consumer with either check enabled moves them too. A caller-mode consumer's
 # callers move only when it sets the new `prettier_version` option, which can be
 # set in the same reconcile as the upgrade, so every inbound route lists both
-# callers and both blocks. The 1.16 entry below is the
-# new edge, and each older route gains the format-caller contribution if it
-# lacked one.
+# callers and both blocks, and each older route gained the format-caller
+# contribution if it lacked one.
+#
+# Issue #309: 1.18 moves the local commands out of both instruction blocks into the
+# new `check-script` unit, so every inbound route lists that unit with the two blocks.
+# The 1.17 entry below is the new edge; it touches no caller.
 [[migrations]]
-id = "markdown-tooling-1-16-to-1-17"
+id = "markdown-tooling-1-17-to-1-18"
+from = "package:1.17"
+to = "package:1.18"
+mode = "automatic"
+provider = "migrate-legacy"
+reversible = false
+affected = [
+  "contribution:agents-instructions",
+  "contribution:check-script",
+  "contribution:claude-instructions",
+]
+
+[[migrations]]
+id = "markdown-tooling-1-16-to-1-18"
 from = "package:1.16"
 to = "package:1.18"
 mode = "automatic"
@@ -440,6 +490,7 @@ provider = "migrate-legacy"
 reversible = false
 affected = [
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
@@ -449,7 +500,7 @@ affected = [
 # both managed instruction blocks and advanced the lint caller's action pin. Every
 # route older than 1.16 still crosses both changes.
 [[migrations]]
-id = "markdown-tooling-1-15-to-1-17"
+id = "markdown-tooling-1-15-to-1-18"
 from = "package:1.15"
 to = "package:1.18"
 mode = "automatic"
@@ -457,6 +508,7 @@ provider = "migrate-legacy"
 reversible = false
 affected = [
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
@@ -467,7 +519,7 @@ affected = [
 # the declared corpus, which is rendered into the two managed instruction blocks.
 # Every route into 1.13 therefore crosses that block change, so each one below
 # lists both instruction contributions.
-id = "markdown-tooling-1-12-to-1-17"
+id = "markdown-tooling-1-12-to-1-18"
 from = "package:1.12"
 to = "package:1.18"
 mode = "automatic"
@@ -475,6 +527,7 @@ provider = "migrate-legacy"
 reversible = false
 affected = [
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
@@ -484,7 +537,7 @@ affected = [
 # The 1.12 successor changed both managed workflow sources from mutable action
 # tags to full commit SHAs. Every route older than 1.12 still crosses that exact
 # render change, so each one below also lists both caller contributions.
-id = "markdown-tooling-1-11-to-1-17"
+id = "markdown-tooling-1-11-to-1-18"
 from = "package:1.11"
 to = "package:1.18"
 mode = "automatic"
@@ -492,13 +545,14 @@ provider = "migrate-legacy"
 reversible = false
 affected = [
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
 ]
 
 [[migrations]]
-id = "markdown-tooling-1-10-to-1-17"
+id = "markdown-tooling-1-10-to-1-18"
 from = "package:1.10"
 to = "package:1.18"
 mode = "automatic"
@@ -507,13 +561,14 @@ reversible = false
 affected = [
   "artifact:markdownlint-config",
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
 ]
 
 [[migrations]]
-id = "markdown-tooling-1-9-to-1-17"
+id = "markdown-tooling-1-9-to-1-18"
 from = "package:1.9"
 to = "package:1.18"
 mode = "automatic"
@@ -522,13 +577,14 @@ reversible = false
 affected = [
   "artifact:markdownlint-config",
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
 ]
 
 [[migrations]]
-id = "markdown-tooling-1-8-to-1-17"
+id = "markdown-tooling-1-8-to-1-18"
 from = "package:1.8"
 to = "package:1.18"
 mode = "automatic"
@@ -537,13 +593,14 @@ reversible = false
 affected = [
   "artifact:markdownlint-config",
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
 ]
 
 [[migrations]]
-id = "markdown-tooling-1-7-to-1-17"
+id = "markdown-tooling-1-7-to-1-18"
 from = "package:1.7"
 to = "package:1.18"
 mode = "automatic"
@@ -552,13 +609,14 @@ reversible = false
 affected = [
   "artifact:markdownlint-config",
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:format-caller",
   "contribution:lint-caller",
 ]
 
 [[migrations]]
-id = "legacy-v4-to-1-17"
+id = "legacy-v4-to-1-18"
 from = "legacy:v4-markdown-tooling"
 to = "package:1.18"
 mode = "automatic"
@@ -569,6 +627,7 @@ affected = [
   "artifact:prettier-config",
   "config:*",
   "contribution:agents-instructions",
+  "contribution:check-script",
   "contribution:claude-instructions",
   "contribution:editorconfig-charset",
   "contribution:editorconfig-eol",

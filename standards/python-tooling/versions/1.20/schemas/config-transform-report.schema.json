@@ -18,8 +18,8 @@
 			"additionalProperties": false,
 			"properties": {
 				"standard_id": { "const": "python-tooling" },
-				"version": { "const": "1.19" },
-				"selector": { "enum": ["latest", "1.19"] },
+				"version": { "const": "1.20" },
+				"selector": { "enum": ["latest", "1.20"] },
 				"config": {
 					"type": "object",
 					"additionalProperties": { "$ref": "#/$defs/jsonValue" }

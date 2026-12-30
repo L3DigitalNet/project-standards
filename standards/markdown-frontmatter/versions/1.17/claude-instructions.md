@@ -4,13 +4,7 @@
 <!-- markdownlint-disable MD025 -->
 # Markdown Frontmatter
 
-Managed Markdown in this repository carries YAML frontmatter under the Markdown Frontmatter Standard: the eleven required fields in canonical order, every scalar quoted, and an id of the form `{doc_type}-{6-char base36 token}-{slug}`.
-
-Create a new managed document with `scripts/new-doc-id --scaffold --doc-type <type> <name>` from the repo-local skill at `.claude/skills/markdown-frontmatter/`. Read that skill's `SKILL.md` before hand-authoring or repairing a frontmatter block.
-
-The gate is `project-standards validate`.
-
-`AGENTS.md`, `CLAUDE.md`, and anything under `.agents/**`, `.claude/**`, or `.codex/**` never carry frontmatter.
+Managed Markdown carries YAML frontmatter; `.standards/config.toml` selects the files. Use the repo-local `markdown-frontmatter` skill before creating a managed document or editing frontmatter. Check with `project-standards validate`.
 <!-- markdownlint-enable MD025 -->
 <!-- END project-standards:markdown-frontmatter -->
 

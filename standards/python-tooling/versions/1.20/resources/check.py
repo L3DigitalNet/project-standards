@@ -3,13 +3,18 @@
 import subprocess
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-USAGE = """usage: scripts/check.py [-h]
+PROGRAM = "scripts/check.py"
+ROOT = Path(__file__).resolve().parents[1]
+
+USAGE = f"""usage: {PROGRAM} [-h] [--fix]
 
 Run the verification gate commands in order and stop at the first failure.
 
 options:
   -h, --help  show this message and exit
+  --fix       apply the Ruff fixes and formatting instead of running the gate
 """
 
 COMMANDS: tuple[tuple[str, ...], ...] = (
@@ -58,21 +63,55 @@ COMMANDS: tuple[tuple[str, ...], ...] = (
     ),
 )
 
+FIX_COMMANDS: tuple[tuple[str, ...], ...] = (
+    (
+        "uv",
+        "run",
+        "ruff",
+        "check",
+        "--fix",
+        "src",
+        "tests",
+    ),
+    (
+        "uv",
+        "run",
+        "ruff",
+        "format",
+        "src",
+        "tests",
+    ),
+)
+
 
 def run_command(command: Sequence[str]) -> int:
-    """Run one gate command and preserve its exit code."""
+    """Run one command from the repository root and preserve its exit code."""
     print(f"\n$ {' '.join(command)}", flush=True)
-    return subprocess.run(command, check=False).returncode
+    return subprocess.run(command, check=False, cwd=ROOT).returncode
+
+
+def fix() -> int:
+    """Apply every Ruff fix, then report the first failure.
+
+    Both commands always run: findings Ruff cannot fix make the first one
+    fail, and the files it did change still need formatting.
+    """
+    return_codes = [run_command(command) for command in FIX_COMMANDS]
+    failure = next((code for code in return_codes if code), 0)
+    if failure:
+        print("\nRuff could not fix everything. Fix the rest by hand.")
+    print("\nThe gate has not run. Run this script again without --fix.")
+    return failure
 
 
 def main(argv: Sequence[str]) -> int:
-    """Resolve arguments before any gate command, then stop at the first failure.
+    """Resolve arguments first, then stop at the first gate failure.
 
-    Only `-h`/`--help` are accepted, and an unrecognized argument outranks them:
-    `check.py --typo --help` must fail rather than print usage and exit 0, or a
-    mistyped CI invocation silently skips the whole gate. A `--` ends option
-    parsing, so it and everything after it are positionals this script never
-    accepts. No gate command runs on any of these paths.
+    Only `-h`/`--help` and `--fix` are accepted, and an unrecognized argument
+    outranks them: `check.py --typo --help` must fail rather than print usage
+    and exit 0, or a mistyped CI invocation silently skips the whole gate. A
+    `--` ends option parsing, so it and everything after it are positionals
+    this script never accepts. No gate command runs on any of these paths.
     """
     arguments = list(argv)
     separator = arguments.index("--") if "--" in arguments else len(arguments)
@@ -80,24 +119,27 @@ def main(argv: Sequence[str]) -> int:
         (
             argument
             for index, argument in enumerate(arguments)
-            if index >= separator or argument not in {"-h", "--help"}
+            if index >= separator or argument not in {"-h", "--help", "--fix"}
         ),
         None,
     )
     if unrecognized is not None:
-        # Pre-split with a magic trailing comma: `ruff.line_length` accepts values
-        # down to 79, and this call is 97 columns joined. Issue #115's original
-        # 1.10 report had no per-root argv at all, so a low line_length was the
-        # only way its managed script could fail its own formatter stage.
+        # Pre-split with a magic trailing comma: `ruff.line_length` accepts
+        # values down to 79, and this call is wider than that when joined.
+        # Issue #115's original 1.10 report had no per-root argv at all, so a
+        # low line_length was the only way this script could fail its own
+        # formatter stage.
         print(
-            f"scripts/check.py: error: unrecognized argument: {unrecognized}",
+            f"{PROGRAM}: error: unrecognized argument: {unrecognized}",
             file=sys.stderr,
         )
         print(USAGE, end="", file=sys.stderr)
         return 2
-    if arguments:
+    if "-h" in arguments or "--help" in arguments:
         print(USAGE, end="")
         return 0
+    if arguments:
+        return fix()
     for command in COMMANDS:
         if return_code := run_command(command):
             return return_code

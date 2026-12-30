@@ -27,14 +27,14 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:843602394f8f562ba77f56a1ad5416a28ad7a6478918c4b3e11c1a6c16f56790"
+digest = "sha256:a13d4b1a18d7dacb52d998ec7539c5ec0ed0c722c1fd0d1c23e6064796ef70d1"
 
 [[resources]]
 id = "agent-summary"
 role = "agent-summary"
 path = "agent-summary.md"
 media_type = "text/markdown"
-digest = "sha256:8fbcc501d634538e34d3c1beb38deb3f4ed94811940d6e4e69bc89b55bda865c"
+digest = "sha256:ddeb0f42682c9572c05f3e4f546e3ab46c3928e8c8e5a529e4364fa3cce0b990"
 
 [[resources]]
 id = "config-schema"
@@ -48,7 +48,7 @@ id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:630c62d97d4f8be706fc536ba26f425ebad795bf3911f9c122a17af794e3f859"
+digest = "sha256:db7490ad6053db287a7e0b0be2d086f4162a245d766f2575b2bca3acf4499d30"
 
 [[resources]]
 id = "structure"
@@ -195,7 +195,7 @@ id = "provider-input"
 role = "provider-resource"
 path = "schemas/provider-input.schema.json"
 media_type = "application/schema+json"
-digest = "sha256:0648e483136ae4c5116477208f4f74ca6a5e5d85b2d7325c14b7b92a655b0de3"
+digest = "sha256:5afe2f55810b31c3422494375bf725f4f0bd7bbe3147bcdb8273ea99a59cb7a5"
 
 [[resources]]
 id = "provider-findings"
@@ -236,14 +236,14 @@ digest = "sha256:f19943b7f68c02bedd25214d7184b2e5a8909b9d8a9aef236794b2b389e9952
 id = "agent-summary-package"
 target = ".standards/packages/markdown-frontmatter/agent-summary.md"
 source = "artifacts/agent-summary.md"
-digest = "sha256:469f468f7533eb25547be8f0dcb659f2dd86bd2980a5adc15f118c71a41df6a5"
+digest = "sha256:dda9c217d060623c2ad1fa0fce9743e26e618a1e90fd09f62ec3dd0e7941bd05"
 policy = "managed"
 
 [[artifacts]]
 id = "skill"
 target = ".agents/skills/markdown-frontmatter/SKILL.md"
 source = "skills/markdown-frontmatter/SKILL.md"
-digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
+digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
 policy = "managed"
 
 # `openai.yaml` is a Codex-only descriptor (Claude Code has no analogous sidecar
@@ -278,7 +278,7 @@ mode = "0755"
 id = "skill-claude"
 target = ".claude/skills/markdown-frontmatter/SKILL.md"
 source = "skills/markdown-frontmatter/SKILL.md"
-digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
+digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
 policy = "managed"
 
 [[artifacts]]
@@ -364,7 +364,7 @@ adapter = "markdown-block"
 scope = "block:markdown-frontmatter"
 policy = "managed"
 source = "agents-instructions.md"
-source_digest = "sha256:28be5f6bc3587b43537ffc7dea93b120100a8f48835391b2b4dc1f2d06ddcb76"
+source_digest = "sha256:b6b44f8da9610faf9038070f7ee40214b31ecfc7b60a8dc2425460497b61107f"
 governing_options = []
 when_any = [{ option = "harnesses", contains = "codex" }]
 
@@ -375,7 +375,7 @@ adapter = "markdown-block"
 scope = "block:markdown-frontmatter"
 policy = "managed"
 source = "claude-instructions.md"
-source_digest = "sha256:7053e17f6056856215a0b55538858e271839740aba5dcab3d793c6ee1b5b48c1"
+source_digest = "sha256:b6b44f8da9610faf9038070f7ee40214b31ecfc7b60a8dc2425460497b61107f"
 governing_options = []
 when_any = [{ option = "harnesses", contains = "claude-code" }]
 
@@ -465,7 +465,8 @@ id = "v4-markdown-frontmatter"
 # workflow resource, so the whole-file target keeps its identity and managed
 # policy and ordinary reconciliation rewrites the drifted bytes. 1.16 declares
 # none for the same reason (issue #262): it deletes one sentence from the skill's
-# `id` callout, and both skill twins are whole-file managed targets.
+# `id` callout, and both skill twins are whole-file managed targets. 1.17 declares
+# none either (issue #309): it shortens the text of both instruction blocks in place.
 [[migrations]]
 id = "legacy-v4-to-1-12"
 from = "legacy:v4-markdown-frontmatter"

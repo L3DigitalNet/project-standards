@@ -669,10 +669,17 @@ def _ruff_commands(config: Mapping[str, object]) -> list[tuple[str, ...]]:
 
 
 def _ruff_fix_commands(config: Mapping[str, object]) -> list[tuple[str, ...]]:
+    """Return the Ruff remediation commands over the gate's own roots.
+
+    The order is part of the contract (issue #309). A lint fix can leave code the
+    formatter would rewrite, so formatting has to run last; through 1.19 it ran
+    first, and following the documented fix could end in a file that failed
+    `ruff format --check`.
+    """
     targets = _ruff_targets(config)
     return [
+        ("uv", "run", "ruff", "check", "--fix", *targets),
         ("uv", "run", "ruff", "format", *targets),
-        ("uv", "run", "ruff", "check", *targets, "--fix"),
     ]
 
 
@@ -851,41 +858,92 @@ def _command_literal(command: Sequence[str]) -> str:
     return "    (\n" + "".join(f"        {json.dumps(part)},\n" for part in command) + "    ),"
 
 
-def _script(config: Mapping[str, object]) -> str:
+_SCRIPT_TARGET = "scripts/check.py"
+_PACKAGE_SCRIPT_TARGET = ".standards/packages/python-tooling/check.py"
+
+
+def _script_target(config: Mapping[str, object]) -> str:
+    """Return the path of the script this package renders for the selected ownership.
+
+    `script_ownership = "consumer-owned"` gives `scripts/check.py` to the consumer,
+    whose file may run a different gate or not exist. The instruction block and the
+    VS Code `fix` task still need a script that runs this package's own commands, so
+    the package renders one inside its private namespace instead (issue #309).
+    """
+    if config.get("script_ownership") == "consumer-owned":
+        return _PACKAGE_SCRIPT_TARGET
+    return _SCRIPT_TARGET
+
+
+def _script_command(config: Mapping[str, object]) -> str:
+    return f"uv run python {_script_target(config)}"
+
+
+def _script(config: Mapping[str, object], target: str) -> str:
+    """Render the gate script for one of its two targets.
+
+    The script finds the repository root from its own location, so it gives the same
+    result from any working directory. Moving a target therefore changes the depth.
+    """
+    depth = target.count("/")
     command_lines = "\n".join(_command_literal(command) for command in _local_commands(config))
+    fix_lines = "\n".join(_command_literal(command) for command in _ruff_fix_commands(config))
     return f'''"""Run the selected Python verification gate and stop at the first failure."""
 
 {_annotation_future_import(config)}import subprocess
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-USAGE = """usage: scripts/check.py [-h]
+PROGRAM = "{target}"
+ROOT = Path(__file__).resolve().parents[{depth}]
+
+USAGE = f"""usage: {{PROGRAM}} [-h] [--fix]
 
 Run the verification gate commands in order and stop at the first failure.
 
 options:
   -h, --help  show this message and exit
+  --fix       apply the Ruff fixes and formatting instead of running the gate
 """
 
 COMMANDS: tuple[tuple[str, ...], ...] = (
 {command_lines}
 )
 
+FIX_COMMANDS: tuple[tuple[str, ...], ...] = (
+{fix_lines}
+)
+
 
 def run_command(command: Sequence[str]) -> int:
-    """Run one gate command and preserve its exit code."""
+    """Run one command from the repository root and preserve its exit code."""
     print(f"\\n$ {{' '.join(command)}}", flush=True)
-    return subprocess.run(command, check=False).returncode
+    return subprocess.run(command, check=False, cwd=ROOT).returncode
+
+
+def fix() -> int:
+    """Apply every Ruff fix, then report the first failure.
+
+    Both commands always run: findings Ruff cannot fix make the first one
+    fail, and the files it did change still need formatting.
+    """
+    return_codes = [run_command(command) for command in FIX_COMMANDS]
+    failure = next((code for code in return_codes if code), 0)
+    if failure:
+        print("\\nRuff could not fix everything. Fix the rest by hand.")
+    print("\\nThe gate has not run. Run this script again without --fix.")
+    return failure
 
 
 def main(argv: Sequence[str]) -> int:
-    """Resolve arguments before any gate command, then stop at the first failure.
+    """Resolve arguments first, then stop at the first gate failure.
 
-    Only `-h`/`--help` are accepted, and an unrecognized argument outranks them:
-    `check.py --typo --help` must fail rather than print usage and exit 0, or a
-    mistyped CI invocation silently skips the whole gate. A `--` ends option
-    parsing, so it and everything after it are positionals this script never
-    accepts. No gate command runs on any of these paths.
+    Only `-h`/`--help` and `--fix` are accepted, and an unrecognized argument
+    outranks them: `check.py --typo --help` must fail rather than print usage
+    and exit 0, or a mistyped CI invocation silently skips the whole gate. A
+    `--` ends option parsing, so it and everything after it are positionals
+    this script never accepts. No gate command runs on any of these paths.
     """
     arguments = list(argv)
     separator = arguments.index("--") if "--" in arguments else len(arguments)
@@ -893,24 +951,27 @@ def main(argv: Sequence[str]) -> int:
         (
             argument
             for index, argument in enumerate(arguments)
-            if index >= separator or argument not in {{"-h", "--help"}}
+            if index >= separator or argument not in {{"-h", "--help", "--fix"}}
         ),
         None,
     )
     if unrecognized is not None:
-        # Pre-split with a magic trailing comma: `ruff.line_length` accepts values
-        # down to 79, and this call is 97 columns joined. Issue #115's original
-        # 1.10 report had no per-root argv at all, so a low line_length was the
-        # only way its managed script could fail its own formatter stage.
+        # Pre-split with a magic trailing comma: `ruff.line_length` accepts
+        # values down to 79, and this call is wider than that when joined.
+        # Issue #115's original 1.10 report had no per-root argv at all, so a
+        # low line_length was the only way this script could fail its own
+        # formatter stage.
         print(
-            f"scripts/check.py: error: unrecognized argument: {{unrecognized}}",
+            f"{{PROGRAM}}: error: unrecognized argument: {{unrecognized}}",
             file=sys.stderr,
         )
         print(USAGE, end="", file=sys.stderr)
         return 2
-    if arguments:
+    if "-h" in arguments or "--help" in arguments:
         print(USAGE, end="")
         return 0
+    if arguments:
+        return fix()
     for command in COMMANDS:
         if return_code := run_command(command):
             return return_code
@@ -987,7 +1048,7 @@ _DEFAULT_CONFIG: dict[str, object] = {
 _STATIC_TARGETS = {
     ".python-version": "python-version-source",
     ".github/workflows/check.yml": "check-workflow-source",
-    "scripts/check.py": "check-script-source",
+    _SCRIPT_TARGET: "check-script-source",
 }
 
 
@@ -1031,13 +1092,15 @@ def _setting(scope: str, config: Mapping[str, object]) -> object:
 def _task(scope: str, config: Mapping[str, object]) -> dict[str, object]:
     checker, _mode = _checker(config)
     check_command = (
-        "uv run python scripts/check.py"
+        f"uv run python {_SCRIPT_TARGET}"
         if config.get("script_ownership") == "consumer-owned"
         else " && ".join(_command_text(command) for command in _local_commands(config))
     )
     command_by_label = {
         "check": check_command,
-        "fix": " && ".join(_command_text(command) for command in _ruff_fix_commands(config)),
+        # The script, not an `&&` chain: findings Ruff cannot fix would end the chain
+        # before the formatter ran.
+        "fix": f"{_script_command(config)} --fix",
         "test": "uv run pytest",
         "typecheck": f"uv run {checker}",
         "audit": _command_text(_audit_command(config)),
@@ -1063,28 +1126,23 @@ def _task(scope: str, config: Mapping[str, object]) -> dict[str, object]:
     return {"tasks": [task]}
 
 
-def _fix_command_text(config: Mapping[str, object]) -> str:
-    """Spell the remediation commands over the same bounded roots as the gate."""
-    return "\n".join(_command_text(command) for command in _ruff_fix_commands(config))
-
-
 def _instructions(config: Mapping[str, object]) -> str:
-    checker, mode = _checker(config)
-    commands = "\n".join(_command_text(command) for command in _local_commands(config))
-    fix_commands = (
-        "\n\nWhen the gate reports formatting or lint findings, run:\n\n"
-        f"```bash\n{_fix_command_text(config)}\n```"
+    """Render the managed instruction block.
+
+    Every session loads this text, so it says only when to act and what to run. It
+    must not depend on the length of any consumer list: through 1.19 it spelled out
+    the whole gate, and one repository's 25 roots grew it to 5,680 bytes (issue
+    #309). The script prints each command it runs, which is where the details load.
+    """
+    fix = (
+        "; `--fix` applies the Ruff fixes"
         if _section(config, "agent_instructions").get("include_fix_commands") is True
         else ""
     )
     body = (
-        "Use uv for environments and dependency changes. Ruff owns formatting, linting, and imports.\n"
-        f"Use {checker} in {mode} mode for type checking. Do not add a competing Python gate.\n\n"
-        "Run before claiming completion:\n\n"
-        "```bash\n"
-        f"{commands}\n"
-        "```"
-        f"{fix_commands}"
+        "Use uv for environments and dependencies. After changing Python, run "
+        f"`{_script_command(config)}` before claiming completion{fix}. "
+        "Do not add another Python formatter, linter, or type checker."
     )
     return (
         "<!-- prettier-ignore-start -->\n\n"
@@ -1140,8 +1198,8 @@ def run_render_semantic(
             rendered = f"{_python_version(config)}\n"
         elif target == ".github/workflows/check.yml":
             rendered = _workflow(config)
-        elif target == "scripts/check.py":
-            rendered = _script(config)
+        elif target in {_SCRIPT_TARGET, _PACKAGE_SCRIPT_TARGET}:
+            rendered = _script(config, target)
         else:
             rendered = ""
         resource_id = _STATIC_TARGETS.get(target)
@@ -1150,7 +1208,7 @@ def run_render_semantic(
             if source is None or source != rendered.encode():
                 raise ValueError("default rendered bytes differ from immutable static source")
             return {"content": source.decode()}
-        if resource_id is not None:
+        if rendered:
             return {"content": rendered}
     if adapter == "toml":
         return {"content": _render_toml(scope, config)}
@@ -1198,8 +1256,8 @@ def _whole_content(
         rendered = f"{_python_version(config)}\n".encode()
     elif target == ".github/workflows/check.yml":
         rendered = _workflow(config).encode()
-    elif target == "scripts/check.py":
-        rendered = _script(config).encode()
+    elif target in {_SCRIPT_TARGET, _PACKAGE_SCRIPT_TARGET}:
+        rendered = _script(config, target).encode()
     else:
         raise ValueError("undeclared managed whole-file target")
     if config == _DEFAULT_CONFIG:
@@ -1379,8 +1437,7 @@ def run_verify(
     targets = [".python-version"]
     if config.get("workflow_ownership") == "managed":
         targets.append(".github/workflows/check.yml")
-    if config.get("script_ownership") == "managed":
-        targets.append("scripts/check.py")
+    targets.append(_script_target(config))
     for target in targets:
         observed = snapshots.get(target)
         state: Mapping[str, object] = (
@@ -1476,7 +1533,7 @@ def run_migrate_config(
         "schema_version": "1.0",
         "package": {
             "standard_id": "python-tooling",
-            "version": "1.19",
+            "version": "1.20",
             "selector": transform.get("selector"),
             "config": config,
             "recognized_settings": recognized,
