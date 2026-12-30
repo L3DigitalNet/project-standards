@@ -476,9 +476,6 @@ def run_render_check_script(
     return {"content": _check_script(_config(request), resources)}
 
 
-_NAMED_SUFFIXES = (".json", ".jsonc", ".yml", ".yaml")
-
-
 def _instructions(config: Mapping[str, object]) -> str:
     """Render the instruction block both `AGENTS.md` and `CLAUDE.md` can carry.
 
@@ -491,15 +488,11 @@ def _instructions(config: Mapping[str, object]) -> str:
     lints = config.get("lint") is True
     if formats:
         tools = "Prettier or markdownlint" if lints else "Prettier"
-        # A glob for another file type cannot be named here without letting the text
-        # grow, so the trigger then covers every change.
-        only_named_types = all(
-            glob.endswith(_NAMED_SUFFIXES) for glob in _globs(config, "config_globs")
-        )
-        trigger = "After changing Markdown, JSON, or YAML" if only_named_types else "After any change"
+        # `config_globs` can select any file type Prettier reads.
         body = (
-            f"{trigger}, run `{_SCRIPT_COMMAND}` before claiming completion; `--fix` applies "
-            f"Prettier. Never run {tools} directly, and do not add overlapping tools."
+            "After changing Markdown, JSON, YAML, or any other file it covers, run "
+            f"`{_SCRIPT_COMMAND}` before claiming completion; `--fix` applies Prettier. "
+            f"Never run {tools} directly, and do not add overlapping tools."
         )
     elif lints:
         body = (

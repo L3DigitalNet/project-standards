@@ -51,33 +51,31 @@ function listFiles(...options) {
 	if (result.error || result.status !== 0) {
 		throw new Error("Git could not list the files, so nothing was checked")
 	}
-	return result.stdout
-}
-
-function paths(output) {
-	return output.toString("utf8").split("\0").filter(Boolean)
+	// Latin-1 keeps every byte of a name until its encoding has been checked.
+	return result.stdout.toString("latin1").split("\0").filter(Boolean)
 }
 
 // Index records read "<mode> <object> <stage>\t<path>". An unmerged path has one
 // record per stage, hence the set.
 function trackedFiles(pathspecs, ...skippedModes) {
-	const output = listFiles("-s", "--", ...pathspecs)
+	const names = listFiles("-s", "--", ...pathspecs)
+		.filter((record) => !skippedModes.includes(record.slice(0, 6)))
+		.map((record) => Buffer.from(record.slice(record.indexOf("\t") + 1), "latin1"))
 	// Decoding replaces a byte that is not UTF-8, which would name a different file.
-	if (!isUtf8(output)) {
-		throw new Error("a tracked file name is not valid UTF-8, so nothing was checked")
+	const unreadable = names.find((name) => !isUtf8(name))
+	if (unreadable) {
+		throw new Error(`Git tracks a file whose name is not valid UTF-8: ${unreadable}`)
 	}
-	const selected = paths(output).filter(
-		(record) => !skippedModes.includes(record.slice(0, 6))
-	)
-	return [...new Set(selected.map((record) => record.slice(record.indexOf("\t") + 1)))]
+	return [...new Set(names.map(String))]
 }
 
 function unindexedFiles() {
 	const found = [FORMAT_PATHSPECS, LINT_PATHSPECS]
 		.filter((pathspecs) => pathspecs.length > 0)
 		.flatMap((pathspecs) =>
-			paths(listFiles("--others", "--exclude-standard", "--", ...pathspecs))
+			listFiles("--others", "--exclude-standard", "--", ...pathspecs)
 		)
+		.map((name) => Buffer.from(name, "latin1").toString())
 	return [...new Set(found)].sort()
 }
 
@@ -112,10 +110,12 @@ function runTool(command, files) {
 		}
 		// markdownlint-cli2 repeats every path it was given on this one line.
 		process.stdout.write(result.stdout.replace(/^Finding: .*\n/m, ""))
-		if (result.signal) {
-			console.error(`error: ${result.signal} stopped ${command[0]}`)
+		const finished = [0, 1].includes(result.status)
+		if (!finished) {
+			const reason = result.signal ?? `status ${result.status}`
+			console.error(`error: ${command[0]} failed with ${reason}`)
 		}
-		worst = Math.max(worst, [0, 1].includes(result.status) ? result.status : 2)
+		worst = Math.max(worst, finished ? result.status : 2)
 	}
 	return worst
 }
@@ -173,10 +173,11 @@ function check() {
 
 // Prettier writes to every file inside a directory it is given, and through a linked
 // parent directory, so a tracked path that has become either one would reach files Git
-// does not track. A missing file is left for Prettier to report.
-function requireRegularFiles(files) {
+// does not track. It reads a missing path as a glob, and there is nothing to fix there:
+// the check reports it.
+function writableFiles(files) {
 	const root = realpathSync(ROOT)
-	for (const file of files) {
+	return files.filter((file) => {
 		const path = join(root, file)
 		const entry = lstatSync(path, { throwIfNoEntry: false })
 		if (entry && !(entry.isFile() && realpathSync(path) === path)) {
@@ -185,12 +186,14 @@ function requireRegularFiles(files) {
 					"directory or behind a link, so nothing was changed"
 			)
 		}
-	}
+		return entry !== undefined
+	})
 }
 
 function fix() {
-	const files = trackedFiles(FORMAT_PATHSPECS, SYMLINK, NESTED_REPOSITORY)
-	requireRegularFiles(files)
+	const files = writableFiles(
+		trackedFiles(FORMAT_PATHSPECS, SYMLINK, NESTED_REPOSITORY)
+	)
 	const before = files.map(digest)
 	try {
 		return runTool([PRETTIER, "--write", "--log-level", "warn", "--"], files)

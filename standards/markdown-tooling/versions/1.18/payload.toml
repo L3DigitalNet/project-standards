@@ -22,7 +22,7 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:bb5fa0ff3309e8bb2dd7ed0b9f2aa8b6b7f0171a52717094ae65190c76c2563e"
+digest = "sha256:c15a47907b82fa4c8772e020da15adf56e3c4b668416c4ee1df87c8384db109d"
 
 [[resources]]
 id = "adopt"
@@ -106,14 +106,14 @@ id = "check-script-source"
 role = "provider-resource"
 path = "resources/check.mjs"
 media_type = "text/javascript"
-digest = "sha256:01c2726cf78f9b6efc0d73d8a712504dcffce5c45a38ed84fd83b7373135bf21"
+digest = "sha256:ee2a88ede2cd56d661519e256a99337027d874606ecf7ddf58ec6e8a8c0be3af"
 
 [[resources]]
 id = "provider-code"
 role = "provider-resource"
 path = "providers/markdown_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:93a1a1a6b806275e5c476abe3bdefc69bc8aa454b8cdc123a934288109fe2c96"
+digest = "sha256:2f3d96fb8c16e42e94a6355f3bd1c3195f5d49c2a2a3fb521efcad08b91b1f31"
 
 [[resources]]
 id = "provider-input"

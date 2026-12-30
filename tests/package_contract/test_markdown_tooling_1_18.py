@@ -237,8 +237,9 @@ def _populate(consumer: _Consumer) -> None:
 
 def _has_gnu_tools() -> bool:
     """Report whether `sed -z` and `xargs -0 -r` work, which BSD versions do not."""
-    pipeline = "printf 'a\\0' | sed -z 's|^|:|' | xargs -0 -r true"
-    return subprocess.run(["sh", "-c", pipeline], capture_output=True, check=False).returncode == 0
+    pipeline = "printf 'a\\0b\\0' | sed -z 's|^|:|' | xargs -0 -r echo"
+    result = subprocess.run(["sh", "-c", pipeline], capture_output=True, check=False)
+    return result.stdout == b":a :b\n"
 
 
 @pytest.mark.skipif(not _has_gnu_tools(), reason="the 1.17 commands need GNU sed and xargs")
@@ -417,6 +418,26 @@ def test_markdown_tooling_1_18__fix__refuses_a_path_that_leads_to_other_files(
     assert consumer.calls() == []
 
 
+def test_markdown_tooling_1_18__fix__skips_a_deleted_file_the_check_reports(
+    tmp_path: Path,
+) -> None:
+    """Prettier would read the missing name as a glob and write to the untracked file."""
+    consumer = _Consumer(tmp_path, {})
+    consumer.write("docs/ugly-*.md")
+    consumer.write("other-ugly.md")
+    consumer.git("add", "--all")
+    (consumer.root / "docs/ugly-*.md").unlink()
+    consumer.write("docs/ugly-draft.md")
+
+    result = consumer.run("--fix")
+    fixed = consumer.calls()
+    consumer.run()
+
+    assert result.returncode == 0, result.stderr
+    assert _selected(fixed, "prettier") == ["other-ugly.md"]
+    assert _selected(consumer.calls(), "prettier") == ["docs/ugly-*.md", "other-ugly.md"]
+
+
 def test_markdown_tooling_1_18__fix__works_through_a_linked_repository_path(
     tmp_path: Path,
 ) -> None:
@@ -493,15 +514,24 @@ def test_markdown_tooling_1_18__name_that_is_not_utf8__stops_before_any_tool(
     assert consumer.calls() == []
 
 
-def test_markdown_tooling_1_18__block__covers_a_configured_file_type_it_does_not_name() -> None:
-    named = _block({"config_globs": ["config/**/*.json", "ci/*.yml"]})
-    other = [
-        _block({"config_globs": [f"tools-{n}/**/*.mjs" for n in range(count)]}) for count in (1, 25)
-    ]
+@pytest.mark.skipif(sys.platform != "linux", reason="macOS refuses names that are not UTF-8")
+def test_markdown_tooling_1_18__skipped_link_that_is_not_utf8__does_not_stop_prettier(
+    tmp_path: Path,
+) -> None:
+    consumer = _Consumer(tmp_path, _NO_LINT)
+    consumer.write("README.md")
+    (consumer.root / os.fsdecode(b"\xff.md")).symlink_to("README.md")
+    consumer.git("add", "--all")
 
-    assert "After changing Markdown, JSON, or YAML, run" in named
-    assert "After any change, run" in other[0]
-    assert other[0] == other[1]
+    assert consumer.run().returncode == 0
+    assert _selected(consumer.calls(), "prettier") == ["README.md"]
+
+
+def test_markdown_tooling_1_18__block__is_the_same_for_any_configured_file_type() -> None:
+    config: JsonObject = {"config_globs": ["config/**/*.json", "tools/**/*.mjs", "**/*.css"]}
+
+    assert "or any other file it covers" in _block({})
+    assert _block(config) == _block({})
 
 
 def test_markdown_tooling_1_18__unindexed_files__are_listed_without_changing_the_result(

@@ -472,7 +472,7 @@ role = "retained"
 [[packages]]
 id = "markdown-tooling"
 version = "1.18"
-digest = "sha256:07f2d6db30aebcbeb5a553cc044e53ead0c486a0892ad35512fb4846d502ddb7"
+digest = "sha256:e90dd102c4441d550caa2593cc6644bb126be2ecea2b303bd790b059ad26cb2e"
 role = "default"
 
 [[packages]]
@@ -688,7 +688,7 @@ role = "retained"
 [[packages]]
 id = "python-tooling"
 version = "1.20"
-digest = "sha256:412bcbb70d44861d6d20ab6cdc4307e070665c0e8f7060a8b738e2701c83675f"
+digest = "sha256:99b3111c2d0f5e17b231aee0814104a0023a12f2a959a1b9e9e3cc22fcde0b2c"
 role = "default"
 
 [[packages]]

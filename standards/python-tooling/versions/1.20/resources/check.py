@@ -99,7 +99,7 @@ def fix() -> int:
     failure means a command did not finish, so it outranks findings.
     """
     return_codes = [run_command(command) for command in FIX_COMMANDS]
-    failure = max(return_codes, key=abs)
+    failure = max(return_codes, key=lambda code: (code not in {0, 1}, code))
     if failure == 1:
         print("\nRuff could not fix everything. Fix the rest by hand.")
     elif failure:

@@ -227,7 +227,7 @@ def test_python_tooling_1_20__fix__still_formats_when_findings_remain(
 @_each_target
 @pytest.mark.parametrize(
     ("fail", "expected"),
-    [("ruff format:exit 2", 2), ("ruff check:exit 2", 2), ("ruff format:kill -9 $$", 256 - 9)],
+    [("ruff format:exit 2", 2), ("ruff check:exit 2", 2), ("ruff format:kill -1 $$", 256 - 1)],
 )
 def test_python_tooling_1_20__fix__an_unfinished_command_outranks_findings(
     tmp_path: Path, config: JsonObject, target: str, fail: str, expected: int

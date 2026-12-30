@@ -80,7 +80,7 @@ Keep the pair immediately outside the exceptional region and name only the neces
 
 ## Optional autofix recovery
 
-markdownlint autofix is not part of normal verification. Use it only as a bounded recovery operation with a clean starting diff:
+markdownlint autofix is not part of normal verification. While `lint` is enabled, you can use it as a bounded recovery operation with a clean starting diff:
 
 ```bash
 git status --porcelain
