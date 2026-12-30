@@ -50,7 +50,10 @@
 - The next 5.x release will ship the newest three versions per family across all roles (#294). The candidate ships 31 of 119 versions and keeps all source history.
   - Reconcile on 5.31.0 first, even with `latest` selectors. See [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
 - `testing` includes the lock-only drift warning fix (#303) and native Windows help and version support (#305). Other Windows CLI operations are refused.
-- The full candidate gate passed with 5,963 ordinary, 137 compatibility and 5 performance tests at 90% coverage. Cross-agent review verified the changes.
+- The candidate gate at `22bc963e` passed 6,131 ordinary, 137 compatibility and 5 performance tests at 90% coverage, apart from the five failures named below.
+- `testing` shortens what consumer sessions always load (#309, PR #310). Unreleased: agent-handoff 1.20, markdown-frontmatter 1.17, markdown-tooling 1.18, python-tooling 1.20.
+  - Each of their `AGENTS.md` blocks is at most 500 bytes for any configuration, and a test enforces it. Trial files shrank from 8,794 to 4,466 and 20,354 to 5,812 bytes.
+  - Until a release reconcile, five ordinary tests and hosted Frontmatter fail on this repository's older lock. They pass in a reconciled clone.
 - #191 closed after the owner accepted #289 with 38 of 58 target sessions and a changed mix. OQ-004 still leaves whole-file re-reads unresolved.
 - #129 (ADR mechanical guardrails) is the only open issue and needs definition.
 - Deferred work includes total-count evidence for array-shaped list endpoints and `remote-execution#19` (worker deletes excluded paths).
