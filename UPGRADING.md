@@ -6,7 +6,7 @@ description: 'Step-by-step runbook for migrating a consuming repository from pro
 doc_type: 'runbook'
 status: 'active'
 created: '2026-07-05'
-updated: '2026-12-25'
+updated: '2026-12-30'
 tags:
   - 'migration'
   - 'upgrade'
@@ -422,6 +422,32 @@ Neither cut adds an option, and there is nothing to decide.
 **GitHub Workflow 1.11 → 1.12** rewrites the managed instruction block, which now names `land` and no longer states a wrong subcommand count (project-standards issue [#299](https://github.com/L3DigitalNet/project-standards/issues/299)), and replaces both installed copies of `SKILL.md` and the `gh-workflow` binary.
 
 Both add support for the opt-in setting described next.
+
+### What the first release after 5.31.0 rewrites on refresh: shorter agent instructions
+
+Four package cuts reduce the text that every agent session loads ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). None adds a required option. Refreshing rewrites the `python-tooling`, `markdown-tooling`, `markdown-frontmatter`, and `agent-handoff` blocks in `AGENTS.md`, and in `CLAUDE.md` where you use it. Each block is now at most 500 bytes.
+
+**Python Tooling 1.19 → 1.20** replaces the command list in the block with one command, `uv run python scripts/check.py`. The script gains `--fix`, and the VS Code `fix` task uses it.
+
+- `--fix` runs `ruff check --fix` and then `ruff format`. It exits non-zero when findings remain, and it does not run the gate.
+- With `script_ownership = "consumer-owned"`, reconcile also creates `.standards/packages/python-tooling/check.py`, and the block names that file. Your `scripts/check.py` stays as it is. If agents should run your script instead, say so in your own part of `AGENTS.md`.
+
+**Markdown Tooling 1.17 → 1.18** creates `.standards/packages/markdown-tooling/check.mjs`, unless you disabled both `lint` and `format`, and replaces the command pipelines in the block with it. It checks the same files.
+
+- If your scripts, hooks, or CI jobs copied the old pipelines, replace them with `node .standards/packages/markdown-tooling/check.mjs`. It exits `1` for findings and `2` for errors, where the pipelines exited `123` for both.
+- It fails when Git cannot list the files. The pipelines passed in that case.
+- `--fix` runs Prettier and needs `format`. Review the diff, because formatting can change text.
+
+**Markdown Frontmatter 1.16 → 1.17** shortens the block to a pointer to the packaged skill and the validation command. The rules it repeated are in the skill.
+
+**Agent Handoff 1.19 → 1.20** replaces the installed `session-start` launcher, which now lists the handoff documents on one line, before the state instead of after the working tree. With automatic startup the block no longer asks agents to load the skill at session startup; manual startup keeps that instruction. Both skill copies change with it.
+
+After the refresh, check the instructions you wrote yourself:
+
+- Text that refers to the old command lists, such as "rerun the gate's `ruff format` without `--check`", no longer has anything to point at. Name the scripts instead.
+- If you set `agent_instructions.include_fix_commands = false` only to keep the Python block short, remove it. The fix is now one short clause, `--fix`.
+
+If you pin one of these packages, raise the pin to get the shorter block.
 
 ### Moving to `AGENTS.md` as the only instruction file
 

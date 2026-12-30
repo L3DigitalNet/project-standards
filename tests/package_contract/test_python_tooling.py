@@ -116,7 +116,8 @@ def _ruff_gate_targets(root: Path, config: JsonObject) -> list[str]:
         adapter=AdapterKind.WHOLE_FILE,
         target="scripts/check.py",
     )
-    namespace: dict[str, object] = {}
+    # Since 1.20 the script finds the repository root from its own location.
+    namespace: dict[str, object] = {"__file__": "scripts/check.py"}
     exec(compile(script, "check.py", "exec"), namespace)
     commands = cast("tuple[tuple[str, ...], ...]", namespace["COMMANDS"])
     formatting = next(command for command in commands if "ruff" in command and "format" in command)

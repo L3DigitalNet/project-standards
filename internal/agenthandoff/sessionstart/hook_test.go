@@ -230,6 +230,10 @@ func TestOutputIsBoundedOnBothTransports(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimRight(codexOut, "\n"), "</session_context>") {
 		t.Errorf("codex transport lost its closing tag: %q", codexOut)
 	}
+	const lastPointer = "docs/handoff/{bugs,sessions}/"
+	if !strings.Contains(codexOut, lastPointer) {
+		t.Errorf("codex transport lost the document pointers: %q", codexOut)
+	}
 
 	claudeOut, _, _ := r.run(startupEvent, "CLAUDE_PROJECT_DIR="+r.root)
 	if len(claudeOut) > 4096 {
@@ -249,6 +253,32 @@ func TestOutputIsBoundedOnBothTransports(t *testing.T) {
 	}
 	if !strings.HasSuffix(envelope.HookSpecificOutput.AdditionalContext, "</session_context>") {
 		t.Errorf("claude context lost its closing tag")
+	}
+	if !strings.Contains(envelope.HookSpecificOutput.AdditionalContext, lastPointer) {
+		t.Errorf("claude context lost the document pointers")
+	}
+}
+
+func TestPointersNameEveryDocument(t *testing.T) {
+	r := newRepo(t)
+	r.write("docs/handoff/state.md", "state")
+	stdout, _, _ := r.run(startupEvent)
+
+	_, rest, found := strings.Cut(stdout, "\nPointers ")
+	if !found {
+		t.Fatalf("no pointer line in %q", stdout)
+	}
+	line, _, _ := strings.Cut("Pointers "+rest, "\n")
+	if len(line) > 200 {
+		t.Errorf("pointer line is %d bytes, over the 200-byte budget: %q", len(line), line)
+	}
+	for _, name := range []string{
+		"docs/STATUS.md", "docs/TODO.md", "docs/handoff/{", "deployed", "architecture",
+		"conventions", "credentials", "specs-plans", "bugs", "sessions",
+	} {
+		if !strings.Contains(line, name) {
+			t.Errorf("pointer line does not name %s: %q", name, line)
+		}
 	}
 }
 

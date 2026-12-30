@@ -149,6 +149,12 @@ role = "retained"
 id = "agent-handoff"
 version = "1.19"
 digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.20"
+digest = "sha256:9e63f1a0e5c050a43e0861589cd326f6d32fd7c04d2b354d0549f2809b3a1248"
 role = "default"
 
 [[packages]]
@@ -359,6 +365,12 @@ role = "retained"
 id = "markdown-frontmatter"
 version = "1.16"
 digest = "sha256:1666b465031627312bd3e0e28bffb736621f6403b9dd44ee4596c3c5728f1eff"
+role = "retained"
+
+[[packages]]
+id = "markdown-frontmatter"
+version = "1.17"
+digest = "sha256:5e4e67d46d32081e7560780d22f2a2442d5eef20cdeba3f496fae65c81f21aeb"
 role = "default"
 
 [[packages]]
@@ -455,6 +467,12 @@ role = "retained"
 id = "markdown-tooling"
 version = "1.17"
 digest = "sha256:4234b3d40a583ff460a2f37bab37e466ad1d77ff40823afcbb43b1e0da787ea3"
+role = "retained"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.18"
+digest = "sha256:30520b83827ddc0df12ba5de8dc9a4f7500c8b14218cf761e1cb9f42eec35ca5"
 role = "default"
 
 [[packages]]
@@ -665,6 +683,12 @@ role = "retained"
 id = "python-tooling"
 version = "1.19"
 digest = "sha256:0f32019e2f1e922fdb51280768d60a73d7d1531a6a451fdcad37f69954b6bea6"
+role = "retained"
+
+[[packages]]
+id = "python-tooling"
+version = "1.20"
+digest = "sha256:99b3111c2d0f5e17b231aee0814104a0023a12f2a959a1b9e9e3cc22fcde0b2c"
 role = "default"
 
 [[packages]]

@@ -21,12 +21,6 @@ role = "default"
 
 [[packages]]
 id = "agent-handoff"
-version = "1.17"
-digest = "sha256:d70b2ef33c5de487f36fba445b33f7bb51196cb2770cd96cb1eff08d558007e8"
-role = "retained"
-
-[[packages]]
-id = "agent-handoff"
 version = "1.18"
 digest = "sha256:8f2d8c736e4e64baf2ec5901d8fd254cd3fe0e799f29e4aa334e6a090e3135c1"
 role = "retained"
@@ -35,6 +29,12 @@ role = "retained"
 id = "agent-handoff"
 version = "1.19"
 digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
+role = "retained"
+
+[[packages]]
+id = "agent-handoff"
+version = "1.20"
+digest = "sha256:9e63f1a0e5c050a43e0861589cd326f6d32fd7c04d2b354d0549f2809b3a1248"
 role = "default"
 
 [[packages]]
@@ -75,12 +75,6 @@ role = "default"
 
 [[packages]]
 id = "markdown-frontmatter"
-version = "1.14"
-digest = "sha256:530491a10ed1f6bcfafcfcbd80f99206de9e28da66aa81dc38d74f2ec938a144"
-role = "retained"
-
-[[packages]]
-id = "markdown-frontmatter"
 version = "1.15"
 digest = "sha256:a71148b696725c5fc31e0c0e57bf7060dd7e63fcfe9d690bbe95b8047d357edd"
 role = "retained"
@@ -89,13 +83,13 @@ role = "retained"
 id = "markdown-frontmatter"
 version = "1.16"
 digest = "sha256:1666b465031627312bd3e0e28bffb736621f6403b9dd44ee4596c3c5728f1eff"
-role = "default"
+role = "retained"
 
 [[packages]]
-id = "markdown-tooling"
-version = "1.15"
-digest = "sha256:aa3e3ae249cf2720355b1b33c987af11a546be4bf456c9e977903e5f9fe00f03"
-role = "retained"
+id = "markdown-frontmatter"
+version = "1.17"
+digest = "sha256:5e4e67d46d32081e7560780d22f2a2442d5eef20cdeba3f496fae65c81f21aeb"
+role = "default"
 
 [[packages]]
 id = "markdown-tooling"
@@ -107,6 +101,12 @@ role = "retained"
 id = "markdown-tooling"
 version = "1.17"
 digest = "sha256:4234b3d40a583ff460a2f37bab37e466ad1d77ff40823afcbb43b1e0da787ea3"
+role = "retained"
+
+[[packages]]
+id = "markdown-tooling"
+version = "1.18"
+digest = "sha256:30520b83827ddc0df12ba5de8dc9a4f7500c8b14218cf761e1cb9f42eec35ca5"
 role = "default"
 
 [[packages]]
@@ -153,12 +153,6 @@ role = "reference-only"
 
 [[packages]]
 id = "python-tooling"
-version = "1.17"
-digest = "sha256:4c5ec078fd033cf3bf14c16f6fbc5b48e58d24ffe03b026b30b1e76b9b0a0950"
-role = "retained"
-
-[[packages]]
-id = "python-tooling"
 version = "1.18"
 digest = "sha256:3b29467ece58b56839d99c6392a00b5b2d16a7331f95198de07154f1ea083efd"
 role = "retained"
@@ -167,6 +161,12 @@ role = "retained"
 id = "python-tooling"
 version = "1.19"
 digest = "sha256:0f32019e2f1e922fdb51280768d60a73d7d1531a6a451fdcad37f69954b6bea6"
+role = "retained"
+
+[[packages]]
+id = "python-tooling"
+version = "1.20"
+digest = "sha256:99b3111c2d0f5e17b231aee0814104a0023a12f2a959a1b9e9e3cc22fcde0b2c"
 role = "default"
 
 [[packages]]

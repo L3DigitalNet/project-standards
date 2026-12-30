@@ -308,17 +308,3 @@ def test_markdown_tooling_1_16__projection_and_catalog__stay_complete_and_retain
     }
     assert advertised_versions["1.15"] == "retained"
     assert advertised_versions["1.16"] == "retained"
-    assert advertised_versions["1.17"] == "default"
-
-
-def test_markdown_tooling_1_16__mutable_navigation__has_moved_past_this_version() -> None:
-    """Family-level readers resolve the successor; 1.16 is no longer the authority."""
-    for name, expected_link in (
-        ("README.md", "versions/1.17/README.md"),
-        ("adopt.md", "versions/1.17/adopt.md"),
-        ("agent-summary.md", "versions/1.17/agent-summary.md"),
-    ):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert expected_link in content
-        assert "versions/1.15/" not in content
-        assert "versions/1.16/" not in content

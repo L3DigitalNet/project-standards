@@ -6,7 +6,7 @@ description: 'Notable changes to the project-standards repository.'
 doc_type: 'log'
 status: 'active'
 created: '2026-06-02'
-updated: '2026-12-25'
+updated: '2026-12-30'
 reviewed: '2026-07-27'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'mix'
@@ -40,11 +40,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ### Changed
 
 - **Breaking change within 5.x** ([#294](https://github.com/L3DigitalNet/project-standards/issues/294)). Each distribution ships only the newest three versions per package family. Older exact pins stop working. Reconcile on 5.31.0 before upgrading, even with `latest`, because validation and migration can require the version in the lock. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
+- Agent sessions load less text from the standards ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). `Python Tooling 1.20`, `Markdown Tooling 1.18`, `Markdown Frontmatter 1.17`, and `Agent Handoff 1.20` each write an `AGENTS.md` block of at most 500 bytes that says when to act and what to run. Its length no longer depends on the number of roots, globs, or exclusions. The details now come from the check scripts and the packaged skills. See [what the refresh rewrites](UPGRADING.md#what-the-first-release-after-5310-rewrites-on-refresh-shorter-agent-instructions).
+- `Agent Handoff 1.20`: the startup hook lists the handoff documents on one line, and with automatic startup agents are no longer told to load the skill at the start of a session.
+- `Python Tooling 1.20`: the VS Code `fix` task runs the check script's new `--fix` mode.
+
+### Added
+
+- `Markdown Tooling 1.18` installs `.standards/packages/markdown-tooling/check.mjs` while `lint` or `format` is enabled. It runs the enabled Prettier and markdownlint checks over the same files as before. `--fix` applies Prettier only. The script lists matching files it skipped because Git does not track them, and it no longer needs GNU `sed` or `xargs`.
+- `Python Tooling 1.20`: `scripts/check.py --fix` applies the Ruff fixes. With `script_ownership = "consumer-owned"` the package installs its own copy at `.standards/packages/python-tooling/check.py`, and the instruction block names that copy.
 
 ### Fixed
 
 - When only the lock needs refreshing, `reconcile --check` names the files whose records changed. For metadata alone it names `.standards/lock.toml` ([#303](https://github.com/L3DigitalNet/project-standards/issues/303)).
 - On native Windows, installed Python commands print help and version information. Other operations exit with a platform message before writing files ([#305](https://github.com/L3DigitalNet/project-standards/issues/305)).
+- A long `state.md` or commit history could push the list of handoff documents out of the startup context. The list now comes first ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
+- The Python fix commands formatted before they applied lint fixes, so a file could still fail `ruff format --check` afterwards. `--fix` formats last, even when Ruff cannot fix every finding ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
+- The local Markdown check fails when Git cannot list the files. The documented commands exited 0 without checking anything ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
 
 ## [5.31.0] — 2026-12-23
 

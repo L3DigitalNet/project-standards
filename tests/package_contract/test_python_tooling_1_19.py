@@ -626,7 +626,7 @@ def test_python_tooling_1_19__predecessor_tree_and_activation_stay_exact() -> No
         if item["id"] == "python-tooling"
     }
     assert entries["1.18"]["role"] == "retained"
-    assert entries["1.19"]["role"] == "default"
+    assert entries["1.19"]["role"] == "retained"
     # The catalog digest and the family index digest are two independent
     # declarations of one aggregate; a cut that moves only one of them is the
     # drift PC-CATALOG-DIGEST-REPLACED reports at release time.
@@ -696,10 +696,3 @@ def test_python_tooling_1_19__projection_and_index__are_complete() -> None:
     assert versions["1.19"]["payload"] == "versions/1.19/payload.toml"
     assert versions["1.19"]["digest"] == _payload(_V119).integrity.aggregate_digest.value
     assert "python-tooling@1.19" in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")
-
-
-def test_python_tooling_1_19__mutable_navigation__names_the_new_authority() -> None:
-    for name in ("README.md", "adopt.md", "agent-summary.md"):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert f"versions/1.19/{name}" in content
-        assert "versions/1.18/" not in content

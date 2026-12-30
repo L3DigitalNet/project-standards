@@ -148,15 +148,3 @@ def test_agent_handoff_1_12__launcher_and_projection__preserve_package_bytes() -
     for relative, link in projected_links.items():
         assert not link.readlink().is_absolute()
         assert link.resolve(strict=True).read_bytes() == source_files[relative]
-
-
-def test_agent_handoff_1_12__mutable_navigation__names_the_new_authority() -> None:
-    expected_links = {
-        _FAMILY / "README.md": "versions/1.19/README.md",
-        _FAMILY / "adopt.md": "versions/1.19/adopt.md",
-        _FAMILY / "agent-summary.md": "versions/1.19/agent-summary.md",
-    }
-    for path, expected_link in expected_links.items():
-        content = path.read_text(encoding="utf-8")
-        assert expected_link in content
-        assert "versions/1.12/" not in content
