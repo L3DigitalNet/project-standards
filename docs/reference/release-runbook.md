@@ -6,7 +6,7 @@ description: 'Durable procedure for cutting a project-standards release: every s
 doc_type: 'reference'
 status: 'active'
 created: '2026-09-01'
-updated: '2026-09-01'
+updated: '2026-12-30'
 reviewed: '2026-09-01'
 owner: 'Chris Purcell / L3DigitalNet'
 consumer: 'agent'
@@ -44,7 +44,7 @@ Every proof this runbook relies on belongs to exactly one layer. A leg never re-
 | L0 — leg | A single in-flight change, before it lands | Only the checks its own diff can affect; never a full battery |
 | L1 — integrated gate | The final tree, before the release commit | The five standards validators (`validate`, `validate-packages`, `validate-graph`, `render-catalog --check`, `sync-payload-projection --check`), `ruff format --check` / `ruff check` / `basedpyright`, markdownlint / prettier, `make go-check` (including `go-verify-binary`), the `package_contract` pytest suite, the ordinary pytest lane, the compatibility lane, the performance lane, coverage, and the `issue_regressions` ledger tests |
 | L2 — release prep delta re-check | `scripts/release_prep.py`, before and after the version bump | `packages check-release --staged` (run before the bump, classifying the pre-bump findings as expected) and the unstaged `check-release` re-run after; the golden fixture re-render (`make release-golden RELEASE=$RELEASE`) |
-| L3 — hosted Check | GitHub Actions on `main`, after push | The hosted `Check` workflow run |
+| L3 — hosted workflows | GitHub Actions: `Check` on the release commit before tagging, the other workflows on `main` after the push | The hosted `Check` run (R6e) and the hosted workflows on `main` (R12b) |
 | L4 — publication | Tag creation and push | Tag signature verification (`git tag -v`) and the `--verify-tag`/`isLatest`/`isDraft` assertions at release creation |
 | periodic (not per-release) | Scheduled or opportunistic, decoupled from the train | Downloaded-asset byte-verification against the local build; the artifact reproducibility rebuild (`git worktree add` at the tag, rebuild, compare digests) |
 
@@ -65,11 +65,12 @@ A proof that reappears in two layers is a defect in this table, not thoroughness
 | R6c | Fast gate set: `check-release --staged`, validators, markdown, `make go-check`, targeted pytest | L2 / L1 | no |
 | R7 | The release commit, on `main` | — | no (reset available) |
 | R6d | `scripts/verify.sh --full` on the release commit, detached | L1 | no |
+| R6e | Hosted `Check` on the release commit, from a temporary branch; runs alongside R6d | L3 | no (delete the branch) |
 | R8 | Sign `$TAG`; repoint `v$MAJOR`; verify both signatures | L4 | no (local tags deletable) |
 | R9 | Push `main` + tags — **point of no return** | — | **YES** |
 | R10 | `gh release create --verify-tag --latest` | L4 | partially |
 | R11 | Periodic: Go binary reproducibility decision | periodic | no |
-| R12 | `testing` fast-forward from `main`; hosted Check; issue closeout; handoff closeout | L3 (R12b only) | no |
+| R12 | `testing` fast-forward from `main`; hosted workflows; issue closeout; handoff closeout | L3 (R12b only) | no |
 
 Deliberate ordering: **R7 (commit) precedes R6d (the full battery).** The hygiene lane inside `scripts/verify.sh --full` reads `git ls-files` — the Git index — so a battery run before the commit validates a different input than CI will see. Working-tree-only lanes (R6c) are honest earlier, which is why the cheap set still runs before the commit.
 
@@ -244,6 +245,27 @@ If a lane is red: fix it on `main` (a follow-up commit or `git commit --amend` w
 
 ROLLBACK: none (read-only); failures roll back to the owning step.
 
+## R6e — hosted Check on the release commit, before tagging (L3)
+
+Start it as soon as R7 is committed, at the same time as R6d. It takes one to two hours.
+
+```bash
+git push origin main:refs/heads/release-check/$TAG
+gh workflow run check.yml --ref release-check/$TAG
+gh run list --workflow check.yml --branch release-check/$TAG --limit 1
+gh run watch <RUN_ID> --exit-status
+```
+
+The hosted runner differs from the local gate: it has a cold npm cache and builds the wheel with the uv version pinned in `check.yml`. `Check` failed only after publication for both v5.30.0 and v5.32.0, each time on something the local battery could not show.
+
+Run it on the release commit, not on `testing`. Before R4 this repository still has the previous release's lock, so on `testing` the run can stop in the ordinary tests and never reach the compatibility lane.
+
+OBSERVABLE: conclusion `success`, and the run's `headSha` equals `git rev-parse main`. Then delete the branch: `git push origin --delete release-check/$TAG`.
+
+If it is red: fix it as in R6d. An amended release commit needs a new run, so delete the branch and push it again.
+
+ROLLBACK: delete the branch. Nothing is tagged or published yet.
+
 ## R8 — tags (local, still reversible)
 
 ```bash
@@ -256,7 +278,7 @@ git rev-parse $TAG^{commit} v$MAJOR^{commit} main   # all three identical
 
 OBSERVABLE: both `git tag -v` print `GOODSIG`. Both tags resolve to the release commit. Full-version tags are immutable once pushed; only `v$MAJOR` is ever repointed, and only by delete-and-re-push, never `--force`.
 
-**Pre-R9 gate — all must hold:** R6c green · R6d `VERIFY_FULL_EXIT=0` · both tags `GOODSIG` · working tree clean · `check-release` classification matches the pin-site survey with no findings · release notes drafted.
+**Pre-R9 gate — all must hold:** R6c green · R6d `VERIFY_FULL_EXIT=0` · R6e `success` on the release commit · both tags `GOODSIG` · working tree clean · `check-release` classification matches the pin-site survey with no findings · release notes drafted.
 
 ROLLBACK: `git tag -d $TAG && git tag -fs v$MAJOR -m "project-standards v$MAJOR (-> $PREV)" <the v$MAJOR commit recorded at R0>`, then `git reset --hard <PRE_RELEASE_MAIN>`.
 
@@ -326,14 +348,14 @@ OBSERVABLE: "Fast-forward"; `main`, `testing`, and `origin/testing` are identica
 
 ROLLBACK: `git branch -f testing <PRE_RELEASE_TESTING>` (pre-push only).
 
-**R12b — hosted Check on `main`, watched by run ID (L3).**
+**R12b — hosted workflows on `main`, watched by run ID (L3).**
 
 ```bash
 gh run list --branch main --limit 10
 gh run watch <RUN_ID> --exit-status
 ```
 
-Watch by ID: several workflows fire on the same push. The pre-release `PC-RELEASE-LEVEL` finding that is normal on `testing` before the bump must not appear here — the version has advanced.
+Watch by ID: several workflows fire on the same push. The `Check` among them repeats R6e on the same commit, so nothing waits for it. The pre-release `PC-RELEASE-LEVEL` finding that is normal on `testing` before the bump must not appear here — the version has advanced.
 
 ROLLBACK: none. A red is a follow-up fix on `testing`, or a patch release.
 
@@ -350,4 +372,7 @@ Measure the `--full` battery's per-lane cost the same way as [`docs/research/202
 | Release | Statics | Ordinary | Compatibility | Performance | Coverage-report | Total |
 | --- | --- | --- | --- | --- | --- | --- |
 | v5.27.0 | 77s | 3031s | 3178s | 66s | 2s | 6354s (106 min) |
-| v5.29.0 | _fill at cut_ | _fill at cut_ | _fill at cut_ | _fill at cut_ | _fill at cut_ | _fill at cut_ |
+| v5.29.0 | not recorded | 523s | 1037s | not recorded | not recorded | 1743s (29 min) |
+| v5.30.0 | not recorded | not recorded | not recorded | not recorded | not recorded | 1554s (26 min) |
+| v5.31.0 | 99s | 705s | 884s | 86s | not recorded | 1777s (30 min) |
+| v5.32.0 | 111s | 426s | 837s | 56s | 2s | 1432s (24 min) |
