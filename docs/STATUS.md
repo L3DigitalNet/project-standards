@@ -42,18 +42,15 @@
 - Hosted `Check` on the release commit failed at "Audit Node dependencies" (run `49168017320`).
   - Seven advisories in `markdownlint-cli2` transitive dependencies; lint tooling only, not shipped.
   - Later steps were skipped, so the hosted job gave no test evidence.
-- v5.31.0 is the current release from `main` at `c95b507b`. Its full gate and all eight hosted workflows passed. See `docs/handoff/deployed.md`.
-  - The full gate took 29:37, including statics 1:39, ordinary 11:45, compatibility 14:44 and performance 1:26.
-  - It passed 5,934 ordinary, 129 compatibility and five performance tests at 90% coverage. Hosted `Check` run `51449703604` took 1:48, including 1:09 for compatibility.
+- v5.32.0 is the current release from `main` at `44288840`. Its full gate passed; hosted `Check` failed on a test. See `docs/handoff/deployed.md`.
+  - The full gate took 23:52, including statics 1:51, ordinary 7:06, compatibility 13:57 and performance 0:56.
+  - It passed 6,136 ordinary, 137 compatibility and five performance tests at 90% coverage.
+  - Hosted `Check` run `52787170072`: six compatibility rows took empty directories for shipped versions. CI's uv 0.11.6 writes them.
+  - The published wheel is correct. #311 fixes the test on `testing`; hosted `Check` run `52799046159` is green on it.
+  - It ships only the newest three versions per family (#294). Reconcile on 5.31.0 first; see [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
+  - Four new defaults keep each managed `AGENTS.md` block at 500 bytes or less (#309). See `CHANGELOG.md`.
 - `AGENTS.md` is the only instruction file here and in 20 consumers (#304). ADR 0032 defines `instruction_files = "agents-md"` under schema 1.2.
-- All 21 managed consumer primary branches and their active integration branches are current on 5.31.0 defaults. `docmend/dev` and `main` match at `b218848`.
-- The next 5.x release will ship the newest three versions per family across all roles (#294). The candidate ships 31 of 123 versions and keeps all source history.
-  - Reconcile on 5.31.0 first, even with `latest` selectors. See [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
-- `testing` includes the lock-only drift warning fix (#303) and native Windows help and version support (#305). Other Windows CLI operations are refused.
-- The candidate gate at `22bc963e` passed 6,131 ordinary, 137 compatibility and 5 performance tests at 90% coverage, apart from the five failures named below.
-- `testing` shortens what consumer sessions always load (#309, PR #310). Unreleased: agent-handoff 1.20, markdown-frontmatter 1.17, markdown-tooling 1.18, python-tooling 1.20.
-  - Each of their `AGENTS.md` blocks is at most 500 bytes for any configuration, and a test enforces it. Trial files shrank from 8,794 to 4,466 and 20,354 to 5,812 bytes.
-  - Until a release reconcile, five ordinary tests and hosted Frontmatter fail on this repository's older lock. They pass in a reconciled clone.
+- All 21 managed consumers are reconciled to 5.32.0. Two of them have it on `dev`; their `main` waits for the owner.
 - #191 closed after the owner accepted #289 with 38 of 58 target sessions and a changed mix. OQ-004 still leaves whole-file re-reads unresolved.
 - #129 (ADR mechanical guardrails) is the only open issue and needs definition.
 - Deferred work includes total-count evidence for array-shaped list endpoints and `remote-execution#19` (worker deletes excluded paths).
