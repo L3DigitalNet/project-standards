@@ -50,7 +50,7 @@
   - It ships only the newest three versions per family (#294). Reconcile on 5.31.0 first; see [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
   - Four new defaults keep each managed `AGENTS.md` block at 500 bytes or less (#309). See `CHANGELOG.md`.
 - `AGENTS.md` is the only instruction file here and in 20 consumers (#304). ADR 0032 defines `instruction_files = "agents-md"` under schema 1.2.
-- All 21 managed consumers are reconciled to 5.32.0. Two of them have it on `dev`; their `main` waits for the owner.
+- All 21 managed consumers are reconciled to 5.32.0 on their default branch.
 - #191 closed after the owner accepted #289 with 38 of 58 target sessions and a changed mix. OQ-004 still leaves whole-file re-reads unresolved.
 - #129 (ADR mechanical guardrails) is the only open issue and needs definition.
 - Deferred work includes total-count evidence for array-shaped list endpoints and `remote-execution#19` (worker deletes excluded paths).

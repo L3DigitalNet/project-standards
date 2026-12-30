@@ -72,11 +72,6 @@ This document is the user-visible and agent-visible work queue for the repo-loca
 
 - [ ] Owner: review the `mcp==2.2.0` pin move (#295).
 
-- [ ] Fill the v5.30.0 to v5.32.0 rows of the wall-clock table in `docs/reference/release-runbook.md` (needs a PR).
-
-  Owner question for the same PR: dispatch hosted `Check` on `testing` before R9? It alone runs on a cold npm cache and
-  with the pinned uv 0.11.6. It went red only after publication for v5.30.0 and v5.32.0.
-
 - [ ] `README.md` and SPEC-GHW1 (tree comment) say `gh-workflow` has ten subcommands; the binary lists twelve.
   IR-005 names ten; `admission` (1.9) and `land` (1.10) came later. Decide the wording in the spec first.
 
