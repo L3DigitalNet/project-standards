@@ -64,7 +64,9 @@ function trackedFiles(pathspecs, ...skippedModes) {
 	// Decoding replaces a byte that is not UTF-8, which would name a different file.
 	const unreadable = names.find((name) => !isUtf8(name))
 	if (unreadable) {
-		throw new Error(`Git tracks a file whose name is not valid UTF-8: ${unreadable}`)
+		throw new Error(
+			`Git tracks a file whose name is not valid UTF-8: ${unreadable.toString("latin1")}`
+		)
 	}
 	return [...new Set(names.map(String))]
 }

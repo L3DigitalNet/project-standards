@@ -510,7 +510,7 @@ def test_markdown_tooling_1_18__name_that_is_not_utf8__stops_before_any_tool(
 
     assert untracked.returncode == 0
     assert result.returncode == 2
-    assert "not valid UTF-8" in result.stderr
+    assert "not valid UTF-8: \xff.md" in result.stderr
     assert consumer.calls() == []
 
 

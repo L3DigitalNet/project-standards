@@ -106,7 +106,7 @@ id = "check-script-source"
 role = "provider-resource"
 path = "resources/check.mjs"
 media_type = "text/javascript"
-digest = "sha256:ee2a88ede2cd56d661519e256a99337027d874606ecf7ddf58ec6e8a8c0be3af"
+digest = "sha256:617ac3c49fdad66e64d7342541f3dcf3985c55397e7ef4f32cfd1a613015b022"
 
 [[resources]]
 id = "provider-code"
