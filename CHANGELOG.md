@@ -37,6 +37,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Fixed
+
+- The compatibility tests accept the empty directories that uv 0.11.6 leaves in a wheel for retired package versions. Hosted `Check` failed on them for 5.32.0, whose published wheel is correct.
+
 ## [5.32.0] — 2026-12-30
 
 ### Changed

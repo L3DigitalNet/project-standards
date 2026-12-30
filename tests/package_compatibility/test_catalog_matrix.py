@@ -251,7 +251,10 @@ def test_archived_correction_predecessors_converge_but_are_refused_by_shipped_wh
     set_standard_version(repo, standard_id, predecessor)
     lock_path = repo / ".standards/lock.toml"
     lock_before = lock_path.read_bytes()
-    assert not (distribution.package_root / "payloads" / standard_id / predecessor).exists()
+    # uv 0.11.6 still writes an empty directory entry for an excluded version;
+    # newer uv omits it. Only files would mean the retired payload shipped.
+    retired = distribution.package_root / "payloads" / standard_id / predecessor
+    assert not [path for path in retired.rglob("*") if path.is_file()]
     with pytest.raises(ControlPlaneError, match="exact package version is not consumer-advertised"):
         build_planner_request(repo, distribution, frozenset())
     assert lock_path.read_bytes() == lock_before
