@@ -47,7 +47,7 @@
   - It passed 5,934 ordinary, 129 compatibility and five performance tests at 90% coverage. Hosted `Check` run `51449703604` took 1:48, including 1:09 for compatibility.
 - `AGENTS.md` is the only instruction file here and in 20 consumers (#304). ADR 0032 defines `instruction_files = "agents-md"` under schema 1.2.
 - All 21 managed consumer primary branches and their active integration branches are current on 5.31.0 defaults. `docmend/dev` and `main` match at `b218848`.
-- The next 5.x release will ship the newest three versions per family across all roles (#294). The candidate ships 31 of 119 versions and keeps all source history.
+- The next 5.x release will ship the newest three versions per family across all roles (#294). The candidate ships 31 of 123 versions and keeps all source history.
   - Reconcile on 5.31.0 first, even with `latest` selectors. See [the upgrade guide](../UPGRADING.md#prepare-for-the-three-version-cutoff).
 - `testing` includes the lock-only drift warning fix (#303) and native Windows help and version support (#305). Other Windows CLI operations are refused.
 - The candidate gate at `22bc963e` passed 6,131 ordinary, 137 compatibility and 5 performance tests at 90% coverage, apart from the five failures named below.
