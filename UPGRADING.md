@@ -30,14 +30,14 @@ The v5 tool keeps a warned fallback for a repository that still has only `.proje
 
 - Upgrade on a branch with a clean, reviewed working tree.
 - Use Python 3.14 or newer.
-- Install or invoke the exact v5 release you intend to pin. For 5.31.0:
+- Install or invoke the exact v5 release you intend to pin. For 5.32.0:
 
   ```bash
-  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.31.0"
+  uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.32.0"
   project-standards --version || project-standards --version
   ```
 
-  Confirm that the command reports `project-standards 5.31.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
+  Confirm that the command reports `project-standards 5.32.0` before continuing. The first `--version` probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real.
 
 - Preserve `.project-standards.yml`, recognized package locks, and managed artifacts until migration apply succeeds.
 - Review the current package-specific [adoption guide](standards/README.md) for option and output changes.
@@ -258,12 +258,12 @@ Refresh preserves available exact pins, package options, accepted-major tracks, 
 
 ### Prepare for the three-version cutoff
 
-The first 5.x release after 5.31.0 will ship at most the three newest versions of each package family. Reconcile on 5.31.0 before upgrading, even when every selector says `latest`. The lock records the last applied version. Read-only commands need that version to verify the lock, and a configuration migration may need its payload. For example, an upgrade from Python Tooling 1.11 needs the 1.11 payload that 5.31.0 still ships. Managed consumers must do this for every configured package, including disabled packages.
+From 5.32.0, each release ships at most the three newest versions of each package family. Reconcile on 5.31.0 before upgrading, even when every selector says `latest`. The lock records the last applied version. Read-only commands need that version to verify the lock, and a configuration migration may need its payload. For example, an upgrade from Python Tooling 1.11 needs the 1.11 payload that 5.31.0 still ships. Managed consumers must do this for every configured package, including disabled packages.
 
 1. Start from a clean branch. Install the exact 5.31.0 CLI using the command in [Before you start](#before-you-start). Review the package selectors in `.standards/config.toml` and any accepted non-default major tracks in `.standards/lock.toml`.
 2. If the lock records a non-default track, use the [documented package-major transition](docs/adr/adr-0024-catalog-scoped-package-version-channels.md#candidate-exit-and-transition) to return to the default major. A `latest` selector alone keeps following an accepted non-default track. Then set older pins to `version = "latest"` in `.standards/config.toml`. Exact pins to the current default can stay in place, but you must advance them before they expire.
 3. Run `project-standards reconcile` and review the selected versions and managed changes. Run `project-standards reconcile --apply`, then `project-standards reconcile --check` and `project-standards validate`. Verify that enabled packages resolve to the current default versions. Commit the configuration, lock, and reconciled outputs together.
-4. Upgrade the tool and workflow refs together when the new release is available. A reusable workflow on the moving `@v5` tag can pick up the cutoff before your local CLI does. Preview reconciliation with the new CLI before applying the catalog refresh.
+4. Upgrade the tool and workflow refs together. A reusable workflow on the moving `@v5` tag can pick up the cutoff before your local CLI does. Preview reconciliation with the new CLI before applying the catalog refresh.
 
 If you need to delay the upgrade, [take ownership of each managed caller](meta/versioning.md#consuming-repositories) with your current tool before the cutoff.
 
@@ -423,7 +423,7 @@ Neither cut adds an option, and there is nothing to decide.
 
 Both add support for the opt-in setting described next.
 
-### What the first release after 5.31.0 rewrites on refresh: shorter agent instructions
+### What the 5.32.0 defaults rewrite on refresh: shorter agent instructions
 
 Four package cuts reduce the text that every agent session loads ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). None adds a required option. Refreshing rewrites the `python-tooling`, `markdown-tooling`, `markdown-frontmatter`, and `agent-handoff` blocks in `AGENTS.md`, and in `CLAUDE.md` where you use it. Each block is now at most 500 bytes.
 

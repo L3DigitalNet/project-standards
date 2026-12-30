@@ -37,10 +37,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.32.0] — 2026-12-30
+
 ### Changed
 
 - **Breaking change within 5.x** ([#294](https://github.com/L3DigitalNet/project-standards/issues/294)). Each distribution ships only the newest three versions per package family. Older exact pins stop working. Reconcile on 5.31.0 before upgrading, even with `latest`, because validation and migration can require the version in the lock. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
-- Agent sessions load less text from the standards ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). `Python Tooling 1.20`, `Markdown Tooling 1.18`, `Markdown Frontmatter 1.17`, and `Agent Handoff 1.20` each write an `AGENTS.md` block of at most 500 bytes that says when to act and what to run. Its length no longer depends on the number of roots, globs, or exclusions. The details now come from the check scripts and the packaged skills. See [what the refresh rewrites](UPGRADING.md#what-the-first-release-after-5310-rewrites-on-refresh-shorter-agent-instructions).
+- Agent sessions load less text from the standards ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). `Python Tooling 1.20`, `Markdown Tooling 1.18`, `Markdown Frontmatter 1.17`, and `Agent Handoff 1.20` each write an `AGENTS.md` block of at most 500 bytes that says when to act and what to run. Its length no longer depends on the number of roots, globs, or exclusions. The details now come from the check scripts and the packaged skills. See [what the refresh rewrites](UPGRADING.md#what-the-5320-defaults-rewrite-on-refresh-shorter-agent-instructions).
 - `Agent Handoff 1.20`: the startup hook lists the handoff documents on one line, and with automatic startup agents are no longer told to load the skill at the start of a session.
 - `Python Tooling 1.20`: the VS Code `fix` task runs the check script's new `--fix` mode.
 

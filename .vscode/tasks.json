@@ -11,7 +11,7 @@
 		{
 			"label": "fix",
 			"type": "shell",
-			"command": "uv run ruff format src tests && uv run ruff check src tests --fix",
+			"command": "uv run python scripts/check.py --fix",
 			"problemMatcher": []
 		},
 		{

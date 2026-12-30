@@ -159,14 +159,14 @@ The "standard for standards" — the V2 family/payload/catalog contract every pa
 
 The Python CLI supports Linux and macOS. On native Windows, each installed command provides `--help` and `--version`. Other invocations exit with a platform error before changing any files.
 
-Project Standards 5.31.0 requires Python 3.14 or newer. Install the exact release from its immutable Git tag, then verify the installed command before changing a repository:
+Project Standards 5.32.0 requires Python 3.14 or newer. Install the exact release from its immutable Git tag, then verify the installed command before changing a repository:
 
 ```bash
-uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.31.0"
+uv tool install --force "git+https://github.com/L3DigitalNet/project-standards@v5.32.0"
 project-standards --version || project-standards --version
 ```
 
-The version command must report `project-standards 5.31.0`. The first probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real. The Git tag is the supported install path; GitHub release assets are convenience copies for browsing, not a supported install source, and carry no rebuild or byte-verify guarantee on every release (see the [release runbook](docs/reference/release-runbook.md) for the periodic checks that do cover them). V5 consumers use one catalog/config/lock plane. Initialization is neutral and enables no package:
+The version command must report `project-standards 5.32.0`. The first probe immediately after a forced install can fail transiently while the freshly installed environment finishes import wiring; retry once before treating a failure as real. The Git tag is the supported install path; GitHub release assets are convenience copies for browsing, not a supported install source, and carry no rebuild or byte-verify guarantee on every release (see the [release runbook](docs/reference/release-runbook.md) for the periodic checks that do cover them). V5 consumers use one catalog/config/lock plane. Initialization is neutral and enables no package:
 
 ```bash
 project-standards init --catalog 5
@@ -177,7 +177,7 @@ project-standards reconcile --apply
 
 Commit `.standards/config.toml`, `.standards/catalog.toml`, `.standards/lock.toml`, and reconciled outputs together. The package selector chooses an immutable payload; package options such as `contract_version` remain independent. Each versioned adoption guide defines the package-specific options, outputs, migration, verification, and troubleshooting.
 
-The first 5.x release after 5.31.0 will ship only the newest three package versions per family. Reconcile every consumer on 5.31.0 before upgrading, even if all selectors already use `latest`. An old lock can still require a retired package. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
+From 5.32.0, each release ships only the newest three package versions per family. Reconcile every consumer on 5.31.0 before upgrading, even if all selectors already use `latest`. An old lock can still require a retired package. See [Prepare for the three-version cutoff](UPGRADING.md#prepare-for-the-three-version-cutoff).
 
 To restore one missing or changed, exclusively managed whole file, preview the exact lock-backed restore before applying it:
 
@@ -265,7 +265,7 @@ For private standards repos called by private consumers, enable cross-repository
 ```yaml
 repos:
   - repo: https://github.com/L3DigitalNet/project-standards
-    rev: v5.31.0 # pre-commit requires an immutable rev — use a full release tag, not a moving major
+    rev: v5.32.0 # pre-commit requires an immutable rev — use a full release tag, not a moving major
     hooks:
       - id: format-frontmatter-check
       - id: validate-id-check
@@ -301,7 +301,7 @@ npm ci                                                       # Prettier and mark
 uv run project-standards standards sync-payload-projection --root . --check --json # must pass before the build
 uv build --clear --wheel --out-dir build/release-wheel
 rm -rf -- build/wheel-runtime
-uv run python -m zipfile -e build/release-wheel/project_standards-5.31.0-py3-none-any.whl build/wheel-runtime
+uv run python -m zipfile -e build/release-wheel/project_standards-5.32.0-py3-none-any.whl build/wheel-runtime
 scripts/wheel-runtime-stamp.sh write         # records what the extraction was built from
 ```
 

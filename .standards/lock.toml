@@ -1,8 +1,8 @@
 [project_standards]
 schema_version = "1.1"
 catalog = "5"
-release = "5.31.0"
-catalog_digest = "sha256:575e2b7c49527028ad39a888ced850f614f8e32df8eb89dcdf57f6747ef49520"
+release = "5.32.0"
+catalog_digest = "sha256:7d667aa18537494b0ef70af000dc4fa16b2343027afd1542dfd983330030321e"
 config_digest = "sha256:9b123fece412c44d26ae93aa8db411d05438b20834c06f8c08a9f915c2201248"
 
 [standards.adr]
@@ -14,9 +14,9 @@ effective_config_digest = "sha256:9738d53d42ac9c6ac8ed6afa8bd6ae817100080d9dadaf
 
 [standards.agent-handoff]
 requested = "latest"
-resolved = "1.19"
+resolved = "1.20"
 selection = "stable"
-payload_digest = "sha256:137dbffb11b17e499de517e803ba74070b32a89fc8d8e9f7094b2139dc9cdd95"
+payload_digest = "sha256:9e63f1a0e5c050a43e0861589cd326f6d32fd7c04d2b354d0549f2809b3a1248"
 effective_config_digest = "sha256:7d8ffcf355d1948151d6988e6b8cb809fcbeae2cc28cd3cd0bcd665563eef80f"
 
 [standards.cli-documentation]
@@ -35,16 +35,16 @@ effective_config_digest = "sha256:9f9aa8ac337ff6ed46875d9b35a0324d8a317a3df9ff94
 
 [standards.markdown-frontmatter]
 requested = "latest"
-resolved = "1.16"
+resolved = "1.17"
 selection = "stable"
-payload_digest = "sha256:1666b465031627312bd3e0e28bffb736621f6403b9dd44ee4596c3c5728f1eff"
+payload_digest = "sha256:5e4e67d46d32081e7560780d22f2a2442d5eef20cdeba3f496fae65c81f21aeb"
 effective_config_digest = "sha256:fb8966e18d64e368739d965f931f7c96c3ecaf1746ff0c8672f47a71069069e9"
 
 [standards.markdown-tooling]
 requested = "latest"
-resolved = "1.17"
+resolved = "1.18"
 selection = "stable"
-payload_digest = "sha256:4234b3d40a583ff460a2f37bab37e466ad1d77ff40823afcbb43b1e0da787ea3"
+payload_digest = "sha256:30520b83827ddc0df12ba5de8dc9a4f7500c8b14218cf761e1cb9f42eec35ca5"
 effective_config_digest = "sha256:77cdbd8932664794893134d2498c9522edcd89f44fe71475a6e4247776424f8d"
 
 [standards.project-spec]
@@ -63,9 +63,9 @@ effective_config_digest = "sha256:4dd5c7f0cc128f85163e3b3ed6e508dcd3926171a8031a
 
 [standards.python-tooling]
 requested = "latest"
-resolved = "1.19"
+resolved = "1.20"
 selection = "stable"
-payload_digest = "sha256:0f32019e2f1e922fdb51280768d60a73d7d1531a6a451fdcad37f69954b6bea6"
+payload_digest = "sha256:99b3111c2d0f5e17b231aee0814104a0023a12f2a959a1b9e9e3cc22fcde0b2c"
 effective_config_digest = "sha256:0813d9b629efb76f09c27d139028d2ac30c1ac9e6a16fff2dd49e67be86083b8"
 
 [[artifacts]]
@@ -73,11 +73,11 @@ path = ".agents/hooks/agent-handoff/session-start"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:288a6621a16cf96ccd73fe1b48130a3cb8949c54a1c17534c157cbc740f446b2"
-content_digest = "sha256:288a6621a16cf96ccd73fe1b48130a3cb8949c54a1c17534c157cbc740f446b2"
+semantic_digest = "sha256:3fdcb4ec022edc1818c8025befa72bfcabf9eec5bc5fd11a0bd679dc3e63ab80"
+content_digest = "sha256:3fdcb4ec022edc1818c8025befa72bfcabf9eec5bc5fd11a0bd679dc3e63ab80"
 mode = "0755"
 created_container = true
 
@@ -86,11 +86,11 @@ path = ".agents/skills/agent-handoff/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
-content_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
+semantic_digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
+content_digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
 created_container = false
 
 [[artifacts]]
@@ -98,7 +98,7 @@ path = ".agents/skills/agent-handoff/agents/openai.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:1b78fb94b81aad4df0bbf149a6d4c47b887fbe31e19818723bde5579ec33413c"
@@ -219,11 +219,11 @@ path = ".agents/skills/markdown-frontmatter/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
-content_digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
+semantic_digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
+content_digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
 created_container = false
 
 [[artifacts]]
@@ -231,7 +231,7 @@ path = ".agents/skills/markdown-frontmatter/agents/openai.yaml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:d63c2c63683e78fa9adb10e7004fe9315b18a069240c4457e39cdc167951716c"
@@ -243,7 +243,7 @@ path = ".agents/skills/markdown-frontmatter/scripts/new-doc-id"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:abec9fc9e78390949320dc0b0a9e63d2d6a9959990068782ec6d60596fcf14b5"
@@ -280,7 +280,7 @@ path = ".claude/settings.json"
 adapter = "jsonc"
 scope = "keyed-set:/hooks/SessionStart#matcher=startup|resume|clear|compact"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:86c0a62eb0efcfc7dd62b639b088f79629886f867c567a6e2eaf18b9062ff736"
@@ -292,11 +292,11 @@ path = ".claude/skills/agent-handoff/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
-content_digest = "sha256:82336b73771c0d21b47c45476d6372ec8991c6e707c6cab97a9bdae96ed316b1"
+semantic_digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
+content_digest = "sha256:e393dce01ab7a994763a3781676d0559ab77b8d4a5de7e10ec306cf21545b25f"
 created_container = false
 
 [[artifacts]]
@@ -401,11 +401,11 @@ path = ".claude/skills/markdown-frontmatter/SKILL.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
-content_digest = "sha256:02a0694b10d950b3b4596aae97dc60dd87b53632343f48dc9f3094c6fbac9fec"
+semantic_digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
+content_digest = "sha256:bef666cc848f77dbe7844e531688a4375230179c81b982e7ca72ea25566a6114"
 created_container = false
 
 [[artifacts]]
@@ -413,7 +413,7 @@ path = ".claude/skills/markdown-frontmatter/scripts/new-doc-id"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:abec9fc9e78390949320dc0b0a9e63d2d6a9959990068782ec6d60596fcf14b5"
@@ -438,7 +438,7 @@ path = ".codex/config.toml"
 adapter = "toml"
 scope = "keyed-set:/hooks/SessionStart#matcher=startup|resume|clear|compact"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b730710515d57f945b9541a89d2ee3c2482a37b4f1781c09fa6b9763ce6bef05"
@@ -451,7 +451,7 @@ adapter = "editorconfig"
 scope = "property:$global#root"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/root"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee"
@@ -464,7 +464,7 @@ adapter = "editorconfig"
 scope = "property:*#charset"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-charset"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:d98383a6cb0943d0f3b771d8bf29de73aac12e12bdcea69140c3cdc493f55b30"
@@ -477,7 +477,7 @@ adapter = "editorconfig"
 scope = "property:*#end_of_line"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-end-of-line"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:c8b65fc15ea0c7911e3abe010ae974bab6d9db25ee4a6a7b4e6adc430f37985b"
@@ -490,7 +490,7 @@ adapter = "editorconfig"
 scope = "property:*#indent_size"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-indent-size"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:cc11310c456c3690d5a74c23aa31cc25b4e74cdae146c71e54ad9dbc1d109fde"
@@ -503,7 +503,7 @@ adapter = "editorconfig"
 scope = "property:*#indent_style"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-indent-style"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:6845cfa533c61a5eafa685e996c9ea37d2c6443cacedb28c3eed0156fcdbc488"
@@ -516,7 +516,7 @@ adapter = "editorconfig"
 scope = "property:*#insert_final_newline"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-final-newline"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee"
@@ -529,7 +529,7 @@ adapter = "editorconfig"
 scope = "property:*#trim_trailing_whitespace"
 owners = ["markdown-tooling", "python-tooling"]
 shared_identity = "editorconfig/global-trailing-whitespace"
-versions = { markdown-tooling = "1.17", python-tooling = "1.19" }
+versions = { markdown-tooling = "1.18", python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee"
@@ -541,7 +541,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.md#indent_size"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:cc11310c456c3690d5a74c23aa31cc25b4e74cdae146c71e54ad9dbc1d109fde"
@@ -553,7 +553,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.md#indent_style"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:85bd93ed6b151e5258fb73c81c18d745d1a1b1c418eed9b32f6bba00a75a326a"
@@ -565,7 +565,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.md#trim_trailing_whitespace"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869"
@@ -577,7 +577,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.py#indent_size"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:2bf175f9655e7bb7357b9f0a7c6051465a5ae701104ffe741b98e852c0e4d460"
@@ -589,7 +589,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.py#indent_style"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:85bd93ed6b151e5258fb73c81c18d745d1a1b1c418eed9b32f6bba00a75a326a"
@@ -601,7 +601,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.toml#indent_size"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:2bf175f9655e7bb7357b9f0a7c6051465a5ae701104ffe741b98e852c0e4d460"
@@ -613,7 +613,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.toml#indent_style"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:85bd93ed6b151e5258fb73c81c18d745d1a1b1c418eed9b32f6bba00a75a326a"
@@ -625,7 +625,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.{yml,yaml}#indent_size"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:cc11310c456c3690d5a74c23aa31cc25b4e74cdae146c71e54ad9dbc1d109fde"
@@ -637,7 +637,7 @@ path = ".editorconfig"
 adapter = "editorconfig"
 scope = "property:*.{yml,yaml}#indent_style"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:85bd93ed6b151e5258fb73c81c18d745d1a1b1c418eed9b32f6bba00a75a326a"
@@ -649,7 +649,7 @@ path = ".github/workflows/format.yml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:fae77b8cd8dcaf002c94c516ddc4f3685b72acfc20a21a0e4e1930a3353c1ba1"
@@ -661,7 +661,7 @@ path = ".github/workflows/lint-markdown.yml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:9e6c37a1d268faa4a2d7310aa1462b86feebfd9acecbb9f731430df8af36ce6a"
@@ -673,7 +673,7 @@ path = ".github/workflows/validate-markdown-frontmatter.yml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:9380a06bde688204777f22db99c0bf547615e9db32f47cb12331766efaf0ff31"
@@ -697,7 +697,7 @@ path = ".github/workflows/validate-standards.yml"
 adapter = "yaml"
 scope = "key:/jobs/frontmatter"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:c55492c4b5051f64989307a2b0d73054adc31cf533fa0785c5e83a22d34fe5a7"
@@ -710,7 +710,7 @@ adapter = "yaml"
 scope = "key:/name"
 owners = ["markdown-frontmatter"]
 shared_identity = "github-workflow/validate-standards-name"
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:5a736be1ee4a3bcf1f3e0b23b0fec3236f10f0c5b44348e262a810f92f9b4049"
@@ -723,7 +723,7 @@ adapter = "yaml"
 scope = "key:/on"
 owners = ["markdown-frontmatter"]
 shared_identity = "github-workflow/validate-standards-triggers"
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:b42fe6c9ee28a0e9efdd70c9506fa49cd94d21d7343b0d3a580ca518ba0f72df"
@@ -735,7 +735,7 @@ path = ".github/workflows/validate-standards.yml"
 adapter = "yaml"
 scope = "key:/permissions"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:d8d6aceb1abc41990618a503082c3badcca8897feee0976f222af5b74e30bec2"
@@ -747,7 +747,7 @@ path = ".markdownlint.json"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:c6a0217de8adbab6e24038f98577de8fa2f90062b873cc97b6bd2c09f89dba2b"
@@ -759,7 +759,7 @@ path = ".prettierrc.json"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:aa5c52bc44dc778a8842fc0bf5619f1f72f168d9dde297083fbbb0c372467b6b"
@@ -771,7 +771,7 @@ path = ".python-version"
 adapter = "whole-file"
 scope = "$file"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a876e0b10411037a012498b9fe18d9bc1df32ed8b722a13564dc944ddcfd9135"
@@ -783,7 +783,7 @@ path = ".standards/packages/agent-handoff/policy.toml"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "managed"
 semantic_digest = "sha256:ca67fa9232375073d9dec834af6053057f31069ca83054e61948d2738a6e3e92"
@@ -807,12 +807,24 @@ path = ".standards/packages/markdown-frontmatter/agent-summary.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:469f468f7533eb25547be8f0dcb659f2dd86bd2980a5adc15f118c71a41df6a5"
-content_digest = "sha256:469f468f7533eb25547be8f0dcb659f2dd86bd2980a5adc15f118c71a41df6a5"
+semantic_digest = "sha256:dda9c217d060623c2ad1fa0fce9743e26e618a1e90fd09f62ec3dd0e7941bd05"
+content_digest = "sha256:dda9c217d060623c2ad1fa0fce9743e26e618a1e90fd09f62ec3dd0e7941bd05"
 created_container = false
+
+[[artifacts]]
+path = ".standards/packages/markdown-tooling/check.mjs"
+adapter = "whole-file"
+scope = "$file"
+owners = ["markdown-tooling"]
+versions = { markdown-tooling = "1.18" }
+provenance = "provider"
+policy = "managed"
+semantic_digest = "sha256:0485d77014c2285145118e2a172d748f4c109ba390842f84387c2336d3a2d0a3"
+content_digest = "sha256:0485d77014c2285145118e2a172d748f4c109ba390842f84387c2336d3a2d0a3"
+created_container = true
 
 [[artifacts]]
 path = ".standards/packages/project-toolbox/workflows/drift-detection.md"
@@ -844,7 +856,7 @@ adapter = "jsonc"
 scope = "set:/recommendations#value=DavidAnson.vscode-markdownlint"
 owners = ["markdown-tooling"]
 shared_identity = "vscode-extension/davidanson-vscode-markdownlint"
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:78643a2bac04eb88085f6b65b053bda6607ecc70f2ea57175f03e95f6818ba68"
@@ -856,7 +868,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=charliermarsh.ruff"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:26aa9300e53b8ad76104b957913a31f265ad0d68457f50990eeb418c5b8abcf9"
@@ -868,7 +880,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=detachhead.basedpyright"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:d74ce569828a4901afe81bfeae8db4b934eb140cf8f647fb3f7478e3e66cc98f"
@@ -880,7 +892,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=editorconfig.editorconfig"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:2958cf4436185c867cb841b536da88d4ba531608b45eb9a0228bb185980cfd49"
@@ -893,7 +905,7 @@ adapter = "jsonc"
 scope = "set:/recommendations#value=esbenp.prettier-vscode"
 owners = ["markdown-tooling"]
 shared_identity = "vscode-extension/esbenp-prettier-vscode"
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a217903a7c1559e838e695fde2214c4626b0e0eaf83f65ad84afbe7f25a2379a"
@@ -905,7 +917,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=github.vscode-github-actions"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:24a9f4a729004ef1149afedf6d8f79f860ac6bd5274333b691500bf9ba9c8009"
@@ -917,7 +929,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=ms-python.python"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:5716cd59c10c4299dba311790d7896a6b73a4692743b39f81e69e4fe803b217d"
@@ -929,7 +941,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=redhat.vscode-yaml"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:1d0b063d17a552ab6585adfa6109ffa4777d8ff0e4cbc0b7512131014cd9fb97"
@@ -941,7 +953,7 @@ path = ".vscode/extensions.json"
 adapter = "jsonc"
 scope = "set:/recommendations#value=tamasfe.even-better-toml"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:ca5edff0e5ff7953f95c49eb09d7a7debae822e66f8e92eb2e5f71f889e0a363"
@@ -953,7 +965,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[json]/editor.defaultFormatter"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a217903a7c1559e838e695fde2214c4626b0e0eaf83f65ad84afbe7f25a2379a"
@@ -965,7 +977,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[jsonc]/editor.defaultFormatter"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a217903a7c1559e838e695fde2214c4626b0e0eaf83f65ad84afbe7f25a2379a"
@@ -977,7 +989,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[markdown]/editor.defaultFormatter"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a217903a7c1559e838e695fde2214c4626b0e0eaf83f65ad84afbe7f25a2379a"
@@ -989,7 +1001,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[markdown]/editor.formatOnSave"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1001,7 +1013,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[python]/editor.codeActionsOnSave"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:92f8ef99544180499fdd0bd5f4b1a63f47db1786d0b13ffde701c9d31d497c41"
@@ -1013,7 +1025,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[python]/editor.defaultFormatter"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:26aa9300e53b8ad76104b957913a31f265ad0d68457f50990eeb418c5b8abcf9"
@@ -1025,7 +1037,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[python]/editor.formatOnSave"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1037,7 +1049,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/[yaml]/editor.defaultFormatter"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a217903a7c1559e838e695fde2214c4626b0e0eaf83f65ad84afbe7f25a2379a"
@@ -1049,7 +1061,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/basedpyright.analysis.typeCheckingMode"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:eff4de313d407ce043152fe4e47b90c07a40fd69e060faef88306b653c2df7ca"
@@ -1061,7 +1073,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/files.exclude/**~1.coverage"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1073,7 +1085,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/files.exclude/**~1.pytest_cache"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1085,7 +1097,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/files.exclude/**~1.ruff_cache"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1097,7 +1109,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/files.exclude/**~1__pycache__"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1109,7 +1121,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/python.analysis.typeCheckingMode"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:9f3becba6e4b1583b3e19441dde4d59622537d9bd54a94d22262785e485384d0"
@@ -1121,7 +1133,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/python.defaultInterpreterPath"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:2d3d3f05ddcf0042b10e3d624e66f10ea8327c7bc0fde7b7e4be3bc72bc32f1c"
@@ -1133,7 +1145,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/python.testing.pytestArgs"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:af7f0b2bd342822f2fa8e6a9fda610570f911f30d3108379ea4184c0866727c3"
@@ -1145,7 +1157,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/python.testing.pytestEnabled"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1157,7 +1169,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/python.testing.unittestEnabled"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
@@ -1169,7 +1181,7 @@ path = ".vscode/settings.json"
 adapter = "jsonc"
 scope = "key:/ruff.nativeServer"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:990c23868b965814b117cf9a6c4dfe45452eadc2171e1f981865ebfc84f10724"
@@ -1181,7 +1193,7 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "key:/version"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:0175d86befbe75525f132794baff42abbf4e2a659aa20f2baec341740a9573e7"
@@ -1193,7 +1205,7 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "keyed-set:/tasks#label=audit"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:3266291539b0148eece97d6671b6a038ddd8dff48b3af0e4afb8156ce7564e5d"
@@ -1205,7 +1217,7 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "keyed-set:/tasks#label=check"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:582a5d41beb9fdfaeb2db722f7285a0307264e40a6a70c92b1d67c7f917a6896"
@@ -1217,11 +1229,11 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "keyed-set:/tasks#label=fix"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:8b237daf26b4009f0d98f9a11c1098f5107ec53a36e9632f4497f1b31d93ef6c"
-content_digest = "sha256:88ac6d90840ec72c6209eed0b4803d7d79e760e91d2f2e2aa0f67b711ecb4ecf"
+semantic_digest = "sha256:3afec5fdd96ef7a40ce7788b43969b4a4a200de6f7f23fa69cd8c460aa5ad5b9"
+content_digest = "sha256:d954d91a1b7e998ac95e4d24eb9e4654b1641aa59a4437fd6142eef9e2767b80"
 created_container = false
 
 [[artifacts]]
@@ -1229,7 +1241,7 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "keyed-set:/tasks#label=test"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:a48b5a69752a6cb4753bcbae1dd4fdea332c16e7e788f901455ddfe05cb48d20"
@@ -1241,7 +1253,7 @@ path = ".vscode/tasks.json"
 adapter = "jsonc"
 scope = "keyed-set:/tasks#label=typecheck"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:5775bd9b3e14be9f5607456d450b83e679c0cded9c86678bb0b108af38b99cc0"
@@ -1253,11 +1265,11 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:agent-handoff"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:632f927e3f1b4e9b02ab5d86cfbd4d802fe8079db8bfd77f42a63a92fbdb095d"
-content_digest = "sha256:632f927e3f1b4e9b02ab5d86cfbd4d802fe8079db8bfd77f42a63a92fbdb095d"
+semantic_digest = "sha256:7aee81b5c009ee887e022546de6520c283492cbf15faa1655cbfb8fb9b95feb6"
+content_digest = "sha256:7aee81b5c009ee887e022546de6520c283492cbf15faa1655cbfb8fb9b95feb6"
 created_container = false
 
 [[artifacts]]
@@ -1277,11 +1289,11 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:markdown-frontmatter"
 owners = ["markdown-frontmatter"]
-versions = { markdown-frontmatter = "1.16" }
+versions = { markdown-frontmatter = "1.17" }
 provenance = "source"
 policy = "managed"
-semantic_digest = "sha256:637a1168f3b6f1d736cdc4d586fed8e816f7c7169635138b11d0cb97a3cc1817"
-content_digest = "sha256:637a1168f3b6f1d736cdc4d586fed8e816f7c7169635138b11d0cb97a3cc1817"
+semantic_digest = "sha256:e87ddaa3ff5fba68214a39cae31427c41c379424c371d81ab776cd626b8ef2e7"
+content_digest = "sha256:e87ddaa3ff5fba68214a39cae31427c41c379424c371d81ab776cd626b8ef2e7"
 created_container = false
 
 [[artifacts]]
@@ -1289,11 +1301,11 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:markdown-tooling"
 owners = ["markdown-tooling"]
-versions = { markdown-tooling = "1.17" }
+versions = { markdown-tooling = "1.18" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:bd2b17e57734c0e20dd243da6ca957b036c9bbfbd8fa0f2354b5281212409f6e"
-content_digest = "sha256:bd2b17e57734c0e20dd243da6ca957b036c9bbfbd8fa0f2354b5281212409f6e"
+semantic_digest = "sha256:b9ec3aa13f90091fcd0615c0915ed8c7e227fdb7c73c1d3e5ead3a67bf998490"
+content_digest = "sha256:b9ec3aa13f90091fcd0615c0915ed8c7e227fdb7c73c1d3e5ead3a67bf998490"
 created_container = false
 
 [[artifacts]]
@@ -1301,11 +1313,11 @@ path = "AGENTS.md"
 adapter = "markdown-block"
 scope = "block:python-tooling"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:3556ffe1baba8ac731678fdbf5b83e883fc958d8d1c5d35a765330a5af30f9e8"
-content_digest = "sha256:3556ffe1baba8ac731678fdbf5b83e883fc958d8d1c5d35a765330a5af30f9e8"
+semantic_digest = "sha256:8e5163d8ec856e732139606c3ff719d9efa046c1b2484426fafab9f736873a92"
+content_digest = "sha256:8e5163d8ec856e732139606c3ff719d9efa046c1b2484426fafab9f736873a92"
 created_container = false
 
 [[artifacts]]
@@ -1313,7 +1325,7 @@ path = "docs/STATUS.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:9fdf203c0676749cb86cc125891c4a2370fd763d6b7524e8a7fc9b822c2dfc2b"
@@ -1325,7 +1337,7 @@ path = "docs/TODO.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:6c48a00a7f5d9a067b4a2afa6dd935b80188088ac5fb8be11a4e5c04ff0a9ea3"
@@ -1349,7 +1361,7 @@ path = "docs/handoff/architecture.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:7171be6b164ff146eeea45a290e1fac14325e6749bc1e58b46fea1ae01f84865"
@@ -1361,7 +1373,7 @@ path = "docs/handoff/bugs/.gitkeep"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
@@ -1373,7 +1385,7 @@ path = "docs/handoff/conventions.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:623e17e93a9a05f3f20aec0cda2e14264973b67653dbd08bd859d94630877494"
@@ -1385,7 +1397,7 @@ path = "docs/handoff/credentials.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:c74a663b902d14e5a28686ff9cbb9a22853f5bc0834de4b18e05415e467f29e8"
@@ -1397,7 +1409,7 @@ path = "docs/handoff/deployed.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:aca21ef703073ed26866875c197c5d7529ae5e5d711f57f5f6618ac329b488cc"
@@ -1409,7 +1421,7 @@ path = "docs/handoff/sessions/.gitkeep"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
@@ -1421,7 +1433,7 @@ path = "docs/handoff/specs-plans.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:bc9bd77c76a636b627df3b51e1921ea3f47527abe133b551eb347a2725bb9405"
@@ -1433,7 +1445,7 @@ path = "docs/handoff/state.md"
 adapter = "whole-file"
 scope = "$file"
 owners = ["agent-handoff"]
-versions = { agent-handoff = "1.19" }
+versions = { agent-handoff = "1.20" }
 provenance = "source"
 policy = "create-only"
 semantic_digest = "sha256:a509f70983a3f770632fd79c513dba072355188a5d90ddcb7f35dbf02cc9cd69"
@@ -1457,7 +1469,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/dependency-groups/dev"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:fbb151376cca1bc5b9daa93b45247089cc50da186ba2f38da63751c468db5b21"
@@ -1469,7 +1481,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/extraPaths"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:8a5ddc82a12b33bd1f871e54d98212e1e63dc8150e183c40b0c2d6086f41cd8c"
@@ -1481,7 +1493,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/failOnWarnings"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1493,7 +1505,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/include"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:87640c19e0e551ec9d755a833b649b1f2753b049d9848f5e86c3b900aad15f0f"
@@ -1505,7 +1517,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/pythonPlatform"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:663175a9c461a96d6f0252fc22dbb8ed4951e7a6fc0e31546823bcc69d6021d1"
@@ -1517,7 +1529,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/pythonVersion"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:4abcdd30bedbd46f74e90fe4981097181da5ea847e8fcde4d5585034dadbd885"
@@ -1529,7 +1541,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/basedpyright/typeCheckingMode"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:eff4de313d407ce043152fe4e47b90c07a40fd69e060faef88306b653c2df7ca"
@@ -1541,7 +1553,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/pytest/ini_options/addopts"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:3cc10869984e83cd949eb464774ad190fee5b38cf003859d4d200088a7b2cd1b"
@@ -1553,7 +1565,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/pytest/ini_options/markers"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:2a3cc44733b5980e4904ea26e95121a0d1fffc2984e05650f5ad18e805dca864"
@@ -1565,7 +1577,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/pytest/ini_options/minversion"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:ed6cca0a64012053f167c68379c763281ad76b98b00398321fcc47a0f4f93c02"
@@ -1577,7 +1589,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/pytest/ini_options/testpaths"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:af7f0b2bd342822f2fa8e6a9fda610570f911f30d3108379ea4184c0866727c3"
@@ -1589,7 +1601,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/extend-exclude"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:6d8077513f6f05a81363d34c946e94d7bd4fd8c583b3e39b5425ec01e67711a4"
@@ -1601,7 +1613,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/extend-include"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
@@ -1613,7 +1625,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/line-length"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306"
@@ -1625,7 +1637,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/lint/extend-ignore"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
@@ -1637,7 +1649,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/lint/extend-select"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
@@ -1649,7 +1661,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/lint/ignore"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:017f844c6f4c30718855ce6d53f531e9b9aa29fcbd7a3b9095b71f6da7419728"
@@ -1661,7 +1673,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/lint/select"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:25db6ae90a21e5fe2b4bdceff1e39550282754b0896ba6d9b4450bccff39d577"
@@ -1673,7 +1685,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/src"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:87640c19e0e551ec9d755a833b649b1f2753b049d9848f5e86c3b900aad15f0f"
@@ -1685,7 +1697,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "key:/tool/ruff/target-version"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:13f2b5af591a160a65e8d5ab9ebb28ecfbd15ebf874da81e398bd1b6e7b9f264"
@@ -1697,7 +1709,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "table:/build-system"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b65306e9e151efcedfa97bee0cd9bc041c97743c7b5892d08293738ec749c01a"
@@ -1709,7 +1721,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "table:/tool/coverage/report"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:b07e4a26bc410cc5ea3ff8c7b84bb83eb3342795e18dd233552d2b5d22cd7695"
@@ -1721,7 +1733,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "table:/tool/coverage/run"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:6fc5718b0801bc98b8bafcf3b5f16914f9934194008ab2e4fd26f7ce9e9adfc9"
@@ -1733,7 +1745,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "table:/tool/ruff/format"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:ceb37f0aa9ccf991fc3bf4eb6901953925bf4cf46e2366d2cf9e69257b26b9e0"
@@ -1745,7 +1757,7 @@ path = "pyproject.toml"
 adapter = "toml"
 scope = "table:/tool/ruff/lint/per-file-ignores"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
 semantic_digest = "sha256:aa004a2fd53d4960634405b8e283a43e32b0f5d720ee1367dbed4aa6b80ab83e"
@@ -1757,9 +1769,9 @@ path = "scripts/check.py"
 adapter = "whole-file"
 scope = "$file"
 owners = ["python-tooling"]
-versions = { python-tooling = "1.19" }
+versions = { python-tooling = "1.20" }
 provenance = "provider"
 policy = "managed"
-semantic_digest = "sha256:9f6f3486a9c0b632a53cc7e553837350807c1709eafa4e394e07a94b1665168b"
-content_digest = "sha256:9f6f3486a9c0b632a53cc7e553837350807c1709eafa4e394e07a94b1665168b"
+semantic_digest = "sha256:c68a5ced0a51213060b5b7d760b72ed6f7628bf9a34e60f96a3cd7e0d0a1eccf"
+content_digest = "sha256:c68a5ced0a51213060b5b7d760b72ed6f7628bf9a34e60f96a3cd7e0d0a1eccf"
 created_container = false
