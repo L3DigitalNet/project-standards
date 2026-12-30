@@ -1,23 +1,23 @@
 # Markdown Tooling Standard
 
-This is the Catalog 5 family landing page for the active consumer package `markdown-tooling@1.17`. The immutable versioned payload, not this mutable landing page, defines the selected standard.
+This is the Catalog 5 family landing page for the active consumer package `markdown-tooling@1.18`. The immutable versioned payload, not this mutable landing page, defines the selected standard.
 
 ## Current authority
 
-- [Markdown Tooling 1.17 standard](versions/1.17/README.md) — normative Prettier, markdownlint, EditorConfig, and workflow contract
-- [Markdown Tooling 1.17 adoption guide](versions/1.17/adopt.md) — exact options, managed outputs, migration, and verification
+- [Markdown Tooling 1.18 standard](versions/1.18/README.md) — normative Prettier, markdownlint, EditorConfig, and workflow contract
+- [Markdown Tooling 1.18 adoption guide](versions/1.18/adopt.md) — exact options, managed outputs, migration, and verification
 - [Current family adoption guide](adopt.md) — concise enable/reconcile workflow
-- [Markdown Tooling 1.17 agent summary](versions/1.17/agent-summary.md) — compact authority and completion rules
+- [Markdown Tooling 1.18 agent summary](versions/1.18/agent-summary.md) — compact authority and completion rules
 - [Family index](standard.toml) — indexed payload and digest
 
 ## Use this standard when
 
-Use Markdown Tooling to make Prettier the sole physical formatter for Markdown and supported JSON, JSONC, and YAML while markdownlint owns Markdown structure and diagnostics. Package 1.17 manages its two configs and lint/format workflows and composes only declared units in shared EditorConfig, VS Code, and agent-instruction containers.
+Use Markdown Tooling to make Prettier the sole physical formatter for Markdown and supported JSON, JSONC, and YAML while markdownlint owns Markdown structure and diagnostics. Package 1.18 manages its two configs, a local check script, and the lint/format workflows, and composes only declared units in shared EditorConfig, VS Code, and agent-instruction containers. The script holds the selected globs and exclusions, so the instruction block stays one short paragraph whatever they are ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
 
 ## Adopt
 
 ```bash
-project-standards standards enable markdown-tooling --version 1.17
+project-standards standards enable markdown-tooling --version 1.18
 project-standards reconcile
 project-standards reconcile --apply
 ```

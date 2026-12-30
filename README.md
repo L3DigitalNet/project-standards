@@ -70,13 +70,13 @@ The standards this repository defines. Each lives in a family under [`standards/
 
 A small, portable, **tool-neutral** set of YAML frontmatter fields for project documentation, giving every Markdown document consistent metadata for discovery, validation, and LLM/human workflows. It is deliberately **not** an Obsidian, Hugo, Jekyll, Quarto, or Pandoc schema — publishing-tool metadata goes under a `publish` namespace, never at the top level.
 
-- **Standard:** [`standards/markdown-frontmatter/versions/1.16/README.md`](standards/markdown-frontmatter/versions/1.16/README.md)
-- **Structure:** [`structure.md`](standards/markdown-frontmatter/versions/1.16/structure.md) · **Field values:** [`field-values.md`](standards/markdown-frontmatter/versions/1.16/field-values.md)
-- **Schema:** [`schemas/markdown-frontmatter.schema.json`](standards/markdown-frontmatter/versions/1.16/schemas/markdown-frontmatter.schema.json) (JSON Schema Draft 2020-12)
-- **Skill:** [`skills/markdown-frontmatter/`](standards/markdown-frontmatter/versions/1.16/skills/markdown-frontmatter/) — installed repo-local as byte-identical copies at `.agents/skills/markdown-frontmatter` for Codex CLI and `.claude/skills/markdown-frontmatter` for Claude Code.
-- **Templates:** [`templates/`](standards/markdown-frontmatter/versions/1.16/templates/) · **Examples:** [`examples/`](standards/markdown-frontmatter/versions/1.16/examples/) · **Adopt:** [`adopt.md`](standards/markdown-frontmatter/versions/1.16/adopt.md)
+- **Standard:** [`standards/markdown-frontmatter/versions/1.17/README.md`](standards/markdown-frontmatter/versions/1.17/README.md)
+- **Structure:** [`structure.md`](standards/markdown-frontmatter/versions/1.17/structure.md) · **Field values:** [`field-values.md`](standards/markdown-frontmatter/versions/1.17/field-values.md)
+- **Schema:** [`schemas/markdown-frontmatter.schema.json`](standards/markdown-frontmatter/versions/1.17/schemas/markdown-frontmatter.schema.json) (JSON Schema Draft 2020-12)
+- **Skill:** [`skills/markdown-frontmatter/`](standards/markdown-frontmatter/versions/1.17/skills/markdown-frontmatter/) — installed repo-local as byte-identical copies at `.agents/skills/markdown-frontmatter` for Codex CLI and `.claude/skills/markdown-frontmatter` for Claude Code.
+- **Templates:** [`templates/`](standards/markdown-frontmatter/versions/1.17/templates/) · **Examples:** [`examples/`](standards/markdown-frontmatter/versions/1.17/examples/) · **Adopt:** [`adopt.md`](standards/markdown-frontmatter/versions/1.17/adopt.md)
 
-The standard defines **eleven required fields** plus a recommended optional set. Copy a ready-made block from [`templates/`](standards/markdown-frontmatter/versions/1.16/templates/) (`frontmatter-minimal.yml` or `frontmatter-standard.yml`); the [structure guide](standards/markdown-frontmatter/versions/1.16/structure.md) gives the hard field and controlled-value contract, and the [field-values guide](standards/markdown-frontmatter/versions/1.16/field-values.md) explains ownership, lifecycle, tags, aliases, relationships, and repo-local extensions.
+The standard defines **eleven required fields** plus a recommended optional set. Copy a ready-made block from [`templates/`](standards/markdown-frontmatter/versions/1.17/templates/) (`frontmatter-minimal.yml` or `frontmatter-standard.yml`); the [structure guide](standards/markdown-frontmatter/versions/1.17/structure.md) gives the hard field and controlled-value contract, and the [field-values guide](standards/markdown-frontmatter/versions/1.17/field-values.md) explains ownership, lifecycle, tags, aliases, relationships, and repo-local extensions.
 
 ### ADR Standard
 
@@ -94,15 +94,15 @@ ADRs use `doc_type: adr` with kebab IDs like `adr-0001-repo-name-short-title` �
 
 The standard Python stack for agent-authored projects: `uv` + `uv_build`, `src/` layout, Ruff, basedpyright (strict), pytest + coverage (branch), pip-audit, a one-command verification gate, CI, and bounded VS Code / agent-instruction contributions. The V5 package composes these surfaces through the unified executor and preserves explicit repository toolchain intent during migration. Package 1.14 includes scoped `ruff.extend_per_file_ignores` and adds the closed `vscode.task_prefix` choice for unprefixed or `"python: "` task labels. Package 1.15 adds `runner_labels` for the managed `Check` workflow's `runs-on` and `ruff.enforce_line_length` to make the declared line length a gate.
 
-- **Standard:** [`standards/python-tooling/versions/1.19/README.md`](standards/python-tooling/versions/1.19/README.md)
-- **Adopt:** [`adopt.md`](standards/python-tooling/versions/1.19/adopt.md)
+- **Standard:** [`standards/python-tooling/versions/1.20/README.md`](standards/python-tooling/versions/1.20/README.md)
+- **Adopt:** [`adopt.md`](standards/python-tooling/versions/1.20/adopt.md)
 
 ### Markdown Tooling Standard
 
-The recommended linting/formatting tools and settings for Markdown and the structured-text files Prettier handles (`json`/`jsonc`/`yaml`): **markdownlint** for Markdown structure, **Prettier** for formatting, and **EditorConfig** as the floor. The V5 package manages the two configs plus `lint-markdown.yml` and `format.yml` caller/self-hosted workflows while composing only declared units in shared EditorConfig, VS Code, and instruction containers.
+The recommended linting/formatting tools and settings for Markdown and the structured-text files Prettier handles (`json`/`jsonc`/`yaml`): **markdownlint** for Markdown structure, **Prettier** for formatting, and **EditorConfig** as the floor. The V5 package manages the two configs, a local check script, and the `lint-markdown.yml` and `format.yml` caller/self-hosted workflows while composing only declared units in shared EditorConfig, VS Code, and instruction containers.
 
-- **Standard:** [`standards/markdown-tooling/versions/1.17/README.md`](standards/markdown-tooling/versions/1.17/README.md)
-- **Adopt:** [`adopt.md`](standards/markdown-tooling/versions/1.17/adopt.md)
+- **Standard:** [`standards/markdown-tooling/versions/1.18/README.md`](standards/markdown-tooling/versions/1.18/README.md)
+- **Adopt:** [`adopt.md`](standards/markdown-tooling/versions/1.18/adopt.md)
 
 ### Project Specification Standard
 
@@ -122,9 +122,9 @@ User-facing CLI usage documentation — help text, the canonical usage reference
 
 Repository-local project knowledge and bounded session continuity for coding agents. Agent Handoff creates consumer-owned status, task, and lifetime-routed knowledge under `docs/`; installs a repo-local `agent-handoff` skill; optionally registers one shared SessionStart hook for Claude Code and Codex; and validates layout, drift, provenance, document budgets, and credential references without owning workstation-global state.
 
-- **Standard:** [`standards/agent-handoff/versions/1.19/README.md`](standards/agent-handoff/versions/1.19/README.md)
-- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.19/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
-- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.19/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.19/resources/legacy-migration.md)
+- **Standard:** [`standards/agent-handoff/versions/1.20/README.md`](standards/agent-handoff/versions/1.20/README.md)
+- **Skill:** [`skills/agent-handoff/`](standards/agent-handoff/versions/1.20/skills/agent-handoff/) — installed repo-local at `.agents/skills/agent-handoff/` and `.claude/skills/agent-handoff/`.
+- **Adopt:** [`adopt.md`](standards/agent-handoff/versions/1.20/adopt.md) · **Migration:** [`resources/legacy-migration.md`](standards/agent-handoff/versions/1.20/resources/legacy-migration.md)
 
 ### GitHub Workflow Standard
 
@@ -194,13 +194,13 @@ The path must be one exact repo-relative, non-glob path with exclusive whole-fil
 
 | Package | Current payload | Adoption guide |
 | --- | --- | --- |
-| Markdown Frontmatter | `1.16` | [`standards/markdown-frontmatter/versions/1.16/adopt.md`](standards/markdown-frontmatter/versions/1.16/adopt.md) |
+| Markdown Frontmatter | `1.17` | [`standards/markdown-frontmatter/versions/1.17/adopt.md`](standards/markdown-frontmatter/versions/1.17/adopt.md) |
 | ADR | `1.6` | [`standards/adr/versions/1.6/adopt.md`](standards/adr/versions/1.6/adopt.md) |
-| Python Tooling | `1.19` | [`standards/python-tooling/versions/1.19/adopt.md`](standards/python-tooling/versions/1.19/adopt.md) |
-| Markdown Tooling | `1.17` | [`standards/markdown-tooling/versions/1.17/adopt.md`](standards/markdown-tooling/versions/1.17/adopt.md) |
+| Python Tooling | `1.20` | [`standards/python-tooling/versions/1.20/adopt.md`](standards/python-tooling/versions/1.20/adopt.md) |
+| Markdown Tooling | `1.18` | [`standards/markdown-tooling/versions/1.18/adopt.md`](standards/markdown-tooling/versions/1.18/adopt.md) |
 | Project Specification | `1.12` | [`standards/project-spec/versions/1.12/adopt.md`](standards/project-spec/versions/1.12/adopt.md) |
 | CLI Documentation | `1.7` | [`standards/cli-documentation/versions/1.7/adopt.md`](standards/cli-documentation/versions/1.7/adopt.md) |
-| Agent Handoff | `1.19` | [`standards/agent-handoff/versions/1.19/adopt.md`](standards/agent-handoff/versions/1.19/adopt.md) |
+| Agent Handoff | `1.20` | [`standards/agent-handoff/versions/1.20/adopt.md`](standards/agent-handoff/versions/1.20/adopt.md) |
 | GitHub Workflow | `1.12` | [`standards/github-workflow/versions/1.12/adopt.md`](standards/github-workflow/versions/1.12/adopt.md) |
 | Project Toolbox | `1.1` | [`standards/project-toolbox/versions/1.1/adopt.md`](standards/project-toolbox/versions/1.1/adopt.md) |
 

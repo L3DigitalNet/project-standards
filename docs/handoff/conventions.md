@@ -31,6 +31,8 @@ LLM-targeted pattern library for this repo. Check this file before adding a pers
 | 23 | Plan-authoring writes need a Prettier pass and completed plans retire via harvest | Writing or retiring a plan file |
 | 24 | `main` is a publication branch, enforced by a tracked commit hook | Committing here, or changing hook installation |
 | 25 | Every commit on a governed branch declares its admission class | Committing on `testing` or `main` |
+| 26 | New payload binaries are stripped; published bytes are not | Cutting a payload that ships a Go binary |
+| 27 | Managed instruction blocks have a fixed length and a byte budget | Adding or changing a managed `AGENTS.md` block |
 
 ## 1. Dogfood the standards
 
@@ -521,3 +523,19 @@ add new payload-tree test coverage there rather than re-deriving file enumeratio
 **Sources:** #228 (levers 2–4 recorded there as "not now"); agent-handoff 1.17 cut, 2026-09-01.
 
 **Related:** 18, 20.
+
+## 27. Managed instruction blocks have a fixed length and a byte budget
+
+**Applies when:** adding or changing a block that a package writes into `AGENTS.md` or `CLAUDE.md`.
+
+**Rule:** the block says when to act and what to run, and nothing else. Its length must not depend on a consumer list such as roots, globs, exclusions, or ignored vulnerabilities. Declare its budget in `_BLOCK_BUDGETS` in `tests/package_contract/test_managed_block_budget.py`; the test finds blocks from the catalog and fails when one has no budget.
+
+Put the details where they load on demand: in the output of the command the block names, or in a skill that the block names with the moment to use it.
+
+**Why:** every session pays for the block, whether or not it uses the package. Two blocks that listed configuration grew to 5,680 and 14,160 bytes in consumer repositories.
+
+**Gotcha:** a Codex session does not see skill descriptions by default, so a block that relies on a skill has to name it.
+
+**Sources:** [#309](https://github.com/L3DigitalNet/project-standards/issues/309).
+
+**Related:** 12, 18.
