@@ -344,7 +344,7 @@ def test_markdown_frontmatter_1_16__predecessor_tree__stays_exact() -> None:
 def test_markdown_frontmatter_1_16__catalog_roles__moved_with_the_cut() -> None:
     entries = _catalog_entries()
 
-    assert entries[_VERSION]["role"] == "default"
+    assert entries[_VERSION]["role"] == "retained"
     assert entries[_PREDECESSOR]["role"] == "retained"
     # The catalog digest and the family index digest are two independent
     # declarations of one payload aggregate; a cut that moves only one of them

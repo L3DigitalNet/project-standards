@@ -367,7 +367,3 @@ def test_markdown_tooling_1_15__projection_and_catalog__stay_complete_and_select
     assert advertised_versions["1.14"] == "retained"
     assert advertised_versions["1.15"] == "retained"
     assert advertised_versions["1.16"] == "retained"
-    assert advertised_versions["1.17"] == "default"
-    assert (
-        "| [`markdown-tooling`](markdown-tooling/README.md) | active | 1.17 | default | consumer |"
-    ) in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")

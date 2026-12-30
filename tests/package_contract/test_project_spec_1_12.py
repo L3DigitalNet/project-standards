@@ -413,7 +413,7 @@ def test_project_spec_1_12__records_what_the_cut_changed() -> None:
     # The freeze is only usable with both halves of the procedure: advancing the refs
     # together (a lone `uses:` bump installs a mismatched CLI), and the minimum version
     # that has `workflow_ownership` at all — retained 1.1 and 1.2 reject the option.
-    assert "advancing every pinned ref together" in consuming
+    assert "Advance all three together" in consuming
     assert "Project Specification 1.3" in consuming
     assert "advance the two together" in adopt
     assert "available from package 1.3" in adopt

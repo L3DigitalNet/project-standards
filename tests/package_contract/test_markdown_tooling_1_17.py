@@ -646,7 +646,7 @@ def test_markdown_tooling_1_17__workflow_script__runs_the_selected_release_over_
     assert not marker.exists()
 
 
-def test_markdown_tooling_1_17__projection_and_catalog__stay_complete_and_default() -> None:
+def test_markdown_tooling_1_17__projection_and_catalog__stay_complete_and_retained() -> None:
     source_files = {
         path.relative_to(_SUCCESSOR).as_posix(): path.read_bytes()
         for path in payload_tree(_SUCCESSOR)
@@ -669,24 +669,12 @@ def test_markdown_tooling_1_17__projection_and_catalog__stay_complete_and_defaul
         if package["id"] == "markdown-tooling"
     }
     assert advertised["1.16"]["role"] == "retained"
-    assert advertised["1.17"]["role"] == "default"
+    assert advertised["1.17"]["role"] == "retained"
     family = {
         entry.version.value: entry.digest.value
         for entry in load_family_manifest(_FAMILY / "standard.toml").versions
     }
     assert advertised["1.17"]["digest"] == family["1.17"]
     assert (
-        "| [`markdown-tooling`](markdown-tooling/README.md) | active | 1.17 | default | consumer |"
+        "| [`markdown-tooling`](markdown-tooling/README.md) | active | 1.17 | retained | consumer |"
     ) in (_ROOT / "standards/catalog.md").read_text(encoding="utf-8")
-
-
-def test_markdown_tooling_1_17__mutable_navigation__names_the_new_authority() -> None:
-    """Family-level readers must resolve the same current payload as the index."""
-    for name, expected_link in (
-        ("README.md", "versions/1.17/README.md"),
-        ("adopt.md", "versions/1.17/adopt.md"),
-        ("agent-summary.md", "versions/1.17/agent-summary.md"),
-    ):
-        content = (_FAMILY / name).read_text(encoding="utf-8")
-        assert expected_link in content
-        assert "versions/1.16/" not in content

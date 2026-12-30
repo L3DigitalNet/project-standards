@@ -153,9 +153,6 @@ def test_agent_handoff_1_18__identity__is_complete_and_current() -> None:
     }
     assert roles[_PREDECESSOR_VERSION] == "retained"
     assert roles[_VERSION] == "retained"
-    assert "| [`agent-handoff`](agent-handoff/README.md) | active | 1.19 | default |" in (
-        _ROOT / "standards/catalog.md"
-    ).read_text(encoding="utf-8")
 
 
 def test_agent_handoff_1_18__schemas__carry_no_predecessor_version_reference() -> None:
