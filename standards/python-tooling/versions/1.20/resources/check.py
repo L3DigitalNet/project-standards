@@ -1,5 +1,6 @@
 """Run the selected Python verification gate and stop at the first failure."""
 
+import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -86,20 +87,23 @@ FIX_COMMANDS: tuple[tuple[str, ...], ...] = (
 
 def run_command(command: Sequence[str]) -> int:
     """Run one command from the repository root and preserve its exit code."""
-    print(f"\n$ {' '.join(command)}", flush=True)
+    print(f"\n$ {shlex.join(command)}", flush=True)
     return subprocess.run(command, check=False, cwd=ROOT).returncode
 
 
 def fix() -> int:
-    """Apply every Ruff fix, then report the first failure.
+    """Apply every Ruff fix, then report the worst failure.
 
     Both commands always run: findings Ruff cannot fix make the first one
-    fail, and the files it did change still need formatting.
+    exit 1, and the files it did change still need formatting. Any other
+    failure means a command did not finish, so it outranks findings.
     """
     return_codes = [run_command(command) for command in FIX_COMMANDS]
-    failure = next((code for code in return_codes if code), 0)
-    if failure:
+    failure = max(return_codes, key=abs)
+    if failure == 1:
         print("\nRuff could not fix everything. Fix the rest by hand.")
+    elif failure:
+        print("\nRuff did not finish. Read its error above.")
     print("\nThe gate has not run. Run this script again without --fix.")
     return failure
 

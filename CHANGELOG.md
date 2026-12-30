@@ -46,13 +46,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ### Added
 
-- `Markdown Tooling 1.18` installs `.standards/packages/markdown-tooling/check.mjs`, which runs the enabled Prettier and markdownlint checks over the same files as before. `--fix` applies Prettier only. The script lists matching files it skipped because Git does not track them, and it no longer needs GNU `sed` or `xargs`.
+- `Markdown Tooling 1.18` installs `.standards/packages/markdown-tooling/check.mjs` while `lint` or `format` is enabled. It runs the enabled Prettier and markdownlint checks over the same files as before. `--fix` applies Prettier only. The script lists matching files it skipped because Git does not track them, and it no longer needs GNU `sed` or `xargs`.
 - `Python Tooling 1.20`: `scripts/check.py --fix` applies the Ruff fixes. With `script_ownership = "consumer-owned"` the package installs its own copy at `.standards/packages/python-tooling/check.py`, and the instruction block names that copy.
 
 ### Fixed
 
 - When only the lock needs refreshing, `reconcile --check` names the files whose records changed. For metadata alone it names `.standards/lock.toml` ([#303](https://github.com/L3DigitalNet/project-standards/issues/303)).
 - On native Windows, installed Python commands print help and version information. Other operations exit with a platform message before writing files ([#305](https://github.com/L3DigitalNet/project-standards/issues/305)).
+- A long `state.md` or commit history could push the list of handoff documents out of the startup context. The list now comes first ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
 - The Python fix commands formatted before they applied lint fixes, so a file could still fail `ruff format --check` afterwards. `--fix` formats last, even when Ruff cannot fix every finding ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
 - The local Markdown check fails when Git cannot list the files. The documented commands exited 0 without checking anything ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)).
 

@@ -35,12 +35,18 @@ from project_standards.package_contract.payload import (
 
 _ROOT = Path(__file__).resolve().parents[2]
 
+
+def _markers(standard_id: str) -> tuple[str, str]:
+    marker = f"project-standards:{standard_id} -->"
+    return f"<!-- BEGIN {marker}\n", f"<!-- END {marker}"
+
+
 # Bytes from the BEGIN marker through the END marker. The GitHub Workflow routing table is
 # loaded on purpose, because most delegated workers change GitHub state without opening the
-# skill. Its body limit is 2,400 bytes (NFR-003); the rest of its budget is the wrapper.
+# skill. Its limit is 2,400 bytes for the lines between the markers.
 _BLOCK_BUDGETS = {
     "agent-handoff": 500,
-    "github-workflow": 2400 + 200,
+    "github-workflow": 2400 + len("".join(_markers("github-workflow"))),
     "markdown-frontmatter": 500,
     "markdown-tooling": 500,
     "python-tooling": 500,
@@ -164,9 +170,8 @@ def _measure(standard_id: str, target: str, options: JsonObject) -> int:
         )
         assert result.content is not None
         content = result.content
-    end = f"<!-- END project-standards:{standard_id} -->".encode()
-    start = content.index(f"<!-- BEGIN project-standards:{standard_id} -->".encode())
-    return content.index(end) + len(end) - start
+    begin, end = (marker.encode() for marker in _markers(standard_id))
+    return content.index(end) + len(end) - content.index(begin)
 
 
 def _list_options(schema: Mapping[str, object], prefix: tuple[str, ...] = ()) -> Iterator[str]:

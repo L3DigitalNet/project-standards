@@ -71,14 +71,14 @@ id = "check-script-source"
 role = "provider-resource"
 path = "resources/check.py"
 media_type = "text/x-python"
-digest = "sha256:55e7405193122664544fb0d48d6f287b0fcbce185ff39c5c96a1708e21628ba7"
+digest = "sha256:0ecf515b8f3ea9fd0b0c67ebbdcb1a6d5bece72f8862f9420302f27c2f050ab6"
 
 [[resources]]
 id = "provider-code"
 role = "provider-resource"
 path = "providers/python_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:102b7695619c917832b064ae39d792c34664009da77aa31e3a57de3ae66b5aa2"
+digest = "sha256:6966adebd6043508ede3c69ee7e6fd409498500299a8781c4e889481d0de3c07"
 
 [[resources]]
 id = "config-transform-input"

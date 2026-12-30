@@ -173,13 +173,14 @@ def test_agent_handoff_1_20__hook__names_every_document_on_one_short_line(tmp_pa
     before = _injected(tmp_path, _PREDECESSOR_DIR)
     after = _injected(tmp_path, _payload_dir())
 
-    head, _, tail = after.partition("\nPointers (read only as needed): ")
-    line = "Pointers (read only as needed): " + tail.split("\n", 1)[0]
+    line = next(line for line in after.splitlines() if line.startswith("Pointers "))
     assert len(line.encode()) <= 200
     assert _expand(line) == set(_DOCUMENTS)
     assert all(document in before for document in _DOCUMENTS)
-    # Everything before the list, state included, is what 1.19 injected.
-    assert head == before.partition("\nPointers (read only as needed):\n")[0]
+    # The rest, state included, is what 1.19 injected.
+    listed = before.partition("\nPointers (read only as needed):\n")
+    ending = "</session_context>"
+    assert after.replace(f"{line}\n\n", "") == f"{listed[0]}{ending}{listed[2].split(ending)[1]}"
 
 
 def test_agent_handoff_1_20__block__asks_for_the_skill_at_startup_only_in_manual_mode() -> None:

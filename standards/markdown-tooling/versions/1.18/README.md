@@ -83,14 +83,18 @@ Keep the pair immediately outside the exceptional region and name only the neces
 markdownlint autofix is not part of normal verification. Use it only as a bounded recovery operation with a clean starting diff:
 
 ```bash
-test -z "$(git status --porcelain)" && git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs --fix
-git diff --check
-git diff -- .
-node .standards/packages/markdown-tooling/check.mjs --fix
-node .standards/packages/markdown-tooling/check.mjs
+git status --porcelain
 ```
 
-Review the resulting diff before accepting it. The two script runs after the diff are mandatory follow-up checks; restore or correct any unintended text change before proceeding.
+Continue only if that prints nothing. The next command selects the package's default scope. If you set `markdown_globs`, `lint_generated_exclusions`, or an exclusion that applies to `lint`, change its pathspecs to match first; otherwise the fix can rewrite files your configuration excludes.
+
+```bash
+git ls-files -z -- ':(glob)**/*.md' ':(glob,exclude).pytest_cache/**' ':(glob,exclude).ruff_cache/**' ':(glob,exclude).venv/**' ':(glob,exclude)node_modules/**' | sed -z 's|^|:|' | xargs -0 -r npx markdownlint-cli2 --no-globs --fix
+git diff --check
+git diff -- .
+```
+
+Review the diff, and restore or correct any unintended text change. Then run the managed script, which is a mandatory follow-up: with `--fix` first if `format` is enabled, and without it in every case.
 
 ## Managed package surface
 

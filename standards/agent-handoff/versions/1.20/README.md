@@ -90,7 +90,7 @@ Facts move out of eager state when they are completed, no longer active, or have
 
 The control plane owns one bounded unit per selected harness. Unselected hooks, instructions, and harness entries are absent; changing profiles removes only previously locked units and preserves unrelated surrounding configuration.
 
-With automatic startup the instruction block does not ask agents to load the skill at session startup, because the hook has already injected the state the skill would read. It tells an agent to read `docs/handoff/state.md` only when a session starts without that context, for example because Codex has not been told to trust the hook. The hook names the other handoff documents on one line of at most 200 bytes.
+With automatic startup the instruction block does not ask agents to load the skill at session startup, because the hook has already injected the state the skill would read. It tells an agent to read `docs/handoff/state.md` only when a session starts without that context, for example because Codex has not been told to trust the hook. The hook names the other handoff documents on one line of at most 200 bytes, ahead of the state, so a truncated context still has it.
 
 Automatic profiles require the selected harness's normal project trust and hook review. Agent Handoff documents that prerequisite but never changes user or global trust state. The launcher is a compiled executable, so reviewing it means auditing the committed bytes against the reproducible build this package publishes rather than reading a script; `session-start --version` reports the package version that produced an installed launcher.
 
@@ -155,7 +155,7 @@ See [`adopt.md`](adopt.md) for installation and maintenance. Use [`resources/leg
 
 ### What 1.20 changed
 
-1.20 loads less text at the start of each session ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). The hook lists the handoff documents on one line instead of ten. With automatic startup the instruction block no longer asks agents to load the skill at session startup, and the skill's description matches. Validation compares the installed block with the text for the selected `startup` value, so a block left from the other mode is reported as `AH-INSTRUCTIONS-INVALID`. Manual startup keeps its instruction. No option, policy value, template, or artifact target changes.
+1.20 loads less text at the start of each session ([#309](https://github.com/L3DigitalNet/project-standards/issues/309)). The hook lists the handoff documents on one line instead of ten, and prints it before the state, where truncation cannot remove it. With automatic startup the instruction block no longer asks agents to load the skill at session startup, and the skill's description matches. Validation compares the installed block with the text for the selected `startup` value, so a block left from the other mode is reported as `AH-INSTRUCTIONS-INVALID`. Manual startup keeps its instruction. No option, policy value, template, or artifact target changes.
 
 ### What 1.19 changed
 

@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -139,9 +140,13 @@ class _Consumer:
         self._bin.mkdir()
         stub = self._bin / "uv"
         tools = Path(sys.executable).parent
-        # `uv run TOOL ARGS` becomes this environment's own TOOL.
+        # `uv run TOOL ARGS` becomes this environment's own TOOL, unless `FAIL` holds a
+        # shell command for that TOOL and its first argument.
         stub.write_text(
-            f'#!/bin/sh\nshift\ntool=$1\nshift\nexec "{tools}/$tool" "$@"\n', encoding="utf-8"
+            "#!/bin/sh\nshift\ntool=$1\nshift\n"
+            'case "$FAIL" in "$tool $1:"*) eval "${FAIL#*:}" ;; esac\n'
+            f'exec "{tools}/$tool" "$@"\n',
+            encoding="utf-8",
         )
         stub.chmod(0o755)
         self.write(target, _script(config, target))
@@ -154,8 +159,14 @@ class _Consumer:
         path.write_text(content, encoding="utf-8")
         return path
 
-    def run(self, *arguments: str, cwd: str = ".") -> subprocess.CompletedProcess[str]:
-        environment = {**os.environ, "PATH": f"{self._bin}{os.pathsep}{os.environ['PATH']}"}
+    def run(
+        self, *arguments: str, cwd: str = ".", fail: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        environment = {
+            **os.environ,
+            "PATH": f"{self._bin}{os.pathsep}{os.environ['PATH']}",
+            "FAIL": fail,
+        }
         return subprocess.run(
             [sys.executable, str(self.script), *arguments],
             cwd=self.root / cwd,
@@ -211,6 +222,57 @@ def test_python_tooling_1_20__fix__still_formats_when_findings_remain(
     assert "by hand" in result.stdout
     assert source.read_text(encoding="utf-8").startswith('x = {"a": 1}\n')
     assert consumer.ruff("format", "--check") == 0
+
+
+@_each_target
+@pytest.mark.parametrize(
+    ("fail", "expected"),
+    [("ruff format:exit 2", 2), ("ruff check:exit 2", 2), ("ruff format:kill -9 $$", 256 - 9)],
+)
+def test_python_tooling_1_20__fix__an_unfinished_command_outranks_findings(
+    tmp_path: Path, config: JsonObject, target: str, fail: str, expected: int
+) -> None:
+    consumer = _Consumer(tmp_path, config, target)
+    consumer.write("src/module.py", "print(undefined_name)\n")
+
+    result = consumer.run("--fix", fail=fail)
+
+    assert result.returncode == expected
+    assert "did not finish" in result.stdout
+    assert "by hand" not in result.stdout
+
+
+@pytest.mark.parametrize("count", [1, 25])
+def test_python_tooling_1_20__declared_roots__change_the_script_and_not_the_block(
+    count: int,
+) -> None:
+    roots = [f"service-{index}/src" for index in range(count)]
+    config = cast(
+        "JsonObject",
+        {
+            "source_layout": "explicit",
+            "additional_source_roots": roots,
+            "pytest": {"test_paths": roots[:1]},
+        },
+    )
+
+    lint_fix, _format = _commands(_script(config, _MANAGED), "FIX_COMMANDS")
+
+    assert lint_fix == ("uv", "run", "ruff", "check", "--fix", *roots)
+    assert _block(config) == _block({})
+
+
+def test_python_tooling_1_20__printed_command__keeps_its_arguments_when_copied(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    namespace: dict[str, object] = {"__file__": _MANAGED}
+    exec(compile(_script({}, _MANAGED), _MANAGED, "exec"), namespace)
+
+    cast("Callable[[tuple[str, ...]], int]", namespace["run_command"])(
+        ("true", "-m", "not performance")
+    )
+
+    assert capsys.readouterr().out == "\n$ true -m 'not performance'\n"
 
 
 def test_python_tooling_1_20__fix__lints_before_it_formats() -> None:

@@ -3,8 +3,9 @@
 //
 // Checks the files Git tracks with the same scope as the managed CI workflows.
 import { spawnSync } from "node:child_process"
+import { isUtf8 } from "node:buffer"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { lstatSync, readFileSync, realpathSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -44,21 +45,28 @@ function lines(text) {
 function listFiles(...options) {
 	const result = spawnSync("git", ["ls-files", "-z", ...options], {
 		cwd: ROOT,
-		encoding: "utf8",
 		maxBuffer: Infinity,
 		stdio: ["ignore", "pipe", "inherit"],
 	})
 	if (result.error || result.status !== 0) {
 		throw new Error("Git could not list the files, so nothing was checked")
 	}
-	return result.stdout.split("\0").filter(Boolean)
+	return result.stdout
+}
+
+function paths(output) {
+	return output.toString("utf8").split("\0").filter(Boolean)
 }
 
 // Index records read "<mode> <object> <stage>\t<path>". An unmerged path has one
 // record per stage, hence the set.
 function trackedFiles(pathspecs, ...skippedModes) {
-	const records = listFiles("-s", "--", ...pathspecs)
-	const selected = records.filter(
+	const output = listFiles("-s", "--", ...pathspecs)
+	// Decoding replaces a byte that is not UTF-8, which would name a different file.
+	if (!isUtf8(output)) {
+		throw new Error("a tracked file name is not valid UTF-8, so nothing was checked")
+	}
+	const selected = paths(output).filter(
 		(record) => !skippedModes.includes(record.slice(0, 6))
 	)
 	return [...new Set(selected.map((record) => record.slice(record.indexOf("\t") + 1)))]
@@ -68,7 +76,7 @@ function unindexedFiles() {
 	const found = [FORMAT_PATHSPECS, LINT_PATHSPECS]
 		.filter((pathspecs) => pathspecs.length > 0)
 		.flatMap((pathspecs) =>
-			listFiles("--others", "--exclude-standard", "--", ...pathspecs)
+			paths(listFiles("--others", "--exclude-standard", "--", ...pathspecs))
 		)
 	return [...new Set(found)].sort()
 }
@@ -88,8 +96,8 @@ function batches(files) {
 	return result
 }
 
-// Returns the highest exit status of any batch, so a later clean batch cannot hide an
-// earlier failure.
+// Returns 0 for a clean run, 1 for findings, and 2 when the tool failed or was killed.
+// The worst batch decides, so a later clean batch cannot hide an earlier failure.
 function runTool(command, files) {
 	let worst = 0
 	for (const batch of batches(files)) {
@@ -104,7 +112,10 @@ function runTool(command, files) {
 		}
 		// markdownlint-cli2 repeats every path it was given on this one line.
 		process.stdout.write(result.stdout.replace(/^Finding: .*\n/m, ""))
-		worst = Math.max(worst, result.status ?? 1)
+		if (result.signal) {
+			console.error(`error: ${result.signal} stopped ${command[0]}`)
+		}
+		worst = Math.max(worst, [0, 1].includes(result.status) ? result.status : 2)
 	}
 	return worst
 }
@@ -160,10 +171,36 @@ function check() {
 	return worst
 }
 
+// Prettier writes to every file inside a directory it is given, and through a linked
+// parent directory, so a tracked path that has become either one would reach files Git
+// does not track. A missing file is left for Prettier to report.
+function requireRegularFiles(files) {
+	const root = realpathSync(ROOT)
+	for (const file of files) {
+		const path = join(root, file)
+		const entry = lstatSync(path, { throwIfNoEntry: false })
+		if (entry && !(entry.isFile() && realpathSync(path) === path)) {
+			throw new Error(
+				`Git tracks ${file} as a regular file, but in the working tree it is a ` +
+					"directory or behind a link, so nothing was changed"
+			)
+		}
+	}
+}
+
 function fix() {
 	const files = trackedFiles(FORMAT_PATHSPECS, SYMLINK, NESTED_REPOSITORY)
+	requireRegularFiles(files)
 	const before = files.map(digest)
-	const status = runTool([PRETTIER, "--write", "--log-level", "warn", "--"], files)
+	try {
+		return runTool([PRETTIER, "--write", "--log-level", "warn", "--"], files)
+	} finally {
+		// A later batch can fail after an earlier one has rewritten files.
+		reportRewrites(files, before)
+	}
+}
+
+function reportRewrites(files, before) {
 	const changed = files.filter((file, index) => digest(file) !== before[index])
 	if (changed.length > 0) {
 		printFiles(
@@ -175,7 +212,6 @@ function fix() {
 		console.log("Prettier changed no files.")
 	}
 	console.log(`\nRun \`${COMMAND}\` to check again.`)
-	return status
 }
 
 function main(args) {

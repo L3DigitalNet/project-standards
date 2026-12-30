@@ -170,7 +170,7 @@ Upgrading from `1.8` rewrites the managed `.claude/settings.json` unit to drop `
 
 ## Upgrade from 1.19
 
-Reconcile rewrites the `agent-handoff` instruction block, replaces the installed hook and both skill copies, and changes nothing an adopting repository configures. The injected session context is the same except for the document list, which is now one line. If your own tooling parses the hook output, note that the line still starts with `Pointers (read only as needed):`.
+Reconcile rewrites the `agent-handoff` instruction block, replaces the installed hook and both skill copies, and changes nothing an adopting repository configures. The injected session context is the same except for the document list, which is now one line and comes directly after the branch. If your own tooling parses the hook output, note that the line still starts with `Pointers (read only as needed):`.
 
 Codex records trust against the hook definition in `.codex/config.toml`, which does not change here.
 

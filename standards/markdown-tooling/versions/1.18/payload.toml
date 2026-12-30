@@ -22,14 +22,14 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:96ed1b3fc570d447e538d4dd4c619f5b4424b56097baa99061961bf0ef258e8e"
+digest = "sha256:bb5fa0ff3309e8bb2dd7ed0b9f2aa8b6b7f0171a52717094ae65190c76c2563e"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:f181dc20ec0a0fa59be06acd556d9b2ddf017abecdc533cada7f9b77009a03cf"
+digest = "sha256:af5186f4e1eba06d2f5186b950aadefffde9852709e061b60d600175cc53075d"
 
 [[resources]]
 id = "agent-summary"
@@ -106,14 +106,14 @@ id = "check-script-source"
 role = "provider-resource"
 path = "resources/check.mjs"
 media_type = "text/javascript"
-digest = "sha256:ef4f1600ee0524df853cbbf97a8d9a2c378b60673036fdf212870437aa78919a"
+digest = "sha256:01c2726cf78f9b6efc0d73d8a712504dcffce5c45a38ed84fd83b7373135bf21"
 
 [[resources]]
 id = "provider-code"
 role = "provider-resource"
 path = "providers/markdown_tooling.py"
 media_type = "text/x-python"
-digest = "sha256:1185aefbaf50e4a5c72de872e06e0b4783782ed8dadf58b1b59c1a678dccdf33"
+digest = "sha256:93a1a1a6b806275e5c476abe3bdefc69bc8aa454b8cdc123a934288109fe2c96"
 
 [[resources]]
 id = "provider-input"

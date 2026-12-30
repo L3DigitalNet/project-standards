@@ -28,7 +28,7 @@ project-standards reconcile --check
 node .standards/packages/markdown-tooling/check.mjs
 ```
 
-The script runs each check whose `lint` or `format` option is `true` over the selected files that Git tracks, with the typed exclusions applied. Stage new files with `git add` first; the script lists the matching files it skipped. Add `--fix` to apply Prettier, and review its diff. The script runs both tools through `npx`, so install the repository's Node dependencies first. The reconciled workflow is the canonical option-aware CI verification.
+The package installs the script while `lint` or `format` is `true`. It runs each enabled check over the selected files that Git tracks, with the typed exclusions applied. Stage new files with `git add` first; the script lists the matching files it skipped. With `format` enabled, add `--fix` to apply Prettier, and review its diff. The script runs both tools through `npx`, so install the repository's Node dependencies first. The reconciled workflow is the canonical option-aware CI verification.
 
 Do not run Prettier or markdownlint over a bare `.` or a bare recursive glob. Neither tool reads `.git/info/exclude`, markdownlint does not read `.gitignore` by itself, and both can reach files the repository does not own.
 

@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -146,7 +147,9 @@ class _Consumer:
             '  for (const f of args.slice(args.indexOf("--") + 1))\n'
             '    if (f.includes("ugly")) fs.appendFileSync(f, "rewritten\\n")\n'
             'const status = JSON.parse(process.env.NPX_STATUS ?? "{}")\n'
-            'process.exit(status[args[0].split("@")[0]] ?? 0)\n',
+            'const outcome = status[args[0].split("@")[0]] ?? 0\n'
+            'if (typeof outcome === "string") process.kill(process.pid, outcome)\n'
+            "else process.exit(outcome)\n",
             encoding="utf-8",
         )
         stub.chmod(0o755)
@@ -162,7 +165,7 @@ class _Consumer:
     def git(self, *arguments: str) -> None:
         subprocess.run(["git", *arguments], cwd=self.root, check=True, capture_output=True)
 
-    def environment(self, status: Mapping[str, int] | None = None) -> dict[str, str]:
+    def environment(self, status: Mapping[str, int | str] | None = None) -> dict[str, str]:
         environment = {name: value for name, value in os.environ.items() if name[:4] != "GIT_"}
         environment["PATH"] = f"{self._bin}{os.pathsep}{environment['PATH']}"
         environment["NPX_STATUS"] = json.dumps(status or {})
@@ -170,7 +173,7 @@ class _Consumer:
         return environment
 
     def run(
-        self, *arguments: str, cwd: str = ".", status: Mapping[str, int] | None = None
+        self, *arguments: str, cwd: str = ".", status: Mapping[str, int | str] | None = None
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["node", str(self.root / _SCRIPT), *arguments],
@@ -232,7 +235,13 @@ def _populate(consumer: _Consumer) -> None:
     consumer.write("docs/untracked.md")
 
 
-@pytest.mark.skipif(shutil.which("sed") is None, reason="the 1.17 commands need GNU tools")
+def _has_gnu_tools() -> bool:
+    """Report whether `sed -z` and `xargs -0 -r` work, which BSD versions do not."""
+    pipeline = "printf 'a\\0' | sed -z 's|^|:|' | xargs -0 -r true"
+    return subprocess.run(["sh", "-c", pipeline], capture_output=True, check=False).returncode == 0
+
+
+@pytest.mark.skipif(not _has_gnu_tools(), reason="the 1.17 commands need GNU sed and xargs")
 @pytest.mark.parametrize(
     "config",
     [
@@ -316,10 +325,13 @@ def test_markdown_tooling_1_18__nothing_matches__passes_without_starting_a_tool(
         ({"markdownlint-cli2": 1}, 1),
         ({"prettier": 2, "markdownlint-cli2": 1}, 2),
         ({"prettier": 1, "markdownlint-cli2": 2}, 2),
+        ({"prettier": 127}, 2),
+        ({"prettier": "SIGKILL"}, 2),
+        ({"markdownlint-cli2": "SIGTERM"}, 2),
     ],
 )
 def test_markdown_tooling_1_18__check__runs_both_tools_and_reports_the_worst_status(
-    tmp_path: Path, statuses: dict[str, int], expected: int
+    tmp_path: Path, statuses: dict[str, int | str], expected: int
 ) -> None:
     consumer = _Consumer(tmp_path, {})
     consumer.write("README.md")
@@ -373,6 +385,123 @@ def test_markdown_tooling_1_18__fix__reports_no_change_and_a_tool_error(tmp_path
     assert "changed no files" in unchanged.stdout
     assert "Review the diff" not in unchanged.stdout
     assert failed.returncode == 2
+
+
+@pytest.mark.parametrize("replacement", ["directory", "link", "linked-parent"])
+def test_markdown_tooling_1_18__fix__refuses_a_path_that_leads_to_other_files(
+    tmp_path: Path, replacement: str
+) -> None:
+    """Prettier writes to every file inside a directory, tracked or not."""
+    consumer = _Consumer(tmp_path, {})
+    consumer.write("docs/guide.md")
+    consumer.write("other.md")
+    consumer.git("add", "--all")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "guide.md").write_text("text\n", encoding="utf-8")
+    guide = consumer.root / "docs/guide.md"
+    guide.unlink()
+    if replacement == "directory":
+        consumer.write("docs/guide.md/untracked.md")
+    elif replacement == "link":
+        guide.symlink_to(outside / "guide.md")
+    else:
+        guide.parent.rmdir()
+        guide.parent.symlink_to(outside, target_is_directory=True)
+
+    result = consumer.run("--fix")
+
+    assert result.returncode == 2
+    assert "docs/guide.md" in result.stderr
+    assert "nothing was changed" in result.stderr
+    assert consumer.calls() == []
+
+
+def test_markdown_tooling_1_18__fix__works_through_a_linked_repository_path(
+    tmp_path: Path,
+) -> None:
+    consumer = _Consumer(tmp_path, {})
+    consumer.write("ugly.md")
+    consumer.git("add", "--all")
+    alias = tmp_path / "alias"
+    alias.symlink_to(consumer.root, target_is_directory=True)
+
+    result = subprocess.run(
+        ["node", "--preserve-symlinks-main", str(alias / _SCRIPT), "--fix"],
+        env=consumer.environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "  ugly.md\n" in result.stdout
+
+
+def test_markdown_tooling_1_18__fix__asks_for_a_review_when_a_later_batch_fails(
+    tmp_path: Path,
+) -> None:
+    consumer = _Consumer(tmp_path, {})
+    consumer.write("a-ugly.md")
+    for index in range(700):
+        consumer.write(f"{'deep-directory-name/' * 8}{index:04d}.md")
+    consumer.git("add", "--all")
+    # The first call removes the stub, so the second batch cannot start.
+    stub = tmp_path / "bin/npx"
+    stub.write_text(
+        stub.read_text(encoding="utf-8").replace(
+            "const args", "fs.unlinkSync(__filename)\nconst args"
+        ),
+        encoding="utf-8",
+    )
+    for tool in ("node", "git"):
+        (stub.parent / tool).symlink_to(cast("str", shutil.which(tool)))
+    environment = {**consumer.environment(), "PATH": str(stub.parent)}
+
+    result = subprocess.run(
+        ["node", str(consumer.root / _SCRIPT), "--fix"],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "npx could not start" in result.stderr
+    assert "Review the diff" in result.stdout
+    assert "  a-ugly.md\n" in result.stdout
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="macOS refuses names that are not UTF-8")
+def test_markdown_tooling_1_18__name_that_is_not_utf8__stops_before_any_tool(
+    tmp_path: Path,
+) -> None:
+    """Decoding would turn the name into that of another, untracked file."""
+    consumer = _Consumer(tmp_path, {})
+    consumer.write("README.md")
+    consumer.write(os.fsdecode(b"\xff.md"))
+
+    untracked = consumer.run()
+    consumer.calls()
+    consumer.git("add", "--all")
+    consumer.write("\ufffd.md")
+    result = consumer.run("--fix")
+
+    assert untracked.returncode == 0
+    assert result.returncode == 2
+    assert "not valid UTF-8" in result.stderr
+    assert consumer.calls() == []
+
+
+def test_markdown_tooling_1_18__block__covers_a_configured_file_type_it_does_not_name() -> None:
+    named = _block({"config_globs": ["config/**/*.json", "ci/*.yml"]})
+    other = [
+        _block({"config_globs": [f"tools-{n}/**/*.mjs" for n in range(count)]}) for count in (1, 25)
+    ]
+
+    assert "After changing Markdown, JSON, or YAML, run" in named
+    assert "After any change, run" in other[0]
+    assert other[0] == other[1]
 
 
 def test_markdown_tooling_1_18__unindexed_files__are_listed_without_changing_the_result(

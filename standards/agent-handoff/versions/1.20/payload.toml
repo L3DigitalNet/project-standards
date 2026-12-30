@@ -29,14 +29,14 @@ id = "readme"
 role = "canonical-standard"
 path = "README.md"
 media_type = "text/markdown"
-digest = "sha256:11fd6c0d6213047352fb5acbc3e90bac8c5466f3544e7111fd08074fe156578e"
+digest = "sha256:01a373d82427a5e41dcd628b210e5f9cbbf2eff2ca4252be727dd409380a40e6"
 
 [[resources]]
 id = "adopt"
 role = "adoption-guide"
 path = "adopt.md"
 media_type = "text/markdown"
-digest = "sha256:cad576600416705324c1da439d4eba2c5e117f706b682afc2fa39956e19d404b"
+digest = "sha256:7ea0aa63c9f67677ef08f68df17843be365dbfd669288c7e694fede45cb8ef07"
 
 [[resources]]
 id = "agent-summary"
@@ -294,7 +294,7 @@ policy = "create-only"
 id = "hook"
 target = ".agents/hooks/agent-handoff/session-start"
 source = "hooks/session-start/session-start"
-digest = "sha256:f6b894282eb223c809400ff2123443c83ac661074c3811ba42cfe6eb42d2dde2"
+digest = "sha256:3fdcb4ec022edc1818c8025befa72bfcabf9eec5bc5fd11a0bd679dc3e63ab80"
 policy = "managed"
 mode = "0755"
 when_any = [{ option = "startup", equals = "automatic" }]
